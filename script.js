@@ -119,6 +119,7 @@ function translateMandiTerm(term) {
 
 // Chart Instances
 let marketTrendChartInstance = null;
+let mandiForecastChartInstance = null;
 let profitTrendChartInstance = null;
 let rainHistoryChartInstance = null;
 let yieldTrendChartInstance = null;
@@ -306,7 +307,16 @@ const TRANSLATIONS = {
     ext_schemes: "Personalized Government Schemes",
     ext_centers: "Nearby RSK & Seeds Centers",
     placeholder_search_schemes: "Search schemes by keyword...",
-    placeholder_search_centers: "Search centers by name or service..."
+    placeholder_search_centers: "Search centers by name or service...",
+    doctor_model_label: "Diagnostic Model",
+    model_vit_btn: "ViT (ONNX + Attention)",
+    model_cnn_btn: "CNN Baseline (Browser TF.js)",
+    doctor_model_hint: "ViT runs on Flask (ONNX) and generates an attention map. CNN Baseline runs locally in your browser.",
+    forecast_card_title: "Mandi Price Forecast & Best Time to Sell (Estimate)",
+    forecast_horizon_lbl: "Horizon:",
+    best_sell_title: "Best Time to Sell (Estimate Only)",
+    dash_disease_risk_title: "Weather-Based Disease Risk Alerts",
+    btn_send_disease_sms: "Send High-Risk SMS"
   },
   te: {
     app_subtitle: "ఓ రైతు, వర్ధిల్లు!",
@@ -489,7 +499,16 @@ const TRANSLATIONS = {
     ext_schemes: "వ్యక్తిగతీకరించిన ప్రభుత్వ పథకాలు",
     ext_centers: "సమీప రైతు సేవా కేంద్రాలు (RSK) & విత్తన కేంద్రాలు",
     placeholder_search_schemes: "కీవర్డ్ ద్వారా పథకాలను శోధించండి...",
-    placeholder_search_centers: "పేరు లేదా సేవ ద్వారా కేంద్రాలను శోధించండి..."
+    placeholder_search_centers: "పేరు లేదా సేవ ద్వారా కేంద్రాలను శోధించండి...",
+    doctor_model_label: "నిర్ధారణ మోడల్",
+    model_vit_btn: "ViT (ONNX + అటెన్షన్)",
+    model_cnn_btn: "CNN బేస్‌లైన్ (బ్రౌజర్ TF.js)",
+    doctor_model_hint: "ViT ఫ్లాస్క్ (ONNX) లో నడిచి అటెన్షన్ మ్యాప్‌ను చూపిస్తుంది. CNN బేస్‌లైన్ బ్రౌజర్‌లో నడుస్తుంది.",
+    forecast_card_title: "మండి ధరల అంచనా & అమ్మడానికి ఉత్తమ సమయం (అంచనా)",
+    forecast_horizon_lbl: "కాలపరిమితి:",
+    best_sell_title: "అమ్మడానికి ఉత్తమ సమయం (అంచనా మాత్రమే)",
+    dash_disease_risk_title: "వాతావరణ ఆధారిత తెగులు ముప్పు హెచ్చరికలు",
+    btn_send_disease_sms: "అధిక ముప్పు SMS పంపండి"
   }
 };
 
@@ -523,7 +542,9 @@ function switchTab(tabId) {
     setTimeout(() => {
       const lat = registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426);
       const lon = registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865);
-      loadMandiMarketData(registeredFarmer ? registeredFarmer.crop_type : "Rice", lat, lon, registeredFarmer ? registeredFarmer.location : "");
+      const cropName = registeredFarmer ? registeredFarmer.crop_type : "Rice";
+      loadMandiMarketData(cropName, lat, lon, registeredFarmer ? registeredFarmer.location : "");
+      loadMandiForecast(cropName);
     }, 100);
   } else if (tabId === "analytics") {
     setTimeout(toggleAnalyticsState, 100);
@@ -547,10 +568,13 @@ langToggleBtn.addEventListener("click", () => {
   updateLanguageUI();
   if (registeredFarmer) {
     updateDashboardWithProfile(registeredFarmer);
+    loadMandiForecast();
   } else {
     const lat = detectedLat || 14.4426;
     const lon = detectedLon || 79.9865;
     fetchWeatherForCoordinates(lat, lon);
+    loadWeatherDiseaseRisk(lat, lon, "", "");
+    loadMandiForecast();
   }
 });
 
@@ -829,6 +853,7 @@ function updateDashboardWithProfile(profile) {
   
   // Fetch real coordinates weather metrics
   fetchWeatherForCoordinates(lat, lon);
+  loadWeatherDiseaseRisk(lat, lon, profile.crop_type || "", profile.phone || "");
   loadFarmRiskAssessment(profile, lat, lon);
   
   // Fetch soil and weather parameters crop suitability recommendations
@@ -2298,6 +2323,116 @@ async function triggerTwilioSevereAlerts(phone) {
   }
 }
 
+let lastAutoDiseaseSmsKey = null;
+
+async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms = false) {
+  const listEl = document.getElementById("dash-disease-risk-box");
+  const modeBadge = document.getElementById("diseaseRiskWeatherModeBadge");
+  const summaryEl = document.getElementById("diseaseRiskSummaryLine");
+  const smsBtn = document.getElementById("sendDiseaseRiskSmsBtn");
+  if (!listEl) return;
+
+  const isTe = currentLang === "te";
+  try {
+    const query = new URLSearchParams({
+      lat,
+      lon,
+      crop: crop || "",
+      lang: currentLang,
+      phone: phone || "",
+      send_sms: sendSms ? "true" : "false"
+    });
+    const res = await fetch(`${BACKEND_URL}/api/disease-risk-alert?${query}`);
+    if (!res.ok) throw new Error("Disease risk endpoint error");
+    const data = await res.json();
+
+    if (modeBadge) {
+      if (data.weather_mode === "live") {
+        modeBadge.textContent = isTe ? "🟢 ప్రత్యక్ష Open-Meteo" : "🟢 Live Open-Meteo";
+        modeBadge.style.background = "#dcfce7";
+        modeBadge.style.color = "#166534";
+      } else {
+        modeBadge.textContent = isTe ? "🟡 ఫాల్‌బ్యాక్ వాతావరణం" : "🟡 Fallback Weather";
+        modeBadge.style.background = "#fef3c7";
+        modeBadge.style.color = "#92400e";
+      }
+    }
+
+    const m = data.weather_metrics || {};
+    if (summaryEl) {
+      const riskLabel = isTe ? data.overall_risk_te : `${data.overall_risk} Risk`;
+      summaryEl.textContent = isTe
+        ? `మొత్తం ముప్పు: ${riskLabel} | ఉష్ణోగ్రత: ${m.temp_c}°C, తేమ: ${m.humidity_pct}%, 7-రోజుల వర్షం: ${m.rain_7d_mm} మి.మీ.`
+        : `Overall Risk: ${riskLabel} | Temp: ${m.temp_c}°C, Humidity: ${m.humidity_pct}%, 7-day Rain: ${m.rain_7d_mm} mm`;
+    }
+
+    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+    listEl.innerHTML = "";
+    alerts.forEach(item => {
+      const li = document.createElement("li");
+      const cls = item.risk_level === "High" ? "high-alert" : "info-alert";
+      li.className = `alert-item ${cls}`;
+      const badgeColor = item.risk_level === "High" ? "#ef4444" : item.risk_level === "Medium" ? "#d97706" : "#10b981";
+      const riskTxt = isTe ? item.risk_level_te : item.risk_level;
+      const factorsTxt = Array.isArray(item.triggered_factors) ? item.triggered_factors.join("; ") : "";
+      li.innerHTML = `
+        <i class="fa-solid ${item.risk_level === "High" ? "fa-biohazard" : "fa-shield-halved"}"></i>
+        <div class="alert-details" style="width:100%;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong>${item.disease}</strong>
+            <span style="background:${badgeColor}; color:#fff; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700;">${riskTxt}</span>
+          </div>
+          <span style="display:block; margin-top:4px;">${item.advice}</span>
+          ${factorsTxt ? `<small style="display:block; margin-top:4px; opacity:0.8;">${factorsTxt} (${item.source_reference})</small>` : ""}
+        </div>
+      `;
+      listEl.appendChild(li);
+    });
+
+    const hasHigh = alerts.some(a => a.risk_level === "High");
+    if (smsBtn) {
+      smsBtn.style.display = hasHigh && phone ? "inline-flex" : "none";
+      smsBtn.onclick = () => loadWeatherDiseaseRisk(lat, lon, crop, phone, true);
+    }
+
+    // Automatically trigger high-risk SMS once per crop/location/session when Twilio is active
+    const autoKey = `${phone}_${crop}_${data.overall_risk}`;
+    if (!sendSms && hasHigh && phone && lastAutoDiseaseSmsKey !== autoKey) {
+      lastAutoDiseaseSmsKey = autoKey;
+      fetch(`${BACKEND_URL}/api/disease-risk-alert?${new URLSearchParams({ lat, lon, crop: crop || "", lang: currentLang, phone, send_sms: "true" })}`)
+        .then(r => r.json())
+        .then(resSms => {
+          if (resSms.sms_dispatch) {
+            console.log("High-risk disease SMS status:", resSms.sms_dispatch);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (sendSms && data.sms_dispatch) {
+      const d = data.sms_dispatch;
+      if (d.status === "twilio_not_configured") {
+        alert(isTe
+          ? "అధిక ముప్పు SMS సిద్ధంగా ఉంది, కానీ .env లో Twilio వివరాలు లేవు."
+          : "High-risk SMS prepared, but Twilio credentials are not configured in .env.");
+      } else if (d.error) {
+        alert(`SMS error: ${d.error}`);
+      } else {
+        alert(isTe
+          ? `అధిక ముప్పు SMS హెచ్చరిక ${phone} కు పంపబడింది.`
+          : `High-risk disease SMS alert sent to ${phone}.`);
+      }
+    }
+  } catch (err) {
+    console.log("Could not load weather disease risk alerts:", err);
+    if (summaryEl) {
+      summaryEl.textContent = isTe
+        ? "వాతావరణ తెగులు ముప్పు అంచనా అందుబాటులో లేదు."
+        : "Weather-based disease risk assessment unavailable.";
+    }
+  }
+}
+
 // ---------- DYNAMIC COMPARATIVE CROP ADVISOR ----------
 async function loadCropRecommendations(lat, lon, soil = "alluvial", waterAvail = "Medium", irrigation = "borewell", ph = 0.0) {
   try {
@@ -2633,6 +2768,156 @@ async function loadMandiMarketData(crop = "Rice", lat = 14.4426, lon = 79.9865, 
     console.log("Could not load mandi prices:", err);
     renderCachedMandiOrUnavailable(cacheKey, "Official mandi prices are temporarily unavailable. Please try again shortly.", crop);
   }
+}
+
+async function loadMandiForecast(cropOverride = null) {
+  const horizonEl = document.getElementById("mandiForecastHorizon");
+  const commodityEl = document.getElementById("filter-mandi-commodity");
+  const marketEl = document.getElementById("filter-mandi-market");
+  const badgeEl = document.getElementById("forecastSourceBadge");
+  const sellTextEl = document.getElementById("bestSellEstimateText");
+  const metricsEl = document.getElementById("forecastMetricsRow");
+
+  const selectedCommodity = commodityEl && commodityEl.value !== "All" ? commodityEl.value : null;
+  const crop = cropOverride || selectedCommodity || (registeredFarmer ? registeredFarmer.crop_type : "Rice") || "Rice";
+  const market = marketEl && marketEl.value !== "All" ? marketEl.value : "";
+  const days = horizonEl ? parseInt(horizonEl.value, 10) || 14 : 14;
+
+  try {
+    const params = new URLSearchParams({ crop, market, days, lang: currentLang });
+    const res = await fetch(`${BACKEND_URL}/api/mandi-forecast?${params}`);
+    if (!res.ok) throw new Error("Forecast request failed");
+    const data = await res.json();
+
+    if (badgeEl) {
+      badgeEl.textContent = data.source_label || data.model_type || "";
+      if (data.data_mode === "trained_model") {
+        badgeEl.style.background = "#dcfce7";
+        badgeEl.style.color = "#166534";
+      } else if (data.data_mode === "historical_csv_baseline") {
+        badgeEl.style.background = "#dbeafe";
+        badgeEl.style.color = "#1e40af";
+      } else {
+        badgeEl.style.background = "#fef3c7";
+        badgeEl.style.color = "#92400e";
+      }
+    }
+
+    if (sellTextEl && data.best_sell_estimate) {
+      sellTextEl.textContent = data.best_sell_estimate.message;
+    }
+
+    if (metricsEl) {
+      if (data.metrics_available && data.metrics) {
+        const m = data.metrics.model;
+        const n = data.metrics.naive_baseline;
+        metricsEl.innerHTML = `
+          <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${data.model_type}:</strong> MAE ₹${m.mae} | MAPE ${m.mape_pct}%</span>
+          <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${currentLang === "te" ? "నైవ్ బేస్‌లైన్" : "Naive Baseline"}:</strong> MAE ₹${n.mae} | MAPE ${n.mape_pct}%</span>
+        `;
+      } else {
+        metricsEl.textContent = currentLang === "te"
+          ? "సరైన MAE/MAPE కొలమానాల కోసం చారిత్రక AGMARKNET CSV పై train_mandi_forecast.py నడపండి."
+          : "Metrics (MAE/MAPE vs naive baseline) appear after running train_mandi_forecast.py on historical AGMARKNET CSV.";
+      }
+    }
+
+    renderMandiForecastChart(data);
+  } catch (err) {
+    console.log("Mandi forecast load failed:", err);
+    if (sellTextEl) {
+      sellTextEl.textContent = currentLang === "te"
+        ? "ధరల అంచనా తాత్కాలికంగా అందుబాటులో లేదు."
+        : "Price forecast temporarily unavailable.";
+    }
+  }
+}
+
+function renderMandiForecastChart(data) {
+  const canvas = document.getElementById("mandiForecastChart");
+  if (!canvas || typeof Chart === "undefined") return;
+  const ctx = canvas.getContext("2d");
+  if (mandiForecastChartInstance) {
+    mandiForecastChartInstance.destroy();
+  }
+
+  const history = Array.isArray(data.history) ? data.history : [];
+  const forecast = Array.isArray(data.forecast) ? data.forecast : [];
+  const labels = [...history.map(h => h.date), ...forecast.map(f => f.date)];
+  const histSeries = [...history.map(h => h.price), ...forecast.map(() => null)];
+  const bridge = history.length ? [history[history.length - 1].price] : [];
+  const fcPad = history.length > 1 ? Array(history.length - 1).fill(null) : [];
+  const fcSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat)];
+  const upperSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_upper)];
+  const lowerSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_lower)];
+
+  mandiForecastChartInstance = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: currentLang === "te" ? "చారిత్రక ధర (₹/క్వింటాల్)" : "Historical Price (₹/Qtl)",
+          data: histSeries,
+          borderColor: "#10b981",
+          backgroundColor: "rgba(16, 185, 129, 0.08)",
+          fill: false,
+          tension: 0.25,
+          pointRadius: 2
+        },
+        {
+          label: currentLang === "te" ? "అంచనా ధర (₹/క్వింటాల్)" : "Forecast Price (Estimate, ₹/Qtl)",
+          data: fcSeries,
+          borderColor: "#0ea5e9",
+          borderDash: [6, 4],
+          fill: false,
+          tension: 0.25,
+          pointRadius: 2
+        },
+        {
+          label: currentLang === "te" ? "గరిష్ట పరిధి" : "Upper Bound",
+          data: upperSeries,
+          borderColor: "rgba(14, 165, 233, 0.25)",
+          borderDash: [2, 2],
+          pointRadius: 0,
+          fill: false
+        },
+        {
+          label: currentLang === "te" ? "కనిష్ట పరిధి" : "Lower Bound",
+          data: lowerSeries,
+          borderColor: "rgba(14, 165, 233, 0.25)",
+          borderDash: [2, 2],
+          pointRadius: 0,
+          fill: "-1",
+          backgroundColor: "rgba(14, 165, 233, 0.08)"
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false }
+    }
+  });
+}
+
+const forecastHorizonSelect = document.getElementById("mandiForecastHorizon");
+if (forecastHorizonSelect) {
+  forecastHorizonSelect.addEventListener("change", () => loadMandiForecast());
+}
+const mandiCommoditySelect = document.getElementById("filter-mandi-commodity");
+if (mandiCommoditySelect) {
+  mandiCommoditySelect.addEventListener("change", () => {
+    filterMandiData();
+    loadMandiForecast();
+  });
+}
+const mandiMarketSelect = document.getElementById("filter-mandi-market");
+if (mandiMarketSelect) {
+  mandiMarketSelect.addEventListener("change", () => {
+    filterMandiData();
+    loadMandiForecast();
+  });
 }
 
 function getMandiCacheKey(crop, location) {
@@ -3449,8 +3734,32 @@ const CROP_DISEASE_DB = {
 
 let localDiseaseModel = null;
 
+function isCropCompatible(registeredCrop, predictedCrop) {
+  const reg = registeredCrop.toLowerCase();
+  const pred = predictedCrop.toLowerCase();
+  
+  if (reg.includes("apple") && pred.includes("apple")) return true;
+  if (reg.includes("blueberry") && pred.includes("blueberry")) return true;
+  if (reg.includes("cherry") && pred.includes("cherry")) return true;
+  if ((reg.includes("corn") || reg.includes("maize")) && pred.includes("corn")) return true;
+  if (reg.includes("grape") && pred.includes("grape")) return true;
+  if ((reg.includes("orange") || reg.includes("citrus")) && pred.includes("orange")) return true;
+  if (reg.includes("peach") && pred.includes("peach")) return true;
+  if ((reg.includes("pepper") || reg.includes("capsicum") || reg.includes("chilli") || reg.includes("bell")) && pred.includes("pepper")) return true;
+  if (reg.includes("potato") && pred.includes("potato")) return true;
+  if (reg.includes("raspberry") && pred.includes("raspberry")) return true;
+  if (reg.includes("soybean") && pred.includes("soy")) return true;
+  if ((reg.includes("squash") || reg.includes("pumpkin") || reg.includes("zucchini")) && pred.includes("squash")) return true;
+  if (reg.includes("strawberry") && pred.includes("strawberry")) return true;
+  if (reg.includes("tomato") && pred.includes("tomato")) return true;
+  
+  return false;
+}
+
 async function runLocalDiseaseDiagnosis(imageFile) {
   const isTe = currentLang === "te";
+  const profile = registeredFarmer || {};
+  const registeredCrop = profile.crop_type || "";
   
   // Create an image element dynamically
   const img = document.createElement("img");
@@ -3460,6 +3769,10 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     img.onload = () => resolve();
     img.onerror = (err) => reject(new Error("Failed to load image file."));
   });
+
+  // Explicitly set dimensions to ensure tf.browser.fromPixels reads it correctly
+  img.width = img.naturalWidth || 224;
+  img.height = img.naturalHeight || 224;
 
   if (typeof tf === "undefined") {
     throw new Error("TensorFlow.js is not loaded. Please check your internet connection.");
@@ -3472,10 +3785,12 @@ async function runLocalDiseaseDiagnosis(imageFile) {
 
   // Preprocess the image
   const tensor = tf.browser.fromPixels(img)
-    .resizeNearestNeighbor([224, 224])
+    .resizeBilinear([224, 224])
     .toFloat();
-  const offset = tf.scalar(255.0);
-  const normalized = tensor.div(offset);
+    
+  // Standard MobileNet V2 preprocessing: scale pixels to [-1, 1]
+  const offset = tf.scalar(127.5);
+  const normalized = tensor.sub(offset).div(offset);
   const batched = normalized.expandDims(0);
 
   // Run inference
@@ -3497,34 +3812,68 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     }
   }
 
-  // Check if confidence is too low (less than 50% / 0.50)
-  if (maxVal < 0.50) {
-    return {
-      diagnosis_state: "uncertain",
-      crop_name: null,
-      disease_label: null,
-      confidence: maxVal,
-      symptoms: isTe ? "తగినంత సమాచారం లేదు. దయచేసి వ్యాధి సోకిన ఆకు భాగాన్ని మాత్రమే ఫోటో తీసి అప్‌లోడ్ చేయండి." : "Insufficient leaf detail. Please crop to the infected area and upload a clear leaf image under good lighting.",
-      causes: "—",
-      treatment: "—",
-      organic_solution: "—",
-      chemical_solution: "—",
-      preventive_measures: "—",
-      advisory_text: isTe ? "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము. దయచేసి స్పష్టమైన ఆకు చిత్రాన్ని మళ్లీ అప్‌లోడ్ చేయండి." : "We could not identify the disease with high confidence. Please ensure only the affected crop leaf is visible and retry.",
-      audio_reply_url: null
-    };
-  }
-
   const classData = CROP_DISEASE_DB[maxIdx];
   if (!classData) {
     throw new Error("Invalid classification index.");
   }
 
-  const isHealthy = classData.disease.en.toLowerCase().includes("healthy");
-  const confidenceLevel = maxVal >= 0.8 ? "high" : "moderate";
+  const predictedCropName = classData.crop.en;
+  
+  // Validate crop compatibility
+  let isCropMatch = true;
+  if (registeredCrop && registeredCrop.trim().toLowerCase() !== "other") {
+    isCropMatch = isCropCompatible(registeredCrop, predictedCropName);
+  }
+
+  // Verify if the crop is supported by the model at all
+  const modelSupportedCrops = [
+    "apple", "blueberry", "cherry", "corn", "grape", "orange", 
+    "peach", "pepper", "potato", "raspberry", "soybean", "squash", 
+    "strawberry", "tomato"
+  ];
+  const isRegisteredCropSupported = registeredCrop ? modelSupportedCrops.some(c => registeredCrop.toLowerCase().includes(c) || (registeredCrop.toLowerCase().includes("maize") && c === "corn") || (registeredCrop.toLowerCase().includes("chilli") && c === "pepper")) : true;
+
+  const confidenceThreshold = 0.65;
+  const isLowConfidence = maxVal < confidenceThreshold;
+
+  // Handle low-confidence, mismatch, or unsupported crop cases
+  if (isLowConfidence || !isCropMatch || !isRegisteredCropSupported) {
+    let msgEn = "Unable to confidently identify disease.";
+    let msgTe = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము.";
+    
+    if (!isRegisteredCropSupported && registeredCrop) {
+      msgEn = `Crop Doctor does not support your registered crop (${registeredCrop}) yet.`;
+      msgTe = `మీరు నమోదు చేసిన పంట (${translateMandiTerm(registeredCrop)}) ప్రయోగశాల పరిధిలో లేదు.`;
+    } else if (!isCropMatch && registeredCrop) {
+      msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf but your registered crop is ${registeredCrop}).`;
+      msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ మీ పంట ${translateMandiTerm(registeredCrop)}).`;
+    } else {
+      msgEn = "Unable to confidently identify disease (low model confidence score).";
+      msgTe = "వ్యాధిని గుర్తించలేకపోయాము (అల్ప నమ్మక స్థాయి).";
+    }
+
+    return {
+      diagnosis_state: "uncertain",
+      crop_name: null,
+      disease_label: null,
+      confidence: maxVal,
+      symptoms: isTe ? "లక్షణాలు అందుబాటులో లేవు." : "Symptoms unavailable.",
+      causes: "—",
+      treatment: "—",
+      organic_solution: "—",
+      chemical_solution: "—",
+      preventive_measures: "—",
+      advisory_text: (isTe ? msgTe : msgEn) + (isTe ? " దయచేసి స్పష్టమైన వ్యాధి సోకిన ఆకు చిత్రాన్ని మంచి వెలుతురులో అప్‌లోడ్ చేయండి." : " Please ensure the leaf image is clear, well-lit, and matches your registered crop."),
+      model_used: "CNN Baseline (Browser TF.js MobileNetV2)",
+      audio_reply_url: null
+    };
+  }
+
+  const confidenceLevel = maxVal >= 0.85 ? "high" : "moderate";
 
   return {
     diagnosis_state: confidenceLevel,
+    model_used: "CNN Baseline (Browser TF.js MobileNetV2)",
     crop_name: isTe ? classData.crop.te : classData.crop.en,
     disease_label: isTe ? classData.disease.te : classData.disease.en,
     confidence: maxVal,
@@ -3537,6 +3886,25 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     advisory_text: isTe ? classData.advisory_text.te : classData.advisory_text.en,
     audio_reply_url: null
   };
+}
+
+let selectedDoctorModel = "vit";
+const modelToggleVitBtn = document.getElementById("modelToggleVitBtn");
+const modelToggleCnnBtn = document.getElementById("modelToggleCnnBtn");
+if (modelToggleVitBtn && modelToggleCnnBtn) {
+  const syncModelToggleUI = () => {
+    const isVit = selectedDoctorModel === "vit";
+    modelToggleVitBtn.className = isVit ? "btn primary-btn" : "btn secondary-btn";
+    modelToggleCnnBtn.className = !isVit ? "btn primary-btn" : "btn secondary-btn";
+  };
+  modelToggleVitBtn.addEventListener("click", () => {
+    selectedDoctorModel = "vit";
+    syncModelToggleUI();
+  });
+  modelToggleCnnBtn.addEventListener("click", () => {
+    selectedDoctorModel = "cnn";
+    syncModelToggleUI();
+  });
 }
 
 document.getElementById("getDiagnosisBtn").addEventListener("click", async () => {
@@ -3586,8 +3954,20 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
     }
 
     if (imageFile) {
-      data = await runLocalDiseaseDiagnosis(imageFile);
-      response = { ok: true };
+      if (selectedDoctorModel === "vit") {
+        formData.append("image", imageFile);
+        formData.append("registered_crop", registeredFarmer ? (registeredFarmer.crop_type || "") : "");
+        response = await fetch(`${BACKEND_URL}/api/vit-diagnose`, { method: "POST", body: formData });
+        const responseType = response.headers.get("content-type") || "";
+        if (responseType.includes("application/json")) {
+          data = await response.json();
+        } else {
+          data = { error: isTe ? "ViT సర్వర్ తాత్కాలికంగా అందుబాటులో లేదు." : "ViT endpoint temporarily unavailable." };
+        }
+      } else {
+        data = await runLocalDiseaseDiagnosis(imageFile);
+        response = { ok: true };
+      }
     } else {
       formData.append("audio", audioBlob, "voice.webm");
       response = await fetch(`${BACKEND_URL}/api/voice-query`, { method: "POST", body: formData });
@@ -3642,10 +4022,28 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
           <div style="display:flex; flex-direction:column; gap:4px;">
             <strong style="font-size: 16px; color: var(--primary);"><i class="fa-solid fa-leaf"></i> ${isUncertainDiagnosis ? diagnosisHeading : `${diagnosisHeading}: ${data.disease_label || "—"}`}</strong>
             ${data.crop_name ? `<span style="font-size:13px; color:var(--text-muted); font-weight:600;">${lblCrop}: ${data.crop_name}</span>` : ""}
+            ${data.model_used ? `<span style="font-size:11px; color:var(--text-muted);">${isTe ? "మోడల్" : "Model"}: ${data.model_used}</span>` : ""}
           </div>
           <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
         </div>
         ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
+
+        ${data.attention_map_url && imageFile ? `
+          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-eye"></i> ${isTe ? "ViT అటెన్షన్ మ్యాప్ విజువలైజేషన్" : "ViT Attention Map Visualization"}</strong>
+            <p style="margin: 4px 0 10px 0; font-size: 12px; color: var(--text-muted);">${isTe ? "వ్యాధి నిర్ధారణలో మోడల్ దృష్టి పెట్టిన ఆకు భాగాలు ఎరుపు/పసుపు రంగులో చూపబడ్డాయి." : "Highlighted regions (red/yellow) show where the Vision Transformer focused to classify this leaf."}</p>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+              <div style="text-align:center;">
+                <img src="${URL.createObjectURL(imageFile)}" alt="Original leaf" style="width:100%; max-height:180px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "అసలు ఆకు" : "Original Leaf"}</div>
+              </div>
+              <div style="text-align:center;">
+                <img src="${data.attention_map_url}" alt="Attention heatmap" style="width:100%; max-height:180px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "అటెన్షన్ హీట్‌మ్యాప్" : "Attention Heatmap"}</div>
+              </div>
+            </div>
+          </div>
+        ` : ""}
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
           <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
@@ -4005,10 +4403,32 @@ async function sendMessageChat() {
     
     if (res.ok) {
       const data = await res.json();
-      aiDiv.textContent = data.reply || (currentLang === "en" ? "Unable to generate a response right now. Please try again." : "సమాధానం పొందడంలో సమస్య ఏర్పడింది. దయచేసి మళ్లీ ప్రయత్నించండి.");
+      const replyText = data.reply || (currentLang === "en" ? "Unable to generate a response right now. Please try again." : "సమాధానం పొందడంలో సమస్య ఏర్పడింది. దయచేసి మళ్లీ ప్రయత్నించండి.");
+      const replySpan = document.createElement("div");
+      replySpan.style.whiteSpace = "pre-line";
+      replySpan.textContent = replyText;
+      aiDiv.appendChild(replySpan);
+
+      if (Array.isArray(data.citations) && data.citations.length > 0) {
+        const citeBox = document.createElement("div");
+        citeBox.style.cssText = "margin-top:8px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px; color:var(--text-muted); display:flex; flex-wrap:wrap; gap:4px;";
+        const seen = new Set();
+        data.citations.forEach(c => {
+          const key = `${c.source}#${c.page}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          const pill = document.createElement("span");
+          pill.style.cssText = "background:var(--primary-glow); color:var(--primary); padding:2px 6px; border-radius:4px; font-weight:600;";
+          pill.textContent = currentLang === "te"
+            ? `📄 ${c.source} (పేజీ ${c.page})`
+            : `📄 ${c.source} (p.${c.page})`;
+          citeBox.appendChild(pill);
+        });
+        aiDiv.appendChild(citeBox);
+      }
       chatMessagesBox.appendChild(aiDiv);
       // Add to history
-      chatHistory.push({ role: "assistant", content: data.reply });
+      chatHistory.push({ role: "assistant", content: replyText });
     } else if (res.status === 429) {
       aiDiv.textContent = currentLang === "en" ? "AI assistant is currently busy. Please try again in a few minutes." : "AI సహాయకుడు ప్రస్తుతం బిజీగా ఉన్నారు. దయచేసి కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.";
       chatMessagesBox.appendChild(aiDiv);
@@ -5631,3 +6051,41 @@ function renderExtensionServices() {
     schemesList.appendChild(schemeDiv);
   });
 }
+// Open settings modal and pre-populate with current saved values
+document.getElementById("editProfileBtn").addEventListener("click", () => {
+  const profile = registeredFarmer || {};
+  document.getElementById("editCropType").value = profile.crop_type || "Tomato";
+  document.getElementById("editSoilType").value = profile.soil_type || "Alluvial";
+  document.getElementById("editSoilPH").value = profile.soil_pH || 6.5;
+  document.getElementById("editWaterAvailability").value = profile.water_availability || "Medium";
+  document.getElementById("editProfileModal").style.display = "block";
+});
+
+// Close settings modal
+document.getElementById("closeEditProfileModal").addEventListener("click", () => {
+  document.getElementById("editProfileModal").style.display = "none";
+});
+
+// Save settings updates to localStorage and re-trigger dashboard scores
+document.getElementById("editProfileForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  
+  if (!registeredFarmer) registeredFarmer = {};
+  
+  registeredFarmer.crop_type = document.getElementById("editCropType").value;
+  registeredFarmer.soil_type = document.getElementById("editSoilType").value;
+  registeredFarmer.soil_pH = parseFloat(document.getElementById("editSoilPH").value);
+  registeredFarmer.water_availability = document.getElementById("editWaterAvailability").value;
+  
+  localStorage.setItem("kisanFarmerProfile", JSON.stringify(registeredFarmer));
+  
+  // Close modal and recalculate all dynamic scores
+  document.getElementById("editProfileModal").style.display = "none";
+  updateDashboardWithProfile();
+  loadFarmRiskAssessment();
+  if (typeof calculateFarmHealthScore === "function") {
+    calculateFarmHealthScore();
+  }
+  
+  alert(currentLang === "te" ? "ప్రొఫైల్ విజయవంతంగా నవీకరించబడింది!" : "Profile updated successfully!");
+});

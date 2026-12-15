@@ -246,6 +246,47 @@ def photo_query():
             os.remove(image_path)
         if audio_path and os.path.exists(audio_path):
             os.remove(audio_path)
+
+
+@app.route("/api/vit-status", methods=["GET"])
+def vit_status():
+    from vit_inference import get_vit_status
+    return jsonify(get_vit_status())
+
+
+@app.route("/api/vit-diagnose", methods=["POST"])
+def vit_diagnose():
+    if "image" not in request.files:
+        return jsonify({"error": "No image file provided"}), 400
+
+    image_path = _save_upload(request.files["image"], subdir="images")
+    lang = request.form.get("lang", "en").strip()
+    registered_crop = request.form.get("registered_crop", "").strip()
+    if not registered_crop and request.form.get("profile"):
+        try:
+            prof = json.loads(request.form.get("profile")) or {}
+            registered_crop = prof.get("crop_type", "")
+        except Exception:
+            pass
+
+    try:
+        from vit_inference import diagnose_leaf_vit
+        result = diagnose_leaf_vit(
+            image_path=image_path,
+            lang=lang,
+            registered_crop=registered_crop,
+            original_filename=request.files["image"].filename or "",
+        )
+        return jsonify(result)
+    except Exception as error:
+        import traceback
+        print("ViT diagnosis failed:", traceback.format_exc())
+        return jsonify({"error": f"ViT diagnosis error: {repr(error)}"}), 500
+    finally:
+        if os.path.exists(image_path):
+            os.remove(image_path)
+
+
 @app.route("/static/audio_replies/<filename>")
 def serve_audio_reply(filename):
     if os.environ.get("VERCEL"):
@@ -268,6 +309,19 @@ def market_price():
         return jsonify(get_market_price(crop, location=location))
 
 
+@app.route("/api/mandi-forecast", methods=["GET"])
+def mandi_forecast():
+    from mandi_forecast import get_mandi_forecast
+    crop = request.args.get("crop", "Rice").strip()
+    market = request.args.get("market", "").strip()
+    lang = request.args.get("lang", "en").strip()
+    try:
+        days = int(request.args.get("days", 14))
+    except (TypeError, ValueError):
+        days = 14
+    return jsonify(get_mandi_forecast(crop=crop, market=market, horizon=days, lang=lang))
+
+
 @app.route("/api/analytics", methods=["GET"])
 def analytics():    # Day 3 stretch — placeholder for query-logging aggregation
     return jsonify({"message": "Analytics not yet implemented (Day 3 stretch goal)"})
@@ -281,6 +335,44 @@ def weather_alert():
         return jsonify({"error": "Missing or invalid 'lat'/'lon' query parameters"}), 400
     lang = request.args.get("lang", "en").strip()
     return jsonify(get_weather_alert(lat, lon, lang))
+
+
+@app.route("/api/disease-risk-alert", methods=["GET", "POST"])
+def disease_risk_alert():
+    from disease_risk import evaluate_disease_risk
+
+    if request.method == "POST":
+        payload = request.get_json(silent=True) or {}
+        lat_raw = payload.get("lat")
+        lon_raw = payload.get("lon")
+        crop = str(payload.get("crop", "")).strip()
+        lang = str(payload.get("lang", "en")).strip()
+        phone = normalize_phone(str(payload.get("phone", "")).strip())
+        send_sms_flag = bool(payload.get("send_sms", False))
+    else:
+        lat_raw = request.args.get("lat")
+        lon_raw = request.args.get("lon")
+        crop = request.args.get("crop", "").strip()
+        lang = request.args.get("lang", "en").strip()
+        phone = normalize_phone(request.args.get("phone", "").strip())
+        send_sms_flag = request.args.get("send_sms", "").lower() in {"1", "true", "yes"}
+
+    try:
+        lat = float(lat_raw)
+        lon = float(lon_raw)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Missing or invalid 'lat'/'lon' parameters"}), 400
+
+    return jsonify(
+        evaluate_disease_risk(
+            latitude=lat,
+            longitude=lon,
+            crop=crop,
+            lang=lang,
+            phone=phone,
+            send_sms_if_high=send_sms_flag,
+        )
+    )
 
 
 @app.route("/api/auth/login-no-otp", methods=["POST"])
@@ -885,8 +977,17 @@ def get_local_fallback_response(message, profile=None, lang="en"):
     return localized("I could not fully process that request. Please specify your crop type, irrigation question, or pest problem.", "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను. దయచేసి పంట, నీటి అవసరం లేదా తెగులు సమస్య గురించి కొంత వివరంగా అడగండి.")
 
 
+@app.route("/api/rag-status", methods=["GET"])
+def rag_status():
+    from rag_engine import get_rag_status
+    return jsonify(get_rag_status())
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat_query():
+    import re
+    from rag_engine import retrieve_knowledge, is_live_weather_or_profile_query
+
     data = request.get_json(force=True) or {}
     message = data.get("message", "").strip()
     history = data.get("history", [])
@@ -908,8 +1009,7 @@ def chat_query():
     if phone:
         profile["phone"] = phone
 
-    # Use live, free Open-Meteo data when available.  The local fallback also
-    # calls this service for weather questions, so it never invents a forecast.
+    # Use live, free Open-Meteo data when available.
     weather_summary = "Live weather unavailable for this request."
     forecast_summary = "Forecast data unavailable."
     try:
@@ -929,21 +1029,90 @@ def chat_query():
                 for idx, day in enumerate(forecast[:7]):
                     day_name = "Today" if idx == 0 else ("Tomorrow" if idx == 1 else day.get("date", f"Day {idx}"))
                     forecast_lines.append(
-                        f"- {day_name}: Temp {day.get('temp_min', 'unknown')}-{day.get('temp_max', 'unknown')}°C, "
+                        f"- {day_name}: Temp {day.get('temp_min_c', 'unknown')}-{day.get('temp_max_c', 'unknown')}°C, "
                         f"Rain Prob {day.get('rain_prob', 0)}%, Rain {day.get('rain_mm', 0)} mm."
                     )
                 forecast_summary = "\n".join(forecast_lines)
     except (TypeError, ValueError):
         pass
-    mandi_context = f"Crop Modal Price: ₹2,600 per quintal. Nearest Mandi: {profile.get('location', 'Nellore')} Mandi."
+
+    mandi_context = "Live mandi price unavailable."
+    try:
+        crop_name = profile.get("crop_type", "Rice")
+        loc_name = profile.get("location", "")
+        mp = get_market_price(crop_name, location=loc_name)
+        if mp and mp.get("available"):
+            mode_label = "historical reference" if mp.get("data_mode") == "historical" else "live official"
+            mandi_context = (
+                f"{crop_name} Modal Price ({mode_label}): ₹{mp.get('modal_price')} {mp.get('unit', 'per quintal')}."
+            )
+    except Exception:
+        pass
+
+    # Query local ChromaDB RAG index (/knowledge PDFs)
+    rag_res = retrieve_knowledge(message, top_k=4)
+    chunks = rag_res.get("chunks", [])
+    live_query = is_live_weather_or_profile_query(message)
+    citations = [
+        {"source": c["source"], "page": c["page"], "score": c["score"], "excerpt": c["text"][:160]}
+        for c in chunks
+    ]
+
+    # If no relevant PDF chunks were found and this is not a live weather/greeting/profile query,
+    # refuse to hallucinate; optionally surface specific rule-based fallback if matched.
+    if not rag_res.get("found") and not live_query:
+        fallback_reply = get_local_fallback_response(message, profile, requested_language)
+        generic_en = "I could not fully process that request."
+        generic_te = "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను."
+        is_generic = generic_en in fallback_reply or generic_te in fallback_reply
+        not_ready = not rag_res.get("vector_store_ready")
+
+        if requested_language == "te":
+            no_doc_msg = (
+                "నాలెడ్జ్ బేస్ (/knowledge PDFలు) ఇంకా ఇండెక్స్ కాలేదు. దయచేసి ICAR/ANGRAU PDFలను చేర్చి ingest_knowledge.py నడపండి."
+                if not_ready else
+                "ఈ ప్రశ్నకు సంబంధించిన సమాచారం ICAR/ANGRAU నాలెడ్జ్ బేస్ డాక్యుమెంట్లలో కనుగొనబడలేదు. ఊహించి చెప్పకుండా మీ స్థానిక వ్యవసాయ అధికారిని సంప్రదించమని సూచిస్తున్నాము."
+            )
+            if not is_generic:
+                no_doc_msg += f"\n\nనియమ-ఆధారిత ప్రాథమిక సూచన (PDF ధృవీకరణ లేనిది): {fallback_reply}"
+        else:
+            no_doc_msg = (
+                "No relevant documents are indexed in /knowledge yet. Add ICAR/ANGRAU PDFs to /knowledge and run 'python ingest_knowledge.py'."
+                if not_ready else
+                "No relevant information was found in the ingested ICAR/ANGRAU knowledge base PDFs for this question, so I cannot provide a cited answer. Please consult your local agricultural officer."
+            )
+            if not is_generic:
+                no_doc_msg += f"\n\nRule-based guidance (not from PDF): {fallback_reply}"
+
+        return jsonify({
+            "reply": no_doc_msg,
+            "citations": [],
+            "rag_used": False,
+            "source_mode": "not_found_with_fallback" if not is_generic else "not_found",
+        })
+
+    rag_section = ""
+    if chunks:
+        formatted = []
+        for idx, c in enumerate(chunks, 1):
+            formatted.append(f"[{idx}] (Source: {c['source']}, Page {c['page']}): {c['text']}")
+        rag_section = (
+            "RETRIEVED ICAR / ANGRAU KNOWLEDGE EXCERPTS:\n"
+            + "\n".join(formatted)
+            + "\n\nRAG CITATION RULES:\n"
+            "- Answer the agricultural question using ONLY the retrieved excerpts above (and farmer profile/weather if applicable).\n"
+            "- Always include exact citations in the format [Source: filename.pdf, Page N] for claims from the excerpts.\n"
+            "- If the excerpts do not answer the question, explicitly say nothing relevant was found instead of guessing.\n\n"
+        )
 
     system_prompt = (
         "You are KṛṣakaSevā, an expert agricultural scientist AI.\n"
         f"Reply in {'Telugu' if requested_language == 'te' else 'English'}. The farmer may mix Telugu and English; reply in {'Telugu' if requested_language == 'te' else 'English'}.\n"
         "CRITICAL: Answer the question directly and immediately. Do NOT output any greetings, taglines, introductions, summaries, or metadata.\n"
         "CRITICAL: Do NOT output any chain-of-thought, thinking process, reasoning, system instructions, analysis, or hidden model outputs. NEVER use <think> tags or output anything matching <think>...</think>.\n"
-        "CRITICAL: Keep your response extremely brief, direct, and under 3 sentences.\n"
-        "Do NOT use markdown code blocks, bold markers (**), or symbols. Answer concisely.\n\n"
+        "CRITICAL: Keep your response concise (under 4 sentences) and include [Source: document, Page N] citations when using knowledge excerpts.\n"
+        "Do NOT use markdown code blocks or bold markers (**).\n\n"
+        f"{rag_section}"
         "Here is the context of the farmer asking the question:\n"
         f"- Name: {profile.get('name', 'Farmer')}\n"
         f"- Crop grown: {profile.get('crop_type', 'Rice')}\n"
@@ -955,15 +1124,14 @@ def chat_query():
         f"- Location: {profile.get('location', 'Andhra Pradesh')}\n"
         f"- Current Weather: {weather_summary}\n"
         f"- 7-Day Forecast:\n{forecast_summary}\n"
-        f"- Live Mandi prices context: {mandi_context}\n\n"
+        f"- Mandi context: {mandi_context}\n\n"
         "INSTRUCTIONS FOR WEATHER QUESTIONS:\n"
         "- Use the provided 7-day forecast. Never say you don't have access to live weather.\n"
         "- For 'today', give today's rain probability and rainfall forecast.\n"
-        "- For 'this week', summarize the next 7 days (rainy days count, total rainfall mm) and give a simple farming recommendation (e.g. postpone spraying or irrigate as needed).\n"
+        "- For 'this week', summarize the next 7 days (rainy days count, total rainfall mm) and give a simple farming recommendation.\n"
         "- If forecast says 'Forecast data unavailable.', clearly state that the forecast is temporarily unavailable.\n\n"
         "INSTRUCTIONS FOR CROP RECOMMENDATION QUESTIONS:\n"
         "- Use the farmer's actual location, soil type, pH, water availability, and weather to recommend the best 1-2 crops.\n"
-        "- Provide a brief explanation for the choice and do not give generic suggestions.\n"
     )
 
     messages = [{"role": "system", "content": system_prompt}]
@@ -971,6 +1139,7 @@ def chat_query():
         messages.append({"role": msg.get("role"), "content": msg.get("content")})
     messages.append({"role": "user", "content": message})
 
+    source_mode = "rag" if chunks else "live_weather_profile"
     try:
         from groq import Groq
         groq_key = os.environ.get("GROQ_API_KEY", "")
@@ -980,40 +1149,44 @@ def chat_query():
                 model="qwen/qwen3.6-27b",
                 messages=messages,
                 max_tokens=500,
-                temperature=0.3,
-                timeout=7.0
+                temperature=0.2,
+                timeout=8.0
             )
             reply = res.choices[0].message.content.strip()
-            
-            # Robust filter to strip any <think> tags or chain-of-thought blocks
-            import re
-            # 1. Remove anything wrapped in <think> tags
             reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
             reply = re.sub(r"&lt;think&gt;.*?&lt;/think&gt;", "", reply, flags=re.DOTALL)
-            
-            # 2. Clean out any leading thinking descriptors
             reply = re.sub(r"(?i)^(thinking process|thought process|here's a thinking process|reasoning|analysis|thought):?.*?(?=\b[A-Za-z0-9]|$)", "", reply, flags=re.DOTALL)
-            
-            # 3. Clean any inner thinking tags or leftovers
             reply = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", reply)
-            
             reply = reply.strip()
             if not reply:
                 raise Exception("Empty response returned from model")
         else:
             raise Exception("Missing Groq API Key")
     except Exception as e:
-        print("Chatbot query failed, using local English fallback:", e)
-        reply = get_local_fallback_response(message, profile, requested_language)
+        print("Chatbot query failed, using fallback:", e)
+        if chunks:
+            top_c = chunks[0]
+            reply = (
+                f"ఆధారంగా ({top_c['source']}, పేజీ {top_c['page']}): {top_c['text']}"
+                if requested_language == "te" else
+                f"From {top_c['source']} (Page {top_c['page']}): {top_c['text']}"
+            )
+            source_mode = "rag_excerpt_fallback"
+        else:
+            reply = get_local_fallback_response(message, profile, requested_language)
+            source_mode = "rule_based_fallback"
 
-    # Final double check to ensure no raw thinking leaks to the user
-    import re
     reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
     reply = re.sub(r"&lt;think&gt;.*?&lt;/think&gt;", "", reply, flags=re.DOTALL)
     reply = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", reply)
     reply = reply.strip()
 
-    return jsonify({"reply": reply})
+    return jsonify({
+        "reply": reply,
+        "citations": citations if chunks else [],
+        "rag_used": bool(chunks),
+        "source_mode": source_mode,
+    })
 
 
 @app.route("/api/trigger-alerts", methods=["POST"])

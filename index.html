@@ -270,6 +270,9 @@
       <!-- 2. SMART FARMER DASHBOARD -->
       <section class="tab-panel" id="panel-dashboard">
         <div class="dashboard-banner">
+          <button id="editProfileBtn" class="btn secondary-btn" style="background: #0f766e; border-color: #0d9488; padding: 10px 18px; font-size: 13px; font-weight: 700; border-radius: 8px; color: white; cursor: pointer; margin-left: 8px;">
+  <i class="fa-solid fa-gear"></i> Edit Farm Profile
+</button>
           <div class="welcome-badge">
             <h2 id="dash-greeting">Welcome back, Farmer!</h2>
             <p id="dash-sub">Here is your live farm health report summary for today.</p>
@@ -376,6 +379,21 @@
                 </div>
               </li>
             </ul>
+          </div>
+
+          <!-- Weather-Based Disease Risk Alerts -->
+          <div class="dash-card span-col-2" id="diseaseRiskAlertCard">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h3 style="margin:0;"><i class="fa-solid fa-shield-virus"></i> <span data-translate-key="dash_disease_risk_title">Weather-Based Disease Risk Alerts</span></h3>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span id="diseaseRiskWeatherModeBadge" style="font-size:11px; padding:3px 8px; border-radius:99px; background:#f1f5f9; color:#475569;">Checking...</span>
+                <button type="button" id="sendDiseaseRiskSmsBtn" class="btn secondary-btn" style="padding:6px 10px; font-size:11px; display:none;">
+                  <i class="fa-solid fa-comment-sms"></i> <span data-translate-key="btn_send_disease_sms">Send High-Risk SMS</span>
+                </button>
+              </div>
+            </div>
+            <div id="diseaseRiskSummaryLine" style="font-size:12px; color:var(--text-muted);">Loading Open-Meteo disease risk rules...</div>
+            <ul class="alerts-list" id="dash-disease-risk-box"></ul>
           </div>
           
           <!-- Mandi Market Prices -->
@@ -690,6 +708,38 @@
                 </div>
               </div>
             </div>
+
+            <!-- Mandi Price Forecast (7-30 Days) + Best Time to Sell Estimate -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:10px;">
+                <div>
+                  <h3 style="margin:0;" data-translate-key="forecast_card_title"><i class="fa-solid fa-chart-line"></i> Mandi Price Forecast &amp; Best Time to Sell (Estimate)</h3>
+                  <small id="forecastSourceBadge" style="display:inline-block; margin-top:4px; padding:3px 8px; border-radius:6px; font-size:11px; background:#fef3c7; color:#92400e;">Loading forecast…</small>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <label for="mandiForecastHorizon" data-translate-key="forecast_horizon_lbl" style="font-size:12px; font-weight:600; color:var(--text-muted);">Horizon:</label>
+                  <select id="mandiForecastHorizon" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main); font-size:12px;">
+                    <option value="7">7 Days</option>
+                    <option value="14" selected>14 Days</option>
+                    <option value="30">30 Days</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="bestSellEstimateBanner" class="alert-item info-alert" style="margin-bottom:14px; padding:12px 14px;">
+                <i class="fa-solid fa-clock"></i>
+                <div class="alert-details">
+                  <strong data-translate-key="best_sell_title">Best Time to Sell (Estimate Only)</strong>
+                  <span id="bestSellEstimateText">Calculating forecast estimate…</span>
+                </div>
+              </div>
+
+              <div id="forecastMetricsRow" style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; font-size:12px; color:var(--text-muted);"></div>
+
+              <div class="chart-container-large" style="height: 280px;">
+                <canvas id="mandiForecastChart"></canvas>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -701,6 +751,20 @@
           <div class="doctor-input-card">
             <h2 data-translate-key="doctor_photo_title">Doctor Crop Diagnosis</h2>
             <p data-translate-key="doctor_photo_desc">Upload a leaf image of your infected crop and record a voice description to get diagnosis remedies.</p>
+
+            <!-- Model Toggle: ViT (ONNX) vs CNN Baseline (TF.js) -->
+            <div class="doctor-model-toggle" style="display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:10px; background:var(--bg-primary); border:1px solid var(--border-color);">
+              <label for="doctorModelSelect" data-translate-key="doctor_model_label" style="font-size:12px; font-weight:700; color:var(--text-main);">Diagnostic Model</label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="modelToggleVitBtn" class="btn primary-btn" data-model="vit" style="padding:8px 12px; font-size:12px; flex:1; justify-content:center;">
+                  <i class="fa-solid fa-eye"></i> <span data-translate-key="model_vit_btn">ViT (ONNX + Attention)</span>
+                </button>
+                <button type="button" id="modelToggleCnnBtn" class="btn secondary-btn" data-model="cnn" style="padding:8px 12px; font-size:12px; flex:1; justify-content:center;">
+                  <i class="fa-solid fa-microchip"></i> <span data-translate-key="model_cnn_btn">CNN Baseline (Browser TF.js)</span>
+                </button>
+              </div>
+              <small id="doctorModelHint" data-translate-key="doctor_model_hint" style="font-size:11px; color:var(--text-muted);">ViT runs on Flask (ONNX) and generates an attention map. CNN Baseline runs locally in your browser.</small>
+            </div>
             
             <!-- File Upload -->
             <div class="upload-zone" onclick="document.getElementById('leafImageInput').click();">
@@ -1126,5 +1190,53 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="script.js"></script>
+  <!-- Edit Profile Settings Modal -->
+<div id="editProfileModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); padding-top: 60px;">
+  <div class="modal-content" style="background-color: #fefefe; margin: 5% auto; padding: 20px; border: 1px solid #888; width: 80%; max-width: 450px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+      <h3 style="margin: 0; font-size: 18px; color: #1e293b;">Edit Farm Profile / సెట్టింగులు</h3>
+      <span id="closeEditProfileModal" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer;">&times;</span>
+    </div>
+    <form id="editProfileForm" style="margin-top: 15px; display: flex; flex-direction: column; gap: 12px;">
+      <div>
+        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Crop Type (పంట రకం)</label>
+        <select id="editCropType" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="Tomato">Tomato (టొమాటో)</option>
+          <option value="Potato">Potato (బంగాళాదుంప)</option>
+          <option value="Rice">Rice (వరి)</option>
+          <option value="Groundnut">Groundnut (వేరుశనగ)</option>
+          <option value="Maize">Maize/Corn (మొక్కజొన్న)</option>
+          <option value="Grape">Grape (ద్రాక్ష)</option>
+          <option value="Apple">Apple (ఆపిల్)</option>
+          <option value="Wheat">Wheat (గోధుమ)</option>
+          <option value="other">Other (ఇతర)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Soil Type (నేల రకం)</label>
+        <select id="editSoilType" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="Alluvial">Alluvial (ఒండ్రు నేల)</option>
+          <option value="Black">Black (నల్ల రేగడి)</option>
+          <option value="Red">Red (ఎర్ర నేల)</option>
+          <option value="Sandy">Sandy (ఇసుక నేల)</option>
+          <option value="Clayey">Clayey (బంకమట్టి నేల)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Soil pH (నేల pH)</label>
+        <input type="number" id="editSoilPH" step="0.1" min="1" max="14" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      </div>
+      <div>
+        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Water Availability (నీటి వసతి)</label>
+        <select id="editWaterAvailability" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="High">High (ఎక్కువ)</option>
+          <option value="Medium">Medium (మధ్యస్థం)</option>
+          <option value="Low">Low (తక్కువ)</option>
+        </select>
+      </div>
+      <button type="submit" class="btn primary-btn" style="background: #10b981; border-color: #059669; padding: 10px; color: white; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 10px;">Save Changes / సేవ్ చేయండి</button>
+    </form>
+  </div>
+</div>
 </body>
 </html>

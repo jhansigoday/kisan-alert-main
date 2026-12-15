@@ -1,0 +1,304 @@
+# Documented weather-based crop disease risk rules
+# Each entry defines temperature, humidity, and rainfall thresholds evaluated
+# against live Open-Meteo current weather + 7-day daily forecast.
+
+rules:
+  - id: rice_blast
+    crop: Rice
+    aliases: ["rice", "paddy"]
+    disease_en: "Rice Blast (Magnaporthe oryzae)"
+    disease_te: "వరి అగ్గి తెగులు (రైస్ బ్లాస్ట్)"
+    source_reference: "ICAR-IIRR / ANGRAU Rice Pathology weather thresholds"
+    thresholds:
+      temp_min_c: 20
+      temp_max_c: 30
+      humidity_medium_pct: 75
+      humidity_high_pct: 85
+      rain_7d_medium_mm: 20
+      rain_7d_high_mm: 50
+      wet_days_high: 3
+    advice:
+      High:
+        en: "High Blast risk due to warm-humid/wet conditions. Avoid excess urea, drain standing excess water, and apply Tricyclazole 75 WP (0.6 g/L) if lesions appear."
+        te: "అధిక తేమ మరియు వర్షాల వల్ల అగ్గి తెగులు ముప్పు ఎక్కువగా ఉంది. యూరియా అధికంగా వేయవద్దు, నిల్వ నీటిని తీసివేసి మచ్చలు కనిపిస్తే ట్రైసైక్లాజోల్ (0.6 గ్రా/లీ) పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Blast risk. Inspect lower leaves every 3 days for spindle-shaped spots and maintain balanced nitrogen."
+        te: "మధ్యస్థ అగ్గి తెగులు ముప్పు ఉంది. ప్రతి 3 రోజులకు ఆకులపై మచ్చలను పరిశీలించి సమతుల్య నత్రజని వాడండి."
+      Low:
+        en: "Low Blast risk under current weather. Continue routine field monitoring."
+        te: "ప్రస్తుత వాతావరణంలో అగ్గి తెగులు ముప్పు తక్కువగా ఉంది. సాధారణ పర్యవేక్షణ కొనసాగించండి."
+
+  - id: rice_blb
+    crop: Rice
+    aliases: ["rice", "paddy"]
+    disease_en: "Rice Bacterial Leaf Blight (BLB)"
+    disease_te: "వరి బాక్టీరియల్ ఆకు ఎండు తెగులు"
+    source_reference: "ICAR-IIRR extension guidelines"
+    thresholds:
+      temp_min_c: 25
+      temp_max_c: 34
+      humidity_medium_pct: 75
+      humidity_high_pct: 85
+      rain_7d_medium_mm: 30
+      rain_7d_high_mm: 70
+      wet_days_high: 3
+    advice:
+      High:
+        en: "High BLB risk from warm rainy weather. Drain fields, pause nitrogen top-dressing, and apply copper hydroxide/streptocycline as per RSK guidance."
+        te: "వేడి వర్షపు వాతావరణంతో బాక్టీరియల్ ఆకు ఎండు తెగులు ముప్పు ఎక్కువ. పొలంలో నీరు తగ్గించి, యూరియా ఆపి, వ్యవసాయ అధికారి సూచనతో కాపర్ మందులు వాడండి."
+      Medium:
+        en: "Moderate BLB risk. Avoid field water stagnation and check leaf margins for yellow-white streaks."
+        te: "మధ్యస్థ ముప్పు ఉంది. నీరు నిలవకుండా చూసి, ఆకు అంచులలో పసుపు చారలను గమనించండి."
+      Low:
+        en: "Low BLB risk today. Maintain proper drainage channels."
+        te: "ప్రస్తుతం BLB ముప్పు తక్కువగా ఉంది. డ్రైనేజీ కాలువలు శుభ్రంగా ఉంచండి."
+
+  - id: tomato_late_blight
+    crop: Tomato
+    aliases: ["tomato"]
+    disease_en: "Tomato Late Blight"
+    disease_te: "టొమాటో లేట్ బ్లైట్ తెగులు"
+    source_reference: "ICAR-IIHR / PlantVillage pathology rules"
+    thresholds:
+      temp_min_c: 14
+      temp_max_c: 26
+      humidity_medium_pct: 75
+      humidity_high_pct: 85
+      rain_7d_medium_mm: 15
+      rain_7d_high_mm: 40
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Late Blight risk. Stop overhead irrigation, prune lower leaves for airflow, and spray Mancozeb or Metalaxyl-M + Mancozeb."
+        te: "లేట్ బ్లైట్ ముప్పు ఎక్కువగా ఉంది. చిలకరింపు నీరు ఆపి, కింది ఆకులు కత్తిరించి మాంకోజెబ్ లేదా మెటాలాక్సిల్-ఎం పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Late Blight risk. Water only at plant base in the morning and inspect undersides of leaves."
+        te: "మధ్యస్థ లేట్ బ్లైట్ ముప్పు. ఉదయాన్నే మొక్కల మొదళ్లలోనే నీరు పోసి ఆకుల కింద భాగాన్ని తనిఖీ చేయండి."
+      Low:
+        en: "Low Late Blight risk. Keep staking and mulching intact."
+        te: "లేట్ బ్లైట్ ముప్పు తక్కువగా ఉంది. మల్చింగ్ మరియు కర్రల మద్దతు కొనసాగించండి."
+
+  - id: tomato_early_blight
+    crop: Tomato
+    aliases: ["tomato"]
+    disease_en: "Tomato Early Blight"
+    disease_te: "టొమాటో ఎర్లీ బ్లైట్ (ఆకు మచ్చ)"
+    source_reference: "ICAR-IIHR vegetable disease guidelines"
+    thresholds:
+      temp_min_c: 24
+      temp_max_c: 32
+      humidity_medium_pct: 70
+      humidity_high_pct: 82
+      rain_7d_medium_mm: 15
+      rain_7d_high_mm: 35
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Early Blight risk. Remove older spotted leaves, apply mulch to block soil splash, and spray Chlorothalonil or Copper oxychloride."
+        te: "ఎర్లీ బ్లైట్ ముప్పు ఎక్కువ. మచ్చలున్న కింది ఆకులను తొలగించి, మల్చింగ్ చేసి క్లోరోథలోనిల్ లేదా కాపర్ ఆక్సిక్లోరైడ్ పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Early Blight risk. Maintain wider spacing and avoid wetting foliage."
+        te: "మధ్యస్థ ముప్పు ఉంది. ఆకులపై నీరు పడకుండా చూసి గాలి ప్రసరణ పెంచండి."
+      Low:
+        en: "Low Early Blight risk under current conditions."
+        te: "ప్రస్తుత వాతావరణంలో ఎర్లీ బ్లైట్ ముప్పు తక్కువగా ఉంది."
+
+  - id: potato_late_blight
+    crop: Potato
+    aliases: ["potato"]
+    disease_en: "Potato Late Blight"
+    disease_te: "బంగాళాదుంప లేట్ బ్లైట్"
+    source_reference: "ICAR-CPRI Late Blight forecasting rules"
+    thresholds:
+      temp_min_c: 12
+      temp_max_c: 24
+      humidity_medium_pct: 75
+      humidity_high_pct: 85
+      rain_7d_medium_mm: 15
+      rain_7d_high_mm: 35
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Potato Late Blight risk. Apply preventive Mancozeb/Chlorothalonil spray before rain and hill soil around tubers."
+        te: "బంగాళాదుంప లేట్ బ్లైట్ ముప్పు ఎక్కువ. వర్షానికి ముందే మాంకోజెబ్/క్లోరోథలోనిల్ పిచికారీ చేసి దుంపల చుట్టూ మట్టిని తోయండి."
+      Medium:
+        en: "Moderate Late Blight risk. Scout fields every 2 days for water-soaked leaf lesions."
+        te: "మధ్యస్థ ముప్పు ఉంది. ప్రతి 2 రోజులకు ఆకులపై తడి మచ్చలను గమనించండి."
+      Low:
+        en: "Low Late Blight risk. Continue normal hilling and monitoring."
+        te: "లేట్ బ్లైట్ ముప్పు తక్కువగా ఉంది. సాధారణ పర్యవేక్షణ కొనసాగించండి."
+
+  - id: maize_nlb
+    crop: Maize
+    aliases: ["maize", "corn"]
+    disease_en: "Maize Northern Leaf Blight"
+    disease_te: "మొక్కజొన్న ఆకు బ్లైట్ తెగులు"
+    source_reference: "ICAR-IIMR Maize pathology guidelines"
+    thresholds:
+      temp_min_c: 18
+      temp_max_c: 28
+      humidity_medium_pct: 72
+      humidity_high_pct: 82
+      rain_7d_medium_mm: 20
+      rain_7d_high_mm: 45
+      wet_days_high: 3
+    advice:
+      High:
+        en: "High Northern Leaf Blight risk. Inspect lower leaves for cigar-shaped lesions and spray Mancozeb or Propiconazole."
+        te: "మొక్కజొన్న ఆకు బ్లైట్ ముప్పు ఎక్కువ. కింది ఆకులపై సిగార్ ఆకార మచ్చలను పరిశీలించి మాంకోజెబ్ లేదా ప్రోపికోనాజోల్ చల్లండి."
+      Medium:
+        en: "Moderate Leaf Blight risk. Control border weeds and monitor canopy humidity."
+        te: "మధ్యస్థ ముప్పు ఉంది. పొలం గట్లపై కలుపును నియంత్రించండి."
+      Low:
+        en: "Low Leaf Blight risk today."
+        te: "ప్రస్తుతం మొక్కజొన్న ఆకు బ్లైట్ ముప్పు తక్కువగా ఉంది."
+
+  - id: groundnut_tikka
+    crop: Groundnut
+    aliases: ["groundnut", "peanut"]
+    disease_en: "Groundnut Tikka Leaf Spot"
+    disease_te: "వేరుశనగ టిక్కా ఆకుమచ్చ తెగులు"
+    source_reference: "ANGRAU / ICAR-DGR Groundnut advisory"
+    thresholds:
+      temp_min_c: 24
+      temp_max_c: 32
+      humidity_medium_pct: 72
+      humidity_high_pct: 82
+      rain_7d_medium_mm: 20
+      rain_7d_high_mm: 45
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Tikka Leaf Spot risk. Spray Carbendazim + Mancozeb or Hexaconazole to prevent defoliation."
+        te: "వేరుశనగ టిక్కా ఆకుమచ్చ ముప్పు ఎక్కువ. ఆకులు రాలకుండా కార్బెండాజిమ్ + మాంకోజెబ్ లేదా హెక్సాకోనాజోల్ పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Tikka Leaf Spot risk. Check lower leaves for dark circular spots with yellow halos."
+        te: "మధ్యస్థ టిక్కా ముప్పు ఉంది. కింది ఆకులపై పసుపు వలయ మచ్చలను గమనించండి."
+      Low:
+        en: "Low Tikka Leaf Spot risk under current weather."
+        te: "ప్రస్తుత వాతావరణంలో టిక్కా ఆకుమచ్చ ముప్పు తక్కువగా ఉంది."
+
+  - id: cotton_bollworm_blight
+    crop: Cotton
+    aliases: ["cotton"]
+    disease_en: "Cotton Bacterial Blight / Boll Rot"
+    disease_te: "పత్తి బాక్టీరియల్ ఆకుమచ్చ / కాయ కుళ్ళు"
+    source_reference: "ICAR-CICR Cotton weather-disease rules"
+    thresholds:
+      temp_min_c: 25
+      temp_max_c: 35
+      humidity_medium_pct: 70
+      humidity_high_pct: 82
+      rain_7d_medium_mm: 20
+      rain_7d_high_mm: 50
+      wet_days_high: 3
+    advice:
+      High:
+        en: "High Cotton Blight/Boll Rot risk from warm rain. Ensure field drainage and spray Copper oxychloride + Streptocycline."
+        te: "వేడి వర్షాల వల్ల పత్తి బాక్టీరియల్ మచ్చ/కాయ కుళ్ళు ముప్పు ఎక్కువ. డ్రైనేజీ సరిచేసి కాపర్ ఆక్సిక్లోరైడ్ పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Cotton disease risk. Inspect lower bolls and squares after rain."
+        te: "మధ్యస్థ ముప్పు ఉంది. వర్షం తర్వాత కింది కాయలను తనిఖీ చేయండి."
+      Low:
+        en: "Low Cotton Blight/Boll Rot risk today."
+        te: "ప్రస్తుతం పత్తి తెగులు ముప్పు తక్కువగా ఉంది."
+
+  - id: wheat_rust
+    crop: Wheat
+    aliases: ["wheat"]
+    disease_en: "Wheat Leaf / Yellow Rust"
+    disease_te: "గోధుమ తుప్పు తెగులు"
+    source_reference: "ICAR-IIWBR Rust surveillance rules"
+    thresholds:
+      temp_min_c: 12
+      temp_max_c: 25
+      humidity_medium_pct: 68
+      humidity_high_pct: 80
+      rain_7d_medium_mm: 10
+      rain_7d_high_mm: 30
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Wheat Rust risk. Inspect leaves for orange-yellow powdery stripes and spray Propiconazole 25 EC (1 mL/L)."
+        te: "గోధుమ తుప్పు తెగులు ముప్పు ఎక్కువ. ఆకులపై నారింజ-పసుపు గీతలను గమనించి ప్రోపికోనాజోల్ (1 మి.లీ/లీ) పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Wheat Rust risk. Monitor cool morning dew periods closely."
+        te: "మధ్యస్థ తుప్పు ముప్పు ఉంది. ఉదయపు మంచు పరిస్థితులలో పంటను గమనించండి."
+      Low:
+        en: "Low Wheat Rust risk under current temperatures."
+        te: "ప్రస్తుత ఉష్ణోగ్రతలలో గోధుమ తుప్పు తెగులు ముప్పు తక్కువగా ఉంది."
+
+  - id: chilli_powdery_mildew
+    crop: Chilli
+    aliases: ["chilli", "pepper", "capsicum"]
+    disease_en: "Chilli Powdery Mildew"
+    disease_te: "మిరప బూడిద తెగులు"
+    source_reference: "ANGRAU Chilli pathology guidelines"
+    thresholds:
+      temp_min_c: 22
+      temp_max_c: 34
+      humidity_medium_pct: 65
+      humidity_high_pct: 78
+      rain_7d_medium_mm: 5
+      rain_7d_high_mm: 20
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Chilli Powdery Mildew risk. Spray wettable Sulfur (3 g/L) or Neem oil (5 mL/L) on leaf undersides."
+        te: "మిరప బూడిద తెగులు ముప్పు ఎక్కువ. ఆకుల కింద భాగంలో సల్ఫర్ (3 గ్రా/లీ) లేదా వేప నూనె (5 మి.లీ/లీ) పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Powdery Mildew risk. Check shaded inner canopy leaves for white powdery patches."
+        te: "మధ్యస్థ బూడిద తెగులు ముప్పు. చెట్టు లోపలి ఆకులపై తెల్లటి పొడి మచ్చలను గమనించండి."
+      Low:
+        en: "Low Powdery Mildew risk today."
+        te: "ప్రస్తుతం మిరప బూడిద తెగులు ముప్పు తక్కువగా ఉంది."
+
+  - id: apple_scab
+    crop: Apple
+    aliases: ["apple"]
+    disease_en: "Apple Scab"
+    disease_te: "ఆపిల్ స్కాబ్ తెగులు"
+    source_reference: "Temperate horticulture Mills table rules"
+    thresholds:
+      temp_min_c: 10
+      temp_max_c: 24
+      humidity_medium_pct: 72
+      humidity_high_pct: 84
+      rain_7d_medium_mm: 15
+      rain_7d_high_mm: 35
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Apple Scab risk. Prune canopy for fast leaf drying and apply Captan or copper spray."
+        te: "ఆపిల్ స్కాబ్ ముప్పు ఎక్కువ. ఆకులు త్వరగా ఆరేలా కొమ్మలు కత్తిరించి క్యాప్టన్ లేదా రాగి మందు చల్లండి."
+      Medium:
+        en: "Moderate Apple Scab risk. Remove fallen infected leaves around tree bases."
+        te: "మధ్యస్థ ఆపిల్ స్కాబ్ ముప్పు. రాలిన ఆకులను తొలగించండి."
+      Low:
+        en: "Low Apple Scab risk today."
+        te: "ప్రస్తుతం ఆపిల్ స్కాబ్ ముప్పు తక్కువగా ఉంది."
+
+  - id: grape_black_rot
+    crop: Grape
+    aliases: ["grape", "grapes"]
+    disease_en: "Grape Black Rot"
+    disease_te: "ద్రాక్ష నల్ల కుళ్ళు తెగులు"
+    source_reference: "ICAR-NRCG Grape pathology guidelines"
+    thresholds:
+      temp_min_c: 20
+      temp_max_c: 32
+      humidity_medium_pct: 72
+      humidity_high_pct: 82
+      rain_7d_medium_mm: 15
+      rain_7d_high_mm: 40
+      wet_days_high: 2
+    advice:
+      High:
+        en: "High Grape Black Rot risk. Remove mummified berries, improve trellis airflow, and spray Mancozeb or Myclobutanil."
+        te: "ద్రాక్ష నల్ల కుళ్ళు ముప్పు ఎక్కువ. ఎండిన కాయలను తొలగించి మాంకోజెబ్ లేదా మైక్లోబుటానిల్ పిచికారీ చేయండి."
+      Medium:
+        en: "Moderate Grape Black Rot risk. Avoid overhead wetting and scout developing clusters."
+        te: "మధ్యస్థ ముప్పు ఉంది. గుత్తులపై గోధుమ మచ్చలను గమనించండి."
+      Low:
+        en: "Low Grape Black Rot risk today."
+        te: "ప్రస్తుతం ద్రాక్ష నల్ల కుళ్ళు ముప్పు తక్కువగా ఉంది."

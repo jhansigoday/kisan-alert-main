@@ -1,7 +1,31 @@
+# Web & API Runtime
 Flask==3.0.0
 flask-cors
-groq==0.4.2
-requests==2.31.0
+python-dotenv
+groq>=0.4.2
+requests>=2.31.0
 twilio
 gTTS==2.5.4
-Pillow==10.2.0
+Pillow>=10.2.0
+PyYAML>=6.0
+
+# Vision Transformer Inference & Attention Maps (ONNX Runtime)
+onnxruntime>=1.17.0
+opencv-python-headless>=4.8.0
+numpy>=1.26.0
+matplotlib>=3.8.0
+
+# Local RAG (PDF Ingestion + ChromaDB + Multilingual Embeddings)
+chromadb>=0.5.0
+pymupdf>=1.24.0
+sentence-transformers>=3.0.0
+
+# Mandi Price Forecasting (Prophet / LSTM)
+pandas>=2.1.0
+prophet>=1.1.5
+
+# Training & Evaluation (ViT / LSTM)
+torch>=2.2.0
+torchvision>=0.17.0
+transformers>=4.40.0
+pytest>=8.0.0
