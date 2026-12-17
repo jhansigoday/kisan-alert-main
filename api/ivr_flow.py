@@ -121,7 +121,7 @@ _PROMPTS = {
 
 def start_call():
     """First response for Twilio: language selection menu (1: English, 2: Telugu)."""
-    text = "Welcome to KrishakaSeva. For English, press 1. For Telugu, press 2."
+    text = "Welcome to Crop Decision Support Helpline. For English, press 1. For Telugu, press 2."
     try:
         audio_url_path = synthesize_speech(text, "en")
         public_audio_url = f"{request.host_url.rstrip('/')}{audio_url_path}"
@@ -181,9 +181,9 @@ def handle_language_selection(call_sid: str, digit: str, phone: str = None, loca
     )
 
     welcome_prefix = (
-        "నా పేరు కృషక్‌సేవ. నేను మీకు సహాయం చేయడానికి ఇక్కడ ఉన్నాను. "
+        "నమస్కారం, నేను మీ పంట నిర్ణయ సహాయ వేదిక. మీకు సహాయం చేయడానికి ఇక్కడ ఉన్నాను. "
         if lang == "te" else
-        "Hello, I am KrishakaSeva. I am here to help you. "
+        "Hello, welcome to Crop Decision Support Helpline. I am here to help you. "
     )
     first_prompt = get_adaptive_crop_prompt(lang) if selected_mode == "adaptive" else _PROMPTS[lang]["crop_type"]
     return welcome_prefix + first_prompt
@@ -214,7 +214,7 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
         return "Session expired. Please start again.", True
 
     if session["completed"]:
-        return "Thank you for calling KrishakaSeva. Goodbye.", True
+        return "Thank you for calling Crop Decision Support Helpline. Goodbye.", True
 
     lang = session["language"]
     step = session["current_step"]
@@ -276,9 +276,9 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
                 },
             )
             goodbye_suffix = (
-                " కృషక్‌సేవా కాల్ చేసినందుకు ధన్యవాదాలు."
+                " పంట నిర్ణయ సహాయ వేదికకు కాల్ చేసినందుకు ధన్యవాదాలు."
                 if lang == "te" else
-                " Thank you for calling KrishakaSeva."
+                " Thank you for calling Crop Decision Support Helpline."
             )
             return text + goodbye_suffix, True
 
@@ -340,9 +340,9 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
         )
         
         goodbye_suffix = (
-            " కృషక్‌సేవా కాల్ చేసినందుకు ధన్యవాదాలు. సెలవు!"
+            " పంట నిర్ణయ సహాయ వేదికకు కాల్ చేసినందుకు ధన్యవాదాలు. సెలవు!"
             if lang == "te" else
-            " Thank you for calling KrishakaSeva. Goodbye!"
+            " Thank you for calling Crop Decision Support Helpline. Goodbye!"
         )
         return remedy + goodbye_suffix, True
 

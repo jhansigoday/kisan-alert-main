@@ -25,10 +25,15 @@ _CORE_FARMER_COLUMNS = {
     "phone",
     "name",
     "location",
+    "district",
+    "mandal",
+    "latitude",
+    "longitude",
     "crop_type",
     "soil_type",
     "soil_ph",
     "water_availability",
+    "irrigation_method",
     "season",
     "land_size_acres",
     "preferred_language",
@@ -48,6 +53,8 @@ _MEM_RATE_BUCKETS: Dict[str, List[float]] = {}
 _MEM_CALL_LOGS: List[Dict[str, Any]] = []
 _MEM_FOLLOWUPS: List[Dict[str, Any]] = []
 _MEM_QUERY_LOGS: List[Dict[str, Any]] = []
+_MEM_WEATHER_CACHE: Dict[str, Dict[str, Any]] = {}
+_MEM_MANDI_HISTORY: List[Dict[str, Any]] = []
 
 
 def normalize_phone(phone: Any) -> str:
@@ -92,12 +99,17 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             phone TEXT PRIMARY KEY,
             name TEXT DEFAULT '',
             location TEXT DEFAULT '',
-            crop_type TEXT DEFAULT 'rice',
-            soil_type TEXT DEFAULT 'alluvial',
+            district TEXT DEFAULT '',
+            mandal TEXT DEFAULT '',
+            latitude REAL,
+            longitude REAL,
+            crop_type TEXT DEFAULT '',
+            soil_type TEXT DEFAULT '',
             soil_ph REAL,
-            water_availability TEXT DEFAULT 'medium',
-            season TEXT DEFAULT 'kharif',
-            land_size_acres REAL DEFAULT 1.0,
+            water_availability TEXT DEFAULT '',
+            irrigation_method TEXT DEFAULT '',
+            season TEXT DEFAULT '',
+            land_size_acres REAL,
             preferred_language TEXT DEFAULT 'en',
             consent INTEGER NOT NULL DEFAULT 0,
             opt_in INTEGER NOT NULL DEFAULT 0,
@@ -180,13 +192,47 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             bucket_key TEXT PRIMARY KEY,
             timestamps_json TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS weather_cache (
+            cache_key TEXT PRIMARY KEY,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            payload_json TEXT NOT NULL,
+            fetched_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS mandi_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            arrival_date TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT '',
+            district TEXT NOT NULL DEFAULT '',
+            market TEXT NOT NULL DEFAULT '',
+            commodity TEXT NOT NULL DEFAULT '',
+            variety TEXT DEFAULT '',
+            min_price REAL,
+            max_price REAL,
+            modal_price REAL NOT NULL,
+            source TEXT NOT NULL DEFAULT 'AGMARKNET / data.gov.in',
+            fetched_at TEXT NOT NULL,
+            UNIQUE(arrival_date, state, district, market, commodity, variety)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mandi_history_lookup
+            ON mandi_history(commodity, state, district, arrival_date);
         """
     )
-    # Safe column migration for pre-Phase-4 / pre-Phase-5 SQLite files
+    # Safe column migration for pre-Phase-4 / pre-Phase-5 / pre-dynamic-data SQLite files
     farmer_cols = {row["name"] for row in conn.execute("PRAGMA table_info(farmers)").fetchall()}
-    for col in ("consent_timestamp", "opt_in_timestamp"):
+    for col, col_def in (
+        ("consent_timestamp", "TEXT DEFAULT ''"),
+        ("opt_in_timestamp", "TEXT DEFAULT ''"),
+        ("district", "TEXT DEFAULT ''"),
+        ("mandal", "TEXT DEFAULT ''"),
+        ("irrigation_method", "TEXT DEFAULT ''"),
+        ("latitude", "REAL"),
+        ("longitude", "REAL"),
+    ):
         if col not in farmer_cols:
-            conn.execute(f"ALTER TABLE farmers ADD COLUMN {col} TEXT DEFAULT ''")
+            conn.execute(f"ALTER TABLE farmers ADD COLUMN {col} {col_def}")
     for tbl in ("call_log", "followups"):
         cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
         if "simulated" not in cols:
@@ -229,16 +275,22 @@ def _row_to_farmer_dict(row: sqlite3.Row) -> Dict[str, Any]:
     except (json.JSONDecodeError, TypeError):
         pass
 
+    r_keys = set(row.keys())
     data.update(
         {
             "phone": row["phone"],
             "name": row["name"] or "",
             "location": row["location"] or "",
-            "crop_type": row["crop_type"] or "rice",
-            "soil_type": row["soil_type"] or "alluvial",
+            "district": (row["district"] if "district" in r_keys else data.get("district", "")) or "",
+            "mandal": (row["mandal"] if "mandal" in r_keys else data.get("mandal", "")) or "",
+            "latitude": row["latitude"] if "latitude" in r_keys and row["latitude"] is not None else data.get("latitude"),
+            "longitude": row["longitude"] if "longitude" in r_keys and row["longitude"] is not None else data.get("longitude"),
+            "crop_type": row["crop_type"] or "",
+            "soil_type": row["soil_type"] or "",
             "soil_ph": row["soil_ph"],
-            "water_availability": row["water_availability"] or "medium",
-            "season": row["season"] or "kharif",
+            "water_availability": row["water_availability"] or "",
+            "irrigation_method": (row["irrigation_method"] if "irrigation_method" in r_keys else data.get("irrigation_method", "")) or "",
+            "season": row["season"] or "",
             "land_size_acres": row["land_size_acres"],
             "preferred_language": row["preferred_language"] or "en",
             "consent": bool(row["consent"]),
@@ -310,30 +362,45 @@ def upsert_farmer(phone: str, data: Dict[str, Any]) -> Dict[str, Any]:
     except (TypeError, ValueError):
         soil_ph_val = None
 
+    land_raw = merged.get("land_size_acres")
     try:
-        land_val = float(merged.get("land_size_acres", 1.0))
+        land_val = float(land_raw) if land_raw not in (None, "") else None
     except (TypeError, ValueError):
-        land_val = 1.0
+        land_val = None
+
+    def _float_or_none(val: Any) -> Optional[float]:
+        try:
+            return float(val) if val not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    lat_val = _float_or_none(merged.get("latitude", merged.get("lat")))
+    lon_val = _float_or_none(merged.get("longitude", merged.get("lon")))
 
     created_at = existing.get("created_at") or merged.get("created_at") or now
     extra = {
         k: v
         for k, v in merged.items()
-        if k not in _CORE_FARMER_COLUMNS and k != "soil_pH"
+        if k not in _CORE_FARMER_COLUMNS and k not in ("soil_pH", "lat", "lon")
     }
 
     profile_record: Dict[str, Any] = {
         **extra,
         "phone": norm,
-        "name": str(merged.get("name", "") or ""),
-        "location": str(merged.get("location", "") or ""),
-        "crop_type": str(merged.get("crop_type", "rice") or "rice"),
-        "soil_type": str(merged.get("soil_type", "alluvial") or "alluvial"),
+        "name": str(merged.get("name", "") or "").strip(),
+        "location": str(merged.get("location", "") or "").strip(),
+        "district": str(merged.get("district", "") or "").strip(),
+        "mandal": str(merged.get("mandal", "") or "").strip(),
+        "latitude": lat_val,
+        "longitude": lon_val,
+        "crop_type": str(merged.get("crop_type", "") or "").strip(),
+        "soil_type": str(merged.get("soil_type", "") or "").strip(),
         "soil_ph": soil_ph_val,
-        "water_availability": str(merged.get("water_availability", "medium") or "medium"),
-        "season": str(merged.get("season", "kharif") or "kharif"),
+        "water_availability": str(merged.get("water_availability", "") or "").strip(),
+        "irrigation_method": str(merged.get("irrigation_method", "") or "").strip(),
+        "season": str(merged.get("season", "") or "").strip(),
         "land_size_acres": land_val,
-        "preferred_language": str(merged.get("preferred_language", "en") or "en"),
+        "preferred_language": str(merged.get("preferred_language", "en") or "en").strip(),
         "consent": bool(consent_val),
         "opt_in": bool(opt_in_val),
         "consent_timestamp": consent_ts,
@@ -347,18 +414,24 @@ def upsert_farmer(phone: str, data: Dict[str, Any]) -> Dict[str, Any]:
             conn.execute(
                 """
                 INSERT INTO farmers (
-                    phone, name, location, crop_type, soil_type, soil_ph,
-                    water_availability, season, land_size_acres, preferred_language,
+                    phone, name, location, district, mandal, latitude, longitude,
+                    crop_type, soil_type, soil_ph, water_availability, irrigation_method,
+                    season, land_size_acres, preferred_language,
                     consent, opt_in, consent_timestamp, opt_in_timestamp,
                     extra_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(phone) DO UPDATE SET
                     name = excluded.name,
                     location = excluded.location,
+                    district = excluded.district,
+                    mandal = excluded.mandal,
+                    latitude = excluded.latitude,
+                    longitude = excluded.longitude,
                     crop_type = excluded.crop_type,
                     soil_type = excluded.soil_type,
                     soil_ph = excluded.soil_ph,
                     water_availability = excluded.water_availability,
+                    irrigation_method = excluded.irrigation_method,
                     season = excluded.season,
                     land_size_acres = excluded.land_size_acres,
                     preferred_language = excluded.preferred_language,
@@ -373,10 +446,15 @@ def upsert_farmer(phone: str, data: Dict[str, Any]) -> Dict[str, Any]:
                     profile_record["phone"],
                     profile_record["name"],
                     profile_record["location"],
+                    profile_record["district"],
+                    profile_record["mandal"],
+                    profile_record["latitude"],
+                    profile_record["longitude"],
                     profile_record["crop_type"],
                     profile_record["soil_type"],
                     profile_record["soil_ph"],
                     profile_record["water_availability"],
+                    profile_record["irrigation_method"],
                     profile_record["season"],
                     profile_record["land_size_acres"],
                     profile_record["preferred_language"],
@@ -1143,3 +1221,343 @@ def check_rate_limit(
         recent.append(now)
         _MEM_RATE_BUCKETS[bucket_key] = recent
         return True, 0
+
+
+# ---------------------------------------------------------------------------
+# Weather Cache (SQLite, 3-hour TTL)
+# ---------------------------------------------------------------------------
+
+def _weather_cache_key(lat: float, lon: float) -> str:
+    return f"{round(float(lat), 2):.2f},{round(float(lon), 2):.2f}"
+
+
+def get_cached_weather(
+    lat: float, lon: float, max_age_hours: float = 3.0
+) -> Optional[Dict[str, Any]]:
+    key = _weather_cache_key(lat, lon)
+    max_age_sec = max(0.0, float(max_age_hours)) * 3600.0
+    now_dt = datetime.now(timezone.utc)
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json, fetched_at FROM weather_cache WHERE cache_key = ?",
+                (key,),
+            ).fetchone()
+            if not row:
+                return None
+            fetched_dt = _parse_iso_dt(row["fetched_at"])
+            if not fetched_dt:
+                return None
+            age_sec = (now_dt - fetched_dt).total_seconds()
+            if age_sec > max_age_sec:
+                return None
+            return {
+                "payload": json.loads(row["payload_json"]),
+                "fetched_at": row["fetched_at"],
+                "age_minutes": round(age_sec / 60.0, 1),
+            }
+    except (sqlite3.Error, OSError, json.JSONDecodeError) as exc:
+        logger.warning("SQLite error reading weather_cache (%s); checking memory.", exc)
+        item = _MEM_WEATHER_CACHE.get(key)
+        if not item:
+            return None
+        fetched_dt = _parse_iso_dt(item.get("fetched_at", ""))
+        if not fetched_dt or (now_dt - fetched_dt).total_seconds() > max_age_sec:
+            return None
+        return item
+
+
+def save_cached_weather(lat: float, lon: float, payload: Dict[str, Any]) -> str:
+    key = _weather_cache_key(lat, lon)
+    now_iso = _utc_now_iso()
+    try:
+        with _connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO weather_cache (cache_key, lat, lon, payload_json, fetched_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(cache_key) DO UPDATE SET
+                    lat = excluded.lat,
+                    lon = excluded.lon,
+                    payload_json = excluded.payload_json,
+                    fetched_at = excluded.fetched_at
+                """,
+                (key, float(lat), float(lon), json.dumps(payload, ensure_ascii=False), now_iso),
+            )
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("SQLite error writing weather_cache (%s); using memory.", exc)
+        _MEM_WEATHER_CACHE[key] = {
+            "payload": payload,
+            "fetched_at": now_iso,
+            "age_minutes": 0.0,
+        }
+    return now_iso
+
+
+# ---------------------------------------------------------------------------
+# Mandi History Cache (SQLite, persistent real AGMARKNET fetches only)
+# ---------------------------------------------------------------------------
+
+_COMMODITY_MATCH_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "rice": ("rice", "paddy", "dhan"),
+    "paddy": ("paddy", "rice", "dhan"),
+    "maize": ("maize", "corn"),
+    "corn": ("maize", "corn"),
+    "groundnut": ("groundnut",),
+    "cotton": ("cotton",),
+    "chilli": ("chilli", "chilly", "chillies"),
+    "tomato": ("tomato",),
+    "potato": ("potato",),
+    "wheat": ("wheat",),
+    "chickpea": ("chickpea", "gram", "bengal gram"),
+    "mustard": ("mustard",),
+}
+
+
+def _commodity_terms(commodity: str) -> Tuple[str, ...]:
+    c = str(commodity or "").strip().lower()
+    if not c or c in ("all", "all commodities"):
+        return ()
+    for key, aliases in _COMMODITY_MATCH_ALIASES.items():
+        if key in c or any(a in c for a in aliases):
+            return aliases
+    return (c,)
+
+
+def _normalize_mandi_record_for_db(rec: Dict[str, Any], default_fetched_at: str) -> Optional[Dict[str, Any]]:
+    arrival_date = str(rec.get("arrival_date") or rec.get("reported_date") or "").strip()
+    if not arrival_date:
+        return None
+    try:
+        modal = float(rec.get("modal_price") if rec.get("modal_price") is not None else rec.get("price"))
+    except (TypeError, ValueError):
+        return None
+    if modal <= 0:
+        return None
+
+    def _opt_float(val: Any) -> Optional[float]:
+        try:
+            v = float(val)
+            return v if v >= 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "arrival_date": arrival_date[:10],
+        "state": str(rec.get("state") or "").strip(),
+        "district": str(rec.get("district") or "").strip(),
+        "market": str(rec.get("market") or "").strip(),
+        "commodity": str(rec.get("commodity") or "").strip(),
+        "variety": str(rec.get("variety") or "").strip(),
+        "min_price": _opt_float(rec.get("min_price")),
+        "max_price": _opt_float(rec.get("max_price")),
+        "modal_price": modal,
+        "source": str(rec.get("source") or "AGMARKNET / data.gov.in").strip(),
+        "fetched_at": str(rec.get("fetched_at") or default_fetched_at).strip(),
+    }
+
+
+def save_mandi_records(records: List[Dict[str, Any]]) -> int:
+    """Persist verified real AGMARKNET rows in mandi_history. Returns number of stored rows."""
+    if not records:
+        return 0
+    now_iso = _utc_now_iso()
+    cleaned: List[Dict[str, Any]] = []
+    for rec in records:
+        if isinstance(rec, dict):
+            norm = _normalize_mandi_record_for_db(rec, now_iso)
+            if norm:
+                cleaned.append(norm)
+    if not cleaned:
+        return 0
+
+    try:
+        with _connect() as conn:
+            for item in cleaned:
+                conn.execute(
+                    """
+                    INSERT INTO mandi_history (
+                        arrival_date, state, district, market, commodity, variety,
+                        min_price, max_price, modal_price, source, fetched_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(arrival_date, state, district, market, commodity, variety)
+                    DO UPDATE SET
+                        min_price = COALESCE(excluded.min_price, mandi_history.min_price),
+                        max_price = COALESCE(excluded.max_price, mandi_history.max_price),
+                        modal_price = excluded.modal_price,
+                        source = excluded.source,
+                        fetched_at = excluded.fetched_at
+                    """,
+                    (
+                        item["arrival_date"],
+                        item["state"],
+                        item["district"],
+                        item["market"],
+                        item["commodity"],
+                        item["variety"],
+                        item["min_price"],
+                        item["max_price"],
+                        item["modal_price"],
+                        item["source"],
+                        item["fetched_at"],
+                    ),
+                )
+        return len(cleaned)
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("SQLite error writing mandi_history (%s); using memory.", exc)
+        for item in cleaned:
+            key = (
+                item["arrival_date"],
+                item["state"].lower(),
+                item["district"].lower(),
+                item["market"].lower(),
+                item["commodity"].lower(),
+                item["variety"].lower(),
+            )
+            idx = next(
+                (
+                    i
+                    for i, row in enumerate(_MEM_MANDI_HISTORY)
+                    if (
+                        row["arrival_date"],
+                        row["state"].lower(),
+                        row["district"].lower(),
+                        row["market"].lower(),
+                        row["commodity"].lower(),
+                        row["variety"].lower(),
+                    )
+                    == key
+                ),
+                None,
+            )
+            if idx is None:
+                _MEM_MANDI_HISTORY.append(item)
+            else:
+                _MEM_MANDI_HISTORY[idx] = item
+        return len(cleaned)
+
+
+def _filter_mandi_rows(
+    rows: List[Dict[str, Any]],
+    commodity: str = "",
+    state: str = "",
+    district: str = "",
+    market: str = "",
+) -> List[Dict[str, Any]]:
+    terms = _commodity_terms(commodity)
+    state_low = str(state or "").strip().lower()
+    district_low = str(district or "").strip().lower()
+    market_low = str(market or "").strip().lower()
+    if market_low == "all":
+        market_low = ""
+
+    matched_comm = [
+        r
+        for r in rows
+        if not terms or any(t in str(r.get("commodity") or "").lower() for t in terms)
+    ]
+    if not matched_comm:
+        return []
+
+    if state_low:
+        state_rows = [
+            r for r in matched_comm if state_low in str(r.get("state") or "").lower()
+        ]
+        if state_rows:
+            matched_comm = state_rows
+
+    if market_low:
+        mkt_rows = [
+            r
+            for r in matched_comm
+            if market_low in str(r.get("market") or "").lower()
+            or market_low in str(r.get("district") or "").lower()
+        ]
+        if mkt_rows:
+            return mkt_rows
+
+    if district_low:
+        dist_rows = [
+            r
+            for r in matched_comm
+            if district_low in str(r.get("district") or "").lower()
+            or district_low in str(r.get("market") or "").lower()
+        ]
+        if dist_rows:
+            return dist_rows
+
+    return matched_comm
+
+
+def _load_all_mandi_history() -> List[Dict[str, Any]]:
+    try:
+        with _connect() as conn:
+            cur = conn.execute(
+                """
+                SELECT arrival_date, state, district, market, commodity, variety,
+                       min_price, max_price, modal_price, source, fetched_at
+                FROM mandi_history
+                ORDER BY arrival_date DESC, fetched_at DESC
+                """
+            )
+            return [dict(r) for r in cur.fetchall()]
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("SQLite error reading mandi_history (%s); checking memory.", exc)
+        return list(
+            sorted(
+                _MEM_MANDI_HISTORY,
+                key=lambda r: (r.get("arrival_date", ""), r.get("fetched_at", "")),
+                reverse=True,
+            )
+        )
+
+
+def get_cached_mandi_latest(
+    commodity: str = "",
+    state: str = "",
+    district: str = "",
+    market: str = "",
+    limit: int = 10,
+) -> Dict[str, Any]:
+    """Return latest real cached mandi records and last_updated date/timestamp."""
+    all_rows = _load_all_mandi_history()
+    filtered = _filter_mandi_rows(all_rows, commodity=commodity, state=state, district=district, market=market)
+    if not filtered:
+        return {"records": [], "last_updated": "", "latest_arrival_date": ""}
+    latest_arrival = max(str(r.get("arrival_date") or "") for r in filtered)
+    latest_fetched = max(str(r.get("fetched_at") or "") for r in filtered)
+    latest_rows = [r for r in filtered if r.get("arrival_date") == latest_arrival]
+    return {
+        "records": latest_rows[:limit] if latest_rows else filtered[:limit],
+        "last_updated": latest_fetched or latest_arrival,
+        "latest_arrival_date": latest_arrival,
+    }
+
+
+def get_mandi_history_series(
+    commodity: str = "",
+    state: str = "",
+    district: str = "",
+    market: str = "",
+    days: int = 30,
+) -> List[Dict[str, Any]]:
+    """Return chronological daily average series from real mandi_history rows."""
+    all_rows = _load_all_mandi_history()
+    filtered = _filter_mandi_rows(all_rows, commodity=commodity, state=state, district=district, market=market)
+    if not filtered:
+        return []
+    by_date: Dict[str, List[float]] = {}
+    for row in filtered:
+        dt = str(row.get("arrival_date") or "").strip()[:10]
+        if not dt:
+            continue
+        try:
+            price = float(row["modal_price"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        by_date.setdefault(dt, []).append(price)
+    ordered_dates = sorted(by_date.keys())[-max(1, int(days or 30)) :]
+    return [
+        {"date": dt, "price": round(sum(by_date[dt]) / len(by_date[dt]), 2)}
+        for dt in ordered_dates
+    ]

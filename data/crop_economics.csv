@@ -1,0 +1,11 @@
+crop,district_zone,season,yield_qtl_per_acre_min,yield_qtl_per_acre_max,cost_per_acre_inr,ref_price_inr_per_qtl,source,year,verification_status,notes
+Rice,All AP,Kharif,20,25,25500,2369,"DES / CACP Cost of Cultivation AP & Govt MSP (PIB)",2025-26,REFERENCE,"Operational Cost A2 ~Rs 63,000/ha (Rs 25,500/acre); Govt Common Paddy MSP Rs 2,369/qtl."
+Maize,All AP,Kharif,18,24,19500,2400,"DES / CACP Cost of Cultivation AP & Govt MSP (PIB)",2025-26,REFERENCE,"AP operational cost Rs 38,000-57,000/ha (~Rs 19,500/acre); Govt Maize MSP Rs 2,400/qtl."
+Groundnut,All AP,Kharif,8,11,38000,7263,"CACP Price Policy Cost A2+FL & Govt MSP (PIB)",2025-26,REFERENCE,"CACP Cost A2+FL Rs 4,842/qtl; Govt Groundnut MSP Rs 7,263/qtl."
+Cotton,All AP,Kharif,7,10,36000,7710,"CACP Price Policy Cost A2+FL & Govt MSP (PIB)",2025-26,REFERENCE,"CACP Cost A2+FL Rs 5,140/qtl; Govt Medium Staple Cotton MSP Rs 7,710/qtl."
+Wheat,All AP,Rabi,16,20,21000,2585,"CACP Price Policy Cost A2+FL & Govt MSP (PIB)",2026-27,REFERENCE,"CACP Cost A2+FL Rs 1,234/qtl; Govt Wheat MSP Rs 2,585/qtl."
+Chickpea,All AP,Rabi,6,9,24000,5875,"CACP Price Policy Cost A2+FL & Govt MSP (PIB)",2026-27,REFERENCE,"CACP Cost A2+FL Rs 3,723/qtl; Govt Gram MSP Rs 5,875/qtl."
+Mustard,All AP,Rabi,5,8,19000,6200,"CACP Price Policy Cost A2+FL & Govt MSP (PIB)",2026-27,REFERENCE,"CACP Cost A2+FL Rs 3,212/qtl; Govt Rapeseed & Mustard MSP Rs 6,200/qtl."
+Tomato,All AP,Kharif,80,150,75000,1650,"ICAR-IIVR / NHB & AGMARKNET AP Wholesale Ref",2025-26,REFERENCE,"Open-field cost Rs 60k-100k/acre, 8-15 MT/acre; AP APMC hubs modal range Rs 1,500-1,800/qtl."
+Chilli,All AP,Kharif,12,22,85000,19000,"ANGRAU / ICAR-IIHR & Guntur APMC Dry Chilli Ref",2025-26,REFERENCE,"Dry red chilli cost Rs 50k-125k/acre, 12-25 Qtl/acre; Guntur yard wholesale Rs 15,500-22,500/qtl."
+Potato,All AP,Rabi,100,140,75000,1950,"ICAR-CPRI & AGMARKNET AP Wholesale Ref",2025-26,REFERENCE,"ICAR-CPRI cost Rs 60k-125k/acre, 100-140 Qtl/acre; AP APMC modal range Rs 1,600-2,300/qtl."

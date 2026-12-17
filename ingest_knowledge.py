@@ -165,7 +165,17 @@ def main():
     parser.add_argument("--vector_dir", default=VECTOR_STORE_DIR, help="Output ChromaDB persistence folder.")
     parser.add_argument("--chunk_size", type=int, default=500, help="Characters per chunk.")
     parser.add_argument("--overlap", type=int, default=80, help="Character overlap between chunks.")
+    parser.add_argument("--status", action="store_true", help="Print 'indexed documents: N' status and exit.")
     args = parser.parse_args()
+
+    if args.status:
+        from rag_engine import get_rag_status
+        st = get_rag_status()
+        print(st["status_text"])
+        if st["indexed_documents"] == 0:
+            print(st["empty_message_en"])
+        print(json.dumps(st, indent=2, ensure_ascii=False))
+        return
 
     pdf_res = ingest_pdfs(
         knowledge_dir=args.knowledge_dir,

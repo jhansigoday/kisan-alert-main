@@ -1,0 +1,182 @@
+{
+  "38": {
+    "crop": {"en": "Rice", "te": "వరి"},
+    "disease": {"en": "Rice Brown Spot", "te": "వరి గోధుమ మచ్చ తెగులు"},
+    "severity": {"en": "Moderate", "te": "మధ్యస్థం"},
+    "symptoms": {
+      "en": "Oval to circular dark brown lesions with a yellow halo scattered across rice leaves.",
+      "te": "వరి ఆకులపై పసుపు వలయంతో కూడిన గుండ్రని ముదురు గోధుమ రంగు మచ్చలు కనిపిస్తాయి."
+    },
+    "causes": {
+      "en": "Fungus Bipolaris oryzae, worsened by potassium/nitrogen deficiency or water stress.",
+      "te": "బైపోలారిస్ ఒరైజే అనే శిలీంధ్రం; పొటాషియం లోపం లేదా నీటి ఎద్దడి వల్ల ఎక్కువవుతుంది."
+    },
+    "treatment": {
+      "en": "Correct soil nutrients and apply recommended foliar fungicide only after consulting local RSK / agriculture officer.",
+      "te": "నేల పోషకాలను సరిచేసి, స్థానిక RSK / వ్యవసాయ అధికారి సలహాతో తగిన శిలీంద్రనాశినిని పిచికారీ చేయండి."
+    },
+    "organic_solution": {
+      "en": "Seed treatment with Pseudomonas fluorescens and balanced compost / potash application.",
+      "te": "సూడోమోనాస్ ఫ్లోరోసెన్స్‌తో విత్తన శుద్ధి మరియు సమతుల్య సేంద్రీయ ఎరువులు వేయండి."
+    },
+    "chemical_solution": {
+      "en": "Consult your local RSK agriculture officer for approved dose (e.g., Mancozeb or Propiconazole).",
+      "te": "సరైన మోతాదు కోసం మీ స్థానిక RSK వ్యవసాయ అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Use disease-free seed, maintain adequate soil potassium, and avoid moisture stress.",
+      "te": "ఆరోగ్యకరమైన విత్తనాలు వాడండి, సరిపడా పొటాష్ ఎరువు వేసి నీటి తడులు సక్రమంగా ఇవ్వండి."
+    },
+    "advisory_text": {
+      "en": "Brown spot indicates fungal infection often linked to nutrient or moisture stress.",
+      "te": "గోధుమ మచ్చ తెగులు పోషకాల లోపం మరియు నీటి ఒత్తిడి ఉన్న పొలాల్లో ఎక్కువగా వస్తుంది."
+    }
+  },
+  "39": {
+    "crop": {"en": "Rice", "te": "వరి"},
+    "disease": {"en": "Rice Healthy", "te": "ఆరోగ్యకరమైన వరి ఆకు"},
+    "severity": {"en": "Low", "te": "తక్కువ"},
+    "symptoms": {
+      "en": "Uniform green paddy leaf blades without blast or brown spot lesions.",
+      "te": "మచ్చలు లేకుండా వరి ఆకులు ఆరోగ్యంగా, ఆకుపచ్చగా ఉన్నాయి."
+    },
+    "causes": {
+      "en": "Balanced fertilization and proper water management.",
+      "te": "సమతుల్య ఎరువులు మరియు సరైన నీటి యాజమాన్యం."
+    },
+    "treatment": {
+      "en": "No disease spray required. Continue regular field scouting.",
+      "te": "ప్రస్తుతం మందులు పిచికారీ అవసరం లేదు. పొలాన్ని క్రమంగా పరిశీలించండి."
+    },
+    "organic_solution": {
+      "en": "Continue neem cake and biofertilizer schedule.",
+      "te": "వేప పిండి మరియు జీవ ఎరువుల షెడ్యూల్‌ను కొనసాగించండి."
+    },
+    "chemical_solution": {"en": "None required.", "te": "ఏమీ అవసరం లేదు."},
+    "preventive_measures": {
+      "en": "Avoid excess nitrogen top-dressing and keep bunds weed-free.",
+      "te": "అధిక నత్రజని ఎరువులు వేయవద్దు మరియు గట్లపై కలుపు నియంత్రించండి."
+    },
+    "advisory_text": {
+      "en": "Uploaded rice leaf appears healthy.",
+      "te": "వరి ఆకు ఆరోగ్యంగా ఉంది."
+    }
+  },
+  "40": {
+    "crop": {"en": "Rice", "te": "వరి"},
+    "disease": {"en": "Rice Leaf Blast", "te": "వరి అగ్గి తెగులు (లీఫ్ బ్లాస్ట్)"},
+    "severity": {"en": "High", "te": "అధికం"},
+    "symptoms": {
+      "en": "Spindle-shaped (diamond) lesions with grey/white centers and brown margins on rice leaves.",
+      "te": "వరి ఆకులపై బూడిద-తెలుపు మధ్యభాగం మరియు గోధుమ అంచులతో కదిరి ఆకారపు (డైమండ్) మచ్చలు."
+    },
+    "causes": {
+      "en": "Fungus Magnaporthe oryzae favored by high humidity, cloudy weather, and excess nitrogen.",
+      "te": "మాగ్నాపోర్తే ఒరైజే శిలీంధ్రం; అధిక తేమ, మబ్బు వాతావరణం మరియు అధిక యూరియా వల్ల వేగంగా వ్యాపిస్తుంది."
+    },
+    "treatment": {
+      "en": "Stop top-dressing nitrogen immediately, drain excess standing water briefly if safe, and consult local RSK officer.",
+      "te": "వెంటనే యూరియా వేయడం ఆపండి, మరియు స్థానిక RSK అధికారిని సంప్రదించి తగిన చర్యలు తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Foliar spray of Pseudomonas fluorescens as advised by extension officer.",
+      "te": "వ్యవసాయ అధికారి సూచనతో సూడోమోనాస్ ఫ్లోరోసెన్స్ పిచికారీ చేయండి."
+    },
+    "chemical_solution": {
+      "en": "Confirm exact fungicide and dose (e.g., Tricyclazole or Isoprothiolane) with local RSK officer before spraying.",
+      "te": "పిచికారీ చేసే ముందు స్థానిక RSK అధికారితో ఖచ్చితమైన మందు మరియు మోతాదు నిర్ధారించుకోండి."
+    },
+    "preventive_measures": {
+      "en": "Grow blast-tolerant paddy varieties, apply split nitrogen doses, and maintain proper spacing.",
+      "te": "తెగులు నిరోధక వరి రకాలను ఎంచుకోండి మరియు నత్రజనిని దశలవారీగా వేయండి."
+    },
+    "advisory_text": {
+      "en": "Rice leaf blast spreads rapidly in humid weather; stop excess nitrogen and verify treatment with RSK.",
+      "te": "వరి అగ్గి తెగులు తేమ వాతావరణంలో వేగంగా వ్యాపిస్తుంది. అధిక యూరియా ఆపి RSK సలహా తీసుకోండి."
+    }
+  },
+  "41": {
+    "crop": {"en": "Wheat", "te": "గోధుమ"},
+    "disease": {"en": "Wheat Brown Rust", "te": "గోధుమ ఆకు తుప్పు తెగులు (బ్రౌన్ రస్ట్)"},
+    "severity": {"en": "Moderate", "te": "మధ్యస్థం"},
+    "symptoms": {
+      "en": "Small round orange-brown pustules scattered randomly on the upper wheat leaf surface.",
+      "te": "గోధుమ ఆకు పైభాగంలో చిన్న గుండ్రని నారింజ-గోధుమ తుప్పు మచ్చలు కనిపిస్తాయి."
+    },
+    "causes": {
+      "en": "Fungus Puccinia triticina spread by wind-borne spores.",
+      "te": "గాలి ద్వారా వ్యాపించే పక్సీనియా ట్రిటిసినా అనే శిలీంధ్రం."
+    },
+    "treatment": {
+      "en": "Monitor lower leaves and consult local agriculture officer before applying recommended triazole spray.",
+      "te": "దిగువ ఆకులను గమనించి, స్థానిక వ్యవసాయ అధికారి సూచనతో శిలీంద్రనాశినిని పిచికారీ చేయండి."
+    },
+    "organic_solution": {
+      "en": "Remove volunteer wheat/grasses and balance crop nutrition.",
+      "te": "పొలంలోని కలుపు మొక్కలను తీసివేసి సమతుల్య పోషకాలు ఇవ్వండి."
+    },
+    "chemical_solution": {
+      "en": "Consult local RSK officer for exact registered fungicide and dosage.",
+      "te": "సరైన మందు మోతాదుకు స్థానిక RSK అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Use rust-resistant varieties and timely sowing.",
+      "te": "తుప్పు నిరోధక గోధుమ రకాలను సరైన సమయంలో విత్తండి."
+    },
+    "advisory_text": {
+      "en": "Brown rust reduces grain filling if left unchecked.",
+      "te": "బ్రౌన్ రస్ట్ తుప్పు తెగులును నియంత్రించకపోతే గింజ బరువు తగ్గుతుంది."
+    }
+  },
+  "42": {
+    "crop": {"en": "Wheat", "te": "గోధుమ"},
+    "disease": {"en": "Wheat Healthy", "te": "ఆరోగ్యకరమైన గోధుమ ఆకు"},
+    "severity": {"en": "Low", "te": "తక్కువ"},
+    "symptoms": {
+      "en": "Clean green wheat leaf without rust pustules or yellow striping.",
+      "te": "తుప్పు మచ్చలు లేదా పసుపు చారలు లేకుండా గోధుమ ఆకు ఆరోగ్యంగా ఉంది."
+    },
+    "causes": {
+      "en": "Good agronomic practices and favorable weather.",
+      "te": "సరైన సాగు పద్ధతులు మరియు అనుకూల వాతావరణం."
+    },
+    "treatment": {"en": "No spray needed.", "te": "పిచికారీ అవసరం లేదు."},
+    "organic_solution": {"en": "Maintain normal irrigation.", "te": "సాధారణ నీటి యాజమాన్యం కొనసాగించండి."},
+    "chemical_solution": {"en": "None required.", "te": "ఏమీ అవసరం లేదు."},
+    "preventive_measures": {"en": "Scout weekly for early rust pustules.", "te": "వారానికొకసారి పంటను పరిశీలించండి."},
+    "advisory_text": {"en": "Wheat leaf appears healthy.", "te": "గోధుమ ఆకు ఆరోగ్యంగా ఉంది."}
+  },
+  "43": {
+    "crop": {"en": "Wheat", "te": "గోధుమ"},
+    "disease": {"en": "Wheat Yellow Rust", "te": "గోధుమ పసుపు తుప్పు తెగులు (యెల్లో రస్ట్)"},
+    "severity": {"en": "High", "te": "అధికం"},
+    "symptoms": {
+      "en": "Bright yellow-orange pustules arranged in narrow longitudinal stripes along leaf veins.",
+      "te": "ఆకు ఈనెల వెంబడి పొడవైన పసుపు రంగు తుప్పు చారలు ఏర్పడతాయి."
+    },
+    "causes": {
+      "en": "Fungus Puccinia striiformis favored by cool, moist morning dew.",
+      "te": "చల్లని, తేమతో కూడిన మంచు వాతావరణంలో పక్సీనియా స్ట్రయిఫార్మిస్ శిలీంధ్రం వల్ల వస్తుంది."
+    },
+    "treatment": {
+      "en": "Seek prompt local agriculture officer verification for safe foliar treatment.",
+      "te": "తగిన పిచికారీ కోసం వెంటనే స్థానిక వ్యవసాయ అధికారి సలహా తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Use resistant cultivars and avoid dense over-irrigation.",
+      "te": "నిరోధక రకాలను వాడండి మరియు అధిక నీటి నిల్వ లేకుండా చూడండి."
+    },
+    "chemical_solution": {
+      "en": "Confirm exact dose and fungicide with local RSK officer before spraying.",
+      "te": "పిచికారీకి ముందు RSK అధికారి వద్ద మందు మరియు మోతాదు నిర్ధారించుకోండి."
+    },
+    "preventive_measures": {
+      "en": "Cultivate yellow-rust resistant wheat varieties.",
+      "te": "పసుపు తుప్పు నిరోధక రకాలను సాగు చేయండి."
+    },
+    "advisory_text": {
+      "en": "Yellow rust spreads rapidly in cool damp weather; consult RSK promptly.",
+      "te": "చల్లని తేమ వాతావరణంలో పసుపు తుప్పు వేగంగా వ్యాపిస్తుంది."
+    }
+  }
+}

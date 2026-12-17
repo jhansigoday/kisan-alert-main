@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>कृषकसेवा (KṛṣakaSevā) — Premium AI-Powered Agricultural Platform</title>
+  <title>A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity</title>
   
   <!-- Modern Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,8 +25,8 @@
     <div class="logo-area">
       <span class="logo-icon"><i class="fa-solid fa-wheat-awn"></i></span>
       <div class="logo-text">
-        <h2 id="logo-title-text" style="font-size: 18px; font-weight: 800; color: var(--primary);">कृषकसेवा</h2>
-        <span data-translate-key="app_subtitle" style="font-size: 11px; font-weight: 500; opacity: 0.95;">हे कृषक, सुखी भव।</span>
+        <h2 id="logo-title-text" data-translate-key="app_title" style="font-size: 13px; line-height: 1.3; font-weight: 800; color: var(--primary);">A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity</h2>
+        <span data-translate-key="app_subtitle" style="font-size: 11px; font-weight: 500; opacity: 0.95;">Bilingual Smart Agricultural Advisory</span>
       </div>
     </div>
     
@@ -94,7 +94,7 @@
         <div class="hero-card">
           <div class="hero-info">
             <span class="premium-badge"><i class="fa-solid fa-sparkles"></i> AI-Powered Agricultural Ecosystem</span>
-            <h1 data-translate-key="hero_title">Your AI Farming Companion</h1>
+            <h1 data-translate-key="hero_title" style="font-size: 32px; line-height: 1.25;">A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity</h1>
             <p data-translate-key="hero_desc">Optimize yields, diagnose diseases in under 2 seconds, consult bilingual voice assistants, and get real-time mandi weather predictions customized for your fields.</p>
             <div class="hero-actions">
               <a href="#register" class="btn primary-btn" id="heroRegisterBtn" data-translate-key="btn_register">Get Registered Profile</a>
@@ -182,25 +182,28 @@
               <!-- Location Details -->
               <div class="form-group-card">
                 <h3><i class="fa-solid fa-map-location-dot"></i> Farm Location</h3>
-                <button type="button" id="detectGpsBtn" class="inline-action-btn"><i class="fa-solid fa-location-crosshairs"></i> Auto-detect GPS</button>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                  <button type="button" id="detectGpsBtn" class="inline-action-btn"><i class="fa-solid fa-location-crosshairs"></i> Auto-detect GPS</button>
+                  <small id="regGpsStatus" style="font-size:11px; color:var(--text-muted);"></small>
+                </div>
                 <div class="field-row-split">
                   <div>
                     <label data-translate-key="form_state">State</label>
-                    <input type="text" id="reg-state" placeholder="State" required />
+                    <input type="text" id="reg-state" placeholder="Auto-filled by GPS (or enter State)" />
                   </div>
                   <div>
                     <label data-translate-key="form_district">District</label>
-                    <input type="text" id="reg-district" placeholder="District" required />
+                    <input type="text" id="reg-district" placeholder="Auto-filled by GPS (or enter District)" />
                   </div>
                 </div>
                 <div class="field-row-split">
                   <div>
                     <label data-translate-key="form_mandal">Mandal</label>
-                    <input type="text" id="reg-mandal" placeholder="Mandal" required />
+                    <input type="text" id="reg-mandal" placeholder="Mandal (optional)" />
                   </div>
                   <div>
                     <label data-translate-key="form_village">Village</label>
-                    <input type="text" id="reg-village" placeholder="Village" required />
+                    <input type="text" id="reg-village" placeholder="Village (optional)" />
                   </div>
                 </div>
                 <div class="field-row">
@@ -290,6 +293,10 @@
           <div class="welcome-badge">
             <h2 id="dash-greeting">Welcome back, Farmer!</h2>
             <p id="dash-sub">Here is your live farm health report summary for today.</p>
+            <div id="completeProfileBanner" style="display:none; margin-top:10px; padding:10px 12px; border-radius:8px; background:rgba(245,158,11,0.18); border:1px solid rgba(255,255,255,0.45); font-size:12.5px; color:#fff;">
+              <strong>Complete your profile:</strong> <span id="completeProfileMissingText"></span>
+              <a href="#" id="openCompleteProfileLink" style="color:#fef08a; font-weight:700; text-decoration:underline; margin-left:6px;">Edit Profile →</a>
+            </div>
             <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 6px;">
               <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                 <button id="callMyNumberBtn" class="btn primary-btn" style="background: #2563eb; border-color: #1d4ed8; padding: 10px 18px; font-size: 13px; font-weight: 700; border-radius: 8px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); color: white;"><i class="fa-solid fa-phone"></i> Call My Number</button>
@@ -475,22 +482,29 @@
           
           <!-- Data Status and Input Verification Panel -->
           <div style="margin-top: 16px; padding: 16px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color);">
-            <h4 style="margin: 0 0 10px 0; font-size: 14px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; justify-content: space-between;">
-              <span><i class="fa-solid fa-database"></i> Environmental Data Sources & Inputs</span>
-              <span id="advisor-data-status-badge" style="font-size: 11px; padding: 3px 8px; border-radius: 99px; background: #f1f5f9; color: #475569;">⚪ Checking...</span>
+            <h4 style="margin: 0 0 10px 0; font-size: 14px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <span><i class="fa-solid fa-database"></i> Environmental Data Sources &amp; Inputs</span>
+              <span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span id="advisor-data-status-badge" style="font-size: 11px; padding: 3px 8px; border-radius: 99px; background: #f1f5f9; color: #475569;">⚪ Loading context...</span>
+                <button type="button" id="retryAdvisorEnvBtn" style="display:none; font-size:11px; padding:3px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main); cursor:pointer;">↻ Retry</button>
+              </span>
             </h4>
+            <div id="advisorCompleteProfileBanner" style="display:none; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); font-size:12px; color:var(--text-main);">
+              <strong>Complete your profile:</strong> <span id="advisorMissingFieldsText"></span>
+              <a href="#" id="advisorCompleteProfileLink" style="color:var(--primary); font-weight:700; text-decoration:underline; margin-left:6px;">Open Edit Profile</a>
+            </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; font-size: 12px; color: var(--text-main);">
               <div>📍 <strong>Location:</strong> <span id="used-location">Not provided</span></div>
               <div>🌱 <strong>Soil Type:</strong> <span id="used-soil">Not provided</span></div>
               <div>🧪 <strong>Soil pH:</strong> <span id="used-ph">Not provided</span></div>
               <div>💧 <strong>Water Source:</strong> <span id="used-water">Not provided</span></div>
               <div>📅 <strong>Active Season:</strong> <span id="used-season">Not provided</span></div>
-              <div>🌧️ <strong>Rainfall Index:</strong> <span id="used-rainfall">Not provided</span></div>
-              <div>🌡️ <strong>Avg Temperature:</strong> <span id="used-temp">Not provided</span></div>
+              <div>🌧️ <strong>Rainfall (7d):</strong> <span id="used-rainfall">Not provided</span></div>
+              <div>🌡️ <strong>Temperature:</strong> <span id="used-temp">Not provided</span></div>
               <div>📈 <strong>Mandi Pricing:</strong> <span id="used-mandi">Not provided</span></div>
             </div>
             <div style="margin-top: 10px; font-size: 11px; color: var(--text-muted); text-align: right;">
-              Last Updated: <span id="used-last-updated">-</span> | Sources: Open-Meteo, Govt Mandi Portal, Farmer Profile
+              Last Updated: <span id="used-last-updated">-</span> | Sources: Open-Meteo, Govt Mandi Portal, SQLite Farmer Profile
             </div>
           </div>
         </div>
@@ -508,24 +522,26 @@
             <div class="skeleton-line"></div>
           </div>
           
+          <div id="advisorVerificationBanner" class="alert-item warning-alert" style="display:none; margin-bottom:12px; padding:10px 14px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; border:1px solid #fde68a; border-radius:8px;"></div>
+
           <div class="table-container">
             <table class="prices-table" id="cropComparisonTable">
                 <thead>
                   <tr style="background-color: var(--bg-primary);">
                     <th data-translate-key="th_comp_crop">Crop</th>
                     <th data-translate-key="th_comp_score">Overall Suitability</th>
-                    <th data-translate-key="th_comp_soil">Soil Compatibility</th>
+                    <th data-translate-key="th_comp_soil">Soil / Zone Status</th>
                     <th data-translate-key="th_comp_water">Water Requirement</th>
-                    <th data-translate-key="th_comp_climate">Climate Suitability</th>
+                    <th data-translate-key="th_comp_climate">Zone</th>
                     <th data-translate-key="th_comp_invest">Est. Investment</th>
                     <th data-translate-key="th_comp_yield">Expected Yield</th>
                     <th data-translate-key="th_comp_revenue">Expected Revenue</th>
                     <th data-translate-key="th_comp_profit">Expected Profit</th>
                     <th>Profit Margin</th>
-                    <th data-translate-key="th_comp_risk">Disease Risk</th>
-                    <th data-translate-key="th_comp_demand">Market Demand</th>
+                    <th data-translate-key="th_comp_risk">Verification</th>
+                    <th data-translate-key="th_comp_demand">Source Note</th>
                     <th data-translate-key="th_comp_price">Mandi Price</th>
-                    <th>Confidence</th>
+                    <th>Assumptions</th>
                   </tr>
                 </thead>
               <tbody id="cropComparisonTableBody">
@@ -533,12 +549,17 @@
               </tbody>
             </table>
           </div>
+
+          <div id="advisorExcludedBox" style="display:none; margin-top:14px; padding:12px 14px; border-radius:8px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.28); font-size:12px;">
+            <strong style="color:#b91c1c;"><i class="fa-solid fa-ban"></i> Excluded / Not Suitable Crops for Your Zone &amp; Conditions:</strong>
+            <ul id="advisorExcludedList" style="margin:8px 0 0 18px; line-height:1.5; color:var(--text-main);"></ul>
+          </div>
           
           <!-- Best recommendation banner -->
           <div class="alert-item info-alert" id="bestCropRecommendationBanner" style="margin-top: 16px;">
             <i class="fa-solid fa-circle-check"></i>
             <div class="alert-details">
-              <strong>Best Crop Choice: <span id="bestCropNameText">Rice</span></strong>
+              <strong>Best Crop Choice: <span id="bestCropNameText">—</span></strong>
               <p id="bestCropExplanationText" style="margin-top:4px; font-size:13px; line-height:1.4;"></p>
             </div>
           </div>
@@ -548,14 +569,14 @@
         <div class="panel-section">
           <div class="panel-header">
             <h3><i class="fa-solid fa-calculator"></i> <span data-translate-key="calc_title">AI Profit Calculator</span></h3>
-            <p data-translate-key="calc_desc">Estimate costs and profit yields dynamically depending on land specifications.</p>
+            <p data-translate-key="calc_desc">Estimate costs and profit ranges from data/crop_economics.csv, profile land size, and live or last-known mandi prices.</p>
           </div>
           
           <div class="calculator-box">
             <div class="calc-inputs">
               <div class="field-row">
-                <label data-translate-key="lbl_select_land">Select Land Size (Acres)</label>
-                <input type="number" id="calc-acres" value="5" min="1" max="100" />
+                <label data-translate-key="lbl_select_land">Land Size (Acres)</label>
+                <input type="number" id="calc-acres" value="" min="0.1" step="0.1" max="500" placeholder="Uses profile acres" />
               </div>
               <div class="field-row">
                 <label data-translate-key="lbl_select_season">Select Season</label>
@@ -564,6 +585,18 @@
                   <option value="rabi" data-translate-key="opt_rabi">Rabi (Winter)</option>
                   <option value="zaid" data-translate-key="opt_zaid">Zaid (Summer)</option>
                 </select>
+              </div>
+              <div class="field-row">
+                <label>Custom Cost / Acre (₹, optional)</label>
+                <input type="number" id="calc-custom-cost" min="100" step="100" placeholder="Optional override" />
+              </div>
+              <div class="field-row">
+                <label>Custom Yield / Acre (Qtl, optional)</label>
+                <input type="number" id="calc-custom-yield" min="0.5" step="0.5" placeholder="Optional override" />
+              </div>
+              <div class="field-row">
+                <label>Custom Price / Qtl (₹, optional)</label>
+                <input type="number" id="calc-custom-price" min="100" step="50" placeholder="Uses live/ref price" />
               </div>
               <button id="calculateProfitBtn" class="btn primary-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> <span data-translate-key="btn_calculate_profit">Calculate Profit</span></button>
             </div>
@@ -574,6 +607,7 @@
                   <thead>
                     <tr>
                       <th data-translate-key="th_crop_option">Crop Option</th>
+                      <th>Zone Suitability</th>
                       <th data-translate-key="th_est_cost">Est. Cost</th>
                       <th data-translate-key="th_expected_yield">Expected Yield</th>
                       <th data-translate-key="th_expected_revenue">Expected Revenue</th>
@@ -584,22 +618,7 @@
                   </thead>
                   <tbody id="calc-results-body">
                     <tr>
-                      <td>🌾 <span data-translate-key="crop_rice_label">Rice (Paddy)</span></td>
-                      <td>₹45,000</td>
-                      <td>120 <span data-translate-key="unit_quintals">Quintals</span></td>
-                      <td>₹2,61,600</td>
-                      <td class="net-profit-val">₹2,16,600</td>
-                      <td>₹1,84,120 - ₹2,49,080</td>
-                      <td>82.8%</td>
-                    </tr>
-                    <tr>
-                      <td>🥜 <span data-translate-key="crop_groundnut_label">Groundnut</span></td>
-                      <td>₹55,000</td>
-                      <td>40 <span data-translate-key="unit_quintals">Quintals</span></td>
-                      <td>₹2,74,000</td>
-                      <td class="net-profit-val">₹2,19,000</td>
-                      <td>₹1,86,150 - ₹2,51,850</td>
-                      <td>79.9%</td>
+                      <td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">Click <strong>Calculate Profit</strong> to compute costs, yield, revenue, and net profit ranges for your land size.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -694,9 +713,13 @@
             <div class="chart-card">
               <h3 data-translate-key="market_card_title">Latest Official Mandi Prices</h3>
               <p id="marketDataSource" style="margin: 8px 0 6px; color: var(--text-muted); font-size: 13px;">Loading official AGMARKNET prices for your crop and saved location…</p>
-              <a href="https://www.data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noopener noreferrer" data-translate-key="market_live_link" style="display:inline-block; margin:0 0 12px; color:var(--primary); font-size:13px; font-weight:600;">🔗 View Official Live Mandi Data →</a>
-              <button id="retryMandiPricesBtn" class="btn secondary-btn" style="display:none; margin-bottom:16px; font-size:12px; padding:7px 12px;"><i class="fa-solid fa-rotate"></i> Retry official prices</button>
-              <div id="mandiWarningBanner" class="alert-item warning-alert" style="display:none; margin-bottom: 12px; padding: 12px; font-size: 13px; font-weight: 600; color: #991b1b; background: #fee2e2; border: 1px solid #fecaca; border-radius: 6px;">Live mandi prices are temporarily unavailable. The values below are demonstration data and are not live prices.</div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:0 0 14px;">
+                <a href="https://agmarknet.gov.in" target="_blank" rel="noopener noreferrer" data-translate-key="market_live_link" style="display:inline-block; color:var(--primary); font-size:13px; font-weight:600;">🔗 View Official Live Mandi Data (AGMARKNET) →</a>
+                <button id="retryMandiPricesBtn" class="btn secondary-btn" style="display:none; font-size:12px; padding:7px 12px;"><i class="fa-solid fa-rotate"></i> Retry official prices</button>
+                <button type="button" id="uploadMandiCsvBtn" class="btn secondary-btn" style="font-size:12px; padding:7px 12px;"><i class="fa-solid fa-file-csv"></i> Import Official AGMARKNET CSV</button>
+                <input type="file" id="mandiCsvFileInput" accept=".csv,text/csv" style="display:none;" />
+              </div>
+              <div id="mandiWarningBanner" class="alert-item warning-alert" style="display:none; margin-bottom: 12px; padding: 12px; font-size: 13px; font-weight: 600; color: #991b1b; background: #fee2e2; border: 1px solid #fecaca; border-radius: 6px;"></div>
               <div class="table-container">
                 <table class="prices-table">
                   <thead><tr><th data-translate-key="th_market">Market</th><th data-translate-key="th_commodity">Commodity</th><th data-translate-key="th_min_price">Minimum Price</th><th data-translate-key="th_max_price">Maximum Price</th><th data-translate-key="th_modal_price">Modal Price</th><th data-translate-key="th_reported_date">Reported Date</th><th data-translate-key="th_source">Source</th></tr></thead>
@@ -705,8 +728,8 @@
               </div>
             </div>
             <div class="chart-card">
-              <h3 id="marketComparisonTitle" data-translate-key="market_trend_title">30-Day Historical Mandi Price Trend</h3>
-              <p id="marketChartNotice" data-translate-key="market_trend_notice" style="margin: 16px 0; color: var(--text-muted); line-height: 1.5;">Official 30-day price history is not currently available.</p>
+              <h3 id="marketComparisonTitle" data-translate-key="market_trend_title">Stored Mandi Price History</h3>
+              <p id="marketChartNotice" data-translate-key="market_trend_notice" style="margin: 16px 0; color: var(--text-muted); line-height: 1.5;">Not enough history yet — daily official prices populate this chart.</p>
               <div class="chart-container-large">
                 <canvas id="marketTrendChart"></canvas>
               </div>
@@ -777,19 +800,18 @@
                   <i class="fa-solid fa-microchip"></i> <span data-translate-key="model_cnn_btn">CNN Baseline (Browser TF.js)</span>
                 </button>
               </div>
-              <small id="doctorModelHint" data-translate-key="doctor_model_hint" style="font-size:11px; color:var(--text-muted);">ViT runs on Flask (ONNX) and generates an attention map. CNN Baseline runs locally in your browser.</small>
               <div id="vitAvailabilityBanner" style="display:none; padding:8px 10px; border-radius:6px; font-size:11px; background:rgba(245,158,11,0.12); color:var(--text-main); border:1px solid rgba(245,158,11,0.35);"></div>
               <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
                 <label for="doctorTargetCrop" style="font-size:11px; font-weight:600; color:var(--text-muted);">Leaf Crop Validation:</label>
                 <select id="doctorTargetCrop" style="flex:1; min-width:180px; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
-                  <option value="profile">Match Profile Crop (auto-fallback if crop unsupported)</option>
-                  <option value="auto">Auto-detect Any Supported Leaf (Tomato, Potato, Maize, Apple, Grape, Chilli...)</option>
+                  <option value="auto" selected>Auto-detect Any Supported Leaf (Tomato, Chilli/Pepper, Potato, Corn, Apple, Grape...)</option>
+                  <option value="profile">Match Profile Crop (strict check against profile)</option>
+                  <option value="Pepper">Strict: Chilli / Pepper</option>
                   <option value="Tomato">Strict: Tomato</option>
                   <option value="Potato">Strict: Potato</option>
                   <option value="Maize">Strict: Maize / Corn</option>
                   <option value="Apple">Strict: Apple</option>
                   <option value="Grape">Strict: Grape</option>
-                  <option value="Pepper">Strict: Chilli / Pepper</option>
                 </select>
               </div>
             </div>
@@ -848,7 +870,7 @@
                 
                 <div class="caller-area">
                   <div class="dialer-avatar"><i class="fa-solid fa-phone-volume"></i></div>
-                  <h3>कृषकसेवा Helpline</h3>
+                  <h3>Crop Decision Support Helpline</h3>
                   <p id="phone-call-status">Helpline Active (Press Dial)</p>
                   <div id="phoneCallTimer" style="display:none;">00:00</div>
                   <button id="repeatIVRReplyBtn" class="btn secondary-btn" type="button" style="display:none; margin-top:10px; padding:6px 10px; font-size:12px;"><i class="fa-solid fa-volume-high"></i> Replay response</button>
@@ -1230,14 +1252,14 @@
       <div class="chat-header">
         <div class="ai-avatar"><i class="fa-solid fa-sparkles"></i></div>
         <div>
-          <h4><span data-translate-key="chat_title">KṛṣakaSevā Bilingual AI Assistant (English &amp; తెలుగు)</span></h4>
+          <h4><span data-translate-key="chat_title">Crop Decision Support AI Assistant (English &amp; తెలుగు)</span></h4>
           <span data-translate-key="chat_status">Online 24/7</span>
         </div>
         <button id="closeChatBtn" class="chat-close"><i class="fa-solid fa-xmark"></i></button>
       </div>
       
       <div class="chat-messages" id="chatMessagesBox">
-        <div class="ai-msg" id="chat-welcome-msg" data-translate-key="chat_welcome">Hello! I am कृषकसेवा (KṛṣakaSevā) AI. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!</div>
+        <div class="ai-msg" id="chat-welcome-msg" data-translate-key="chat_welcome">Hello! I am the AI Assistant for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!</div>
       </div>
       
       <div class="chat-input-bar">
@@ -1251,7 +1273,7 @@
   <div id="sosEmergencyModal" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(8px); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
     <div class="modal-card" style="background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 16px; max-width: 550px; width: 100%; padding: 28px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column; gap: 20px; box-sizing: border-box;">
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-        <h2 style="color: #ef4444; margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px;"><i class="fa-solid fa-triangle-exclamation"></i> <span data-translate-key="sos_title">KṛṣakaSevā SOS Portal</span></h2>
+        <h2 style="color: #ef4444; margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px;"><i class="fa-solid fa-triangle-exclamation"></i> <span data-translate-key="sos_title">Crop Decision Support SOS Portal</span></h2>
         <button id="closeSosBtn" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
@@ -1298,8 +1320,6 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
-  <script src="script.js"></script>
   <!-- Edit Profile Settings Modal -->
 <div id="editProfileModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); padding-top: 60px;">
   <div class="modal-content" style="background-color: #fefefe; margin: 5% auto; padding: 20px; border: 1px solid #888; width: 80%; max-width: 450px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
@@ -1307,13 +1327,47 @@
       <h3 style="margin: 0; font-size: 18px; color: #1e293b;">Edit Farm Profile / సెట్టింగులు</h3>
       <span id="closeEditProfileModal" style="color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer;">&times;</span>
     </div>
-    <form id="editProfileForm" style="margin-top: 15px; display: flex; flex-direction: column; gap: 12px;">
+    <form id="editProfileForm" style="margin-top: 15px; display: flex; flex-direction: column; gap: 10px;">
       <div>
-        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Crop Type (పంట రకం)</label>
+        <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Farmer Name (పేరు)</label>
+        <input type="text" id="editFarmerName" placeholder="Your full name" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      </div>
+      <div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
+          <label style="font-size: 13px; font-weight: 600; color: #475569;">Location (Auto-detected via GPS or edit)</label>
+          <button type="button" id="editDetectGpsBtn" style="padding:4px 10px; font-size:11px; font-weight:600; border-radius:6px; border:1px solid #10b981; background:#ecfdf5; color:#047857; cursor:pointer;"><i class="fa-solid fa-location-crosshairs"></i> Auto-Detect GPS</button>
+        </div>
+        <input type="text" id="editLocation" placeholder="Click Auto-Detect GPS or enter District, State" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+        <small id="editGpsStatus" style="display:block; margin-top:4px; font-size:11px; color:#475569;"></small>
+        <input type="hidden" id="editLatitude" value="">
+        <input type="hidden" id="editLongitude" value="">
+        <input type="hidden" id="editDistrict" value="">
+        <input type="hidden" id="editMandal" value="">
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Land Size (Acres / ఎకరాలు)</label>
+          <input type="number" id="editLandSize" step="0.1" min="0.1" placeholder="e.g. 2.0" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Season (సీజన్)</label>
+          <select id="editSeason" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+            <option value="">Select Season</option>
+            <option value="kharif">Kharif (ఖరీఫ్)</option>
+            <option value="rabi">Rabi (రబీ)</option>
+            <option value="zaid">Zaid (జైద్)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Crop Type (పంట రకం)</label>
         <select id="editCropType" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="">Select Crop</option>
           <option value="Tomato">Tomato (టొమాటో)</option>
           <option value="Potato">Potato (బంగాళాదుంప)</option>
           <option value="Rice">Rice (వరి)</option>
+          <option value="Chilli">Chilli (మిరప)</option>
+          <option value="Cotton">Cotton (పత్తి)</option>
           <option value="Groundnut">Groundnut (వేరుశనగ)</option>
           <option value="Maize">Maize/Corn (మొక్కజొన్న)</option>
           <option value="Grape">Grape (ద్రాక్ష)</option>
@@ -1323,8 +1377,9 @@
         </select>
       </div>
       <div>
-        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Soil Type (నేల రకం)</label>
+        <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Soil Type (నేల రకం)</label>
         <select id="editSoilType" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="">Select Soil</option>
           <option value="Alluvial">Alluvial (ఒండ్రు నేల)</option>
           <option value="Black">Black (నల్ల రేగడి)</option>
           <option value="Red">Red (ఎర్ర నేల)</option>
@@ -1332,13 +1387,26 @@
           <option value="Clayey">Clayey (బంకమట్టి నేల)</option>
         </select>
       </div>
-      <div>
-        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Soil pH (నేల pH)</label>
-        <input type="number" id="editSoilPH" step="0.1" min="1" max="14" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Soil pH (నేల pH)</label>
+          <input type="number" id="editSoilPH" step="0.1" min="1" max="14" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+        </div>
+        <div>
+          <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Water Source (నీటి వనరు)</label>
+          <select id="editIrrigationMethod" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+            <option value="">Select Source</option>
+            <option value="borewell">Borewell (బోర్‌వెల్)</option>
+            <option value="canal">Canal (కాలువ)</option>
+            <option value="rainfed">Rainfed (వర్షాధారం)</option>
+            <option value="drip">Drip Irrigation (డ్రిప్)</option>
+          </select>
+        </div>
       </div>
       <div>
-        <label style="display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: #475569;">Water Availability (నీటి వసతి)</label>
+        <label style="display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #475569;">Water Availability (నీటి వసతి)</label>
         <select id="editWaterAvailability" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <option value="">Select Water Availability</option>
           <option value="High">High (ఎక్కువ)</option>
           <option value="Medium">Medium (మధ్యస్థం)</option>
           <option value="Low">Low (తక్కువ)</option>
@@ -1359,5 +1427,7 @@
     </form>
   </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="script.js"></script>
 </body>
 </html>

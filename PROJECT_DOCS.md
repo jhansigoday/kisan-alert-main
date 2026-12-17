@@ -1,4 +1,4 @@
-# KṛṣakaSevā (Kisan Alert) — Comprehensive Project Documentation
+# A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity — Project Documentation
 
 ## 1. Problem Statement
 Smallholder farmers in rural India (particularly across Andhra Pradesh and Telangana) face three connected challenges:
@@ -9,7 +9,7 @@ Smallholder farmers in rural India (particularly across Andhra Pradesh and Telan
 ---
 
 ## 2. Project Overview & How We Solve It
-**KṛṣakaSevā (Kisan Alert)** is a bilingual (**English + Telugu**) agricultural advisory, risk-monitoring, and voice-helpline platform built with a **Python Flask + SQLite** backend and a **vanilla HTML/CSS/JS** frontend, integrated with **Twilio DTMF Voice/SMS** and a standalone scheduler worker (`worker.py`).
+**A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity** is a bilingual (**English + Telugu**) agricultural advisory, risk-monitoring, and voice-helpline platform built with a **Python Flask + SQLite** backend and a **vanilla HTML/CSS/JS** frontend, integrated with **Twilio DTMF Voice/SMS** and a standalone scheduler worker (`worker.py`).
 
 ### Solution Pillars
 - **Multi-channel Access (Web + Keypad Phone):** Farmers with smartphones can use the rich web dashboard, leaf image diagnosis, grounded AI chat, mandi forecasts, and profitability tools; farmers with basic keypad phones receive proactive weather-risk voice alerts and can interact via DTMF key presses (`1/2/3/9`) or recorded voice questions in Telugu/English.

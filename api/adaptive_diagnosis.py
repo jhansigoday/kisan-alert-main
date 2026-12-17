@@ -367,7 +367,7 @@ def _finalize_interview(state: dict, crop_data: dict, lat: Optional[float], lon:
                 f"{referral['text_te']}"
             )
             sms = (
-                f"KṛṣakaSevā అంచనా: {crop_disp} - అనిశ్చిత లక్షణాలు ({disease_disp} {int(round(top_prob * 100))}%). "
+                f"పంట నిర్ణయ సహాయ అంచనా: {crop_disp} - అనిశ్చిత లక్షణాలు ({disease_disp} {int(round(top_prob * 100))}%). "
                 f"{referral['text_te']}"
             )
         else:
@@ -377,7 +377,7 @@ def _finalize_interview(state: dict, crop_data: dict, lat: Optional[float], lon:
                 f"{referral['text_en']}"
             )
             sms = (
-                f"KṛṣakaSevā Estimate: {crop_disp} uncertain ({disease_disp} {int(round(top_prob * 100))}%). "
+                f"Crop Decision Support Estimate: {crop_disp} uncertain ({disease_disp} {int(round(top_prob * 100))}%). "
                 f"{referral['text_en']}"
             )
         outcome = {
@@ -400,17 +400,17 @@ def _finalize_interview(state: dict, crop_data: dict, lat: Optional[float], lon:
     if is_healthy:
         if is_te:
             spoken = f"ప్రాథమిక అంచనా ({int(round(top_prob * 100))}%): మీ {crop_disp} పంట ఆరోగ్యకరంగా కనిపిస్తోంది ({disease_disp}). {advice_text}"
-            sms = f"KṛṣakaSevā అంచనా: {crop_disp} ఆరోగ్యకరం ({int(round(top_prob * 100))}%). {advice_text}"
+            sms = f"పంట నిర్ణయ సహాయ అంచనా: {crop_disp} ఆరోగ్యకరం ({int(round(top_prob * 100))}%). {advice_text}"
         else:
             spoken = f"Initial estimate ({int(round(top_prob * 100))}%): your {crop_disp} looks {disease_disp}. {advice_text}"
-            sms = f"KṛṣakaSevā Estimate: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
+            sms = f"Crop Decision Support Estimate: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
     else:
         if is_te:
             spoken = f"ప్రాథమిక అంచనా మాత్రమే ({int(round(top_prob * 100))}%): మీ {crop_disp} పంటకు {disease_disp} ఉండవచ్చు. {advice_text}"
-            sms = f"KṛṣakaSevā అంచనా: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
+            sms = f"పంట నిర్ణయ సహాయ అంచనా: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
         else:
             spoken = f"Initial estimate only ({int(round(top_prob * 100))}% confidence): likely {disease_disp} on {crop_disp}. {advice_text}"
-            sms = f"KṛṣakaSevā Estimate: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
+            sms = f"Crop Decision Support Estimate: {crop_disp} - {disease_disp} ({int(round(top_prob * 100))}%). {advice_text}"
 
     outcome = {
         "status": "healthy_estimate" if is_healthy else "disease_estimate",

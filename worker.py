@@ -31,6 +31,7 @@ if str(_API_DIR) not in sys.path:
     sys.path.insert(0, str(_API_DIR))
 
 import disease_risk  # noqa: E402
+import market_price  # noqa: E402
 import proactive_call  # noqa: E402
 import sms_gateway  # noqa: E402
 import storage  # noqa: E402
@@ -377,18 +378,37 @@ def run_followup_job(
     }
 
 
+def run_mandi_fetch_job(dry_run: bool = False) -> Dict[str, Any]:
+    """Fetch official daily AGMARKNET mandi prices for saved farmers' crops/districts into mandi_history."""
+    try:
+        summary = market_price.fetch_and_cache_daily_mandi(dry_run=dry_run)
+        if dry_run and summary.get("targets"):
+            for target in summary["targets"]:
+                msg = (
+                    f"[DRY-RUN] WOULD FETCH MANDI: crop={target.get('crop')} "
+                    f"district={target.get('district') or 'state-level'} state={target.get('state')}"
+                )
+                logger.info(msg)
+                print(msg)
+        return summary
+    except Exception as exc:
+        logger.warning("Daily mandi fetch job failed: %s", exc)
+        return {"status": "failed", "error": str(exc), "fetched": 0, "saved_rows": 0}
+
+
 def run_worker_cycle(
     dry_run: bool = False,
     call_mode_override: Optional[str] = None,
     ignore_quiet_hours: bool = False,
 ) -> Dict[str, Any]:
+    mandi = run_mandi_fetch_job(dry_run=dry_run)
     alerts = run_daily_alert_job(
         dry_run=dry_run,
         call_mode_override=call_mode_override,
         ignore_quiet_hours=ignore_quiet_hours,
     )
     followups = run_followup_job(dry_run=dry_run, call_mode_override=call_mode_override)
-    return {"alerts": alerts, "followups": followups}
+    return {"mandi": mandi, "alerts": alerts, "followups": followups}
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -396,6 +416,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--once", action="store_true", help="Run one cycle and exit")
     parser.add_argument("--dry-run", action="store_true", help="Print who would be called without writing to DB")
     parser.add_argument("--followups-only", action="store_true", help="Run only the 3-day follow-up check")
+    parser.add_argument("--mandi-only", action="store_true", help="Run only the daily official mandi price fetch")
     parser.add_argument("--mode", choices=["simulation", "live"], default=None, help="Override CALL_MODE")
     parser.add_argument("--ignore-quiet-hours", action="store_true", help="Run even outside QUIET_HOURS window (for testing/demos)")
     parser.add_argument("--interval-hours", type=float, default=24.0, help="Daemon interval in hours (default 24)")
@@ -403,7 +424,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     cfg = get_worker_config()
     if args.once or args.dry_run:
-        if args.followups_only:
+        if args.mandi_only:
+            res = run_mandi_fetch_job(dry_run=args.dry_run)
+        elif args.followups_only:
             res = run_followup_job(dry_run=args.dry_run, call_mode_override=args.mode)
         else:
             res = run_worker_cycle(

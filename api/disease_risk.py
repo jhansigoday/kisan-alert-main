@@ -94,8 +94,22 @@ def evaluate_disease_risk(
 ) -> dict:
     """Evaluate documented weather-disease risk rules against Open-Meteo data."""
     weather_data = get_weather_alert(latitude, longitude, lang=lang)
+    curr = weather_data.get("weather") or {}
+    if weather_data.get("unavailable") or not curr:
+        return {
+            "crop": crop or "General",
+            "crop_matched_rules": False,
+            "weather_mode": "unavailable",
+            "weather_source": "Open-Meteo unavailable",
+            "weather_metrics": {},
+            "overall_risk": "Unavailable",
+            "overall_risk_te": "అందుబాటులో లేదు",
+            "alerts": [],
+            "sms_dispatch": None,
+            "error": weather_data.get("error", "Weather feed temporarily unavailable"),
+        }
+
     is_live = not bool(weather_data.get("error"))
-    curr = weather_data.get("weather", {})
     forecast = weather_data.get("forecast", [])
 
     temp_c = float(curr.get("temp_c", 29.0))
@@ -124,7 +138,7 @@ def evaluate_disease_risk(
     if send_sms_if_high and high_alerts and phone:
         top = high_alerts[0]
         sms_body = (
-            f"🌾 KṛṣakaSevā HIGH Disease Risk Alert ({top['crop']} - {top['disease_en']} / {top['disease_te']}):\n"
+            f"🌾 Crop Decision Support HIGH Disease Risk Alert ({top['crop']} - {top['disease_en']} / {top['disease_te']}):\n"
             f"Weather: {temp_c:.1f}C, {humidity:.0f}% RH, {rain_7d_mm:.1f}mm/7d.\n"
             f"Advice (EN): {top['advice_en']}\n"
             f"సలహా (TE): {top['advice_te']}"

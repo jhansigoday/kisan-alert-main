@@ -4,6 +4,7 @@ index.py — Flask app, route definitions (configured for Vercel)
 
 import logging
 import os
+import re
 import json
 import sys
 import uuid
@@ -50,12 +51,16 @@ from twilio.twiml.voice_response import VoiceResponse
 import storage
 from admin_auth import authorize_farmer_or_admin, issue_farmer_session_token, require_admin_token
 from admin_routes import admin_bp
+from context_routes import context_bp
+from crop_advisor_routes import crop_advisor_bp
 from proactive_routes import proactive_bp
 from twilio_security import require_twilio_signature
 
 app = Flask(__name__, static_folder="static")
 CORS(app)
 app.register_blueprint(admin_bp)
+app.register_blueprint(context_bp)
+app.register_blueprint(crop_advisor_bp)
 app.register_blueprint(proactive_bp)
 
 def get_public_host_url():
@@ -136,8 +141,9 @@ def vit_diagnose():
 
     image_path = _save_upload(request.files["image"], subdir="images")
     lang = request.form.get("lang", "en").strip()
-    registered_crop = request.form.get("registered_crop", "").strip()
-    if not registered_crop and request.form.get("profile"):
+    target_mode = request.form.get("target_mode", "").strip().lower()
+    registered_crop = "" if target_mode == "auto" else request.form.get("registered_crop", "").strip()
+    if not registered_crop and target_mode != "auto" and request.form.get("profile"):
         try:
             prof = json.loads(request.form.get("profile")) or {}
             registered_crop = prof.get("crop_type", "")
@@ -151,6 +157,7 @@ def vit_diagnose():
             lang=lang,
             registered_crop=registered_crop,
             original_filename=request.files["image"].filename or "",
+            query_text=request.form.get("query", "").strip(),
         )
         return jsonify(result)
     except Exception as error:
@@ -170,26 +177,72 @@ def serve_audio_reply(filename):
         static_dir = os.path.join(os.path.dirname(__file__), "static", "audio_replies")
         return send_from_directory(static_dir, filename)
 
+def _optional_farmer_profile():
+    tok = (request.headers.get("X-Farmer-Token") or "").strip()
+    if not tok:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            tok = auth[7:].strip()
+    if not tok:
+        return None
+    phone = storage.get_phone_for_farmer_token(tok)
+    return storage.get_farmer(phone) if phone else None
+
+
 @app.route("/api/market-price", methods=["GET"])
 def market_price():
-    crop = request.args.get("crop", "").strip()
-    location = request.args.get("location", "").strip()
+    farmer = _optional_farmer_profile()
+    crop = request.args.get("crop", "").strip() or (str(farmer.get("crop_type") or "").strip() if farmer else "")
+    location = request.args.get("location", "").strip() or (str(farmer.get("location") or "").strip() if farmer else "")
+    district = request.args.get("district", "").strip() or (str(farmer.get("district") or "").strip() if farmer else "")
+    market = request.args.get("market", "").strip()
     if not crop:
         return jsonify({"error": "Missing 'crop' query parameter"}), 400
     try:
         lat = float(request.args.get("lat"))
         lon = float(request.args.get("lon"))
-        return jsonify(get_market_price(crop, lat, lon, location))
     except (TypeError, ValueError):
-        return jsonify(get_market_price(crop, location=location))
+        lat = float(farmer["latitude"]) if farmer and farmer.get("latitude") is not None else 14.4426
+        lon = float(farmer["longitude"]) if farmer and farmer.get("longitude") is not None else 79.9865
+    return jsonify(
+        get_market_price(
+            crop,
+            lat=lat,
+            lon=lon,
+            location=location,
+            district=district,
+            market=market,
+        )
+    )
+
+
+@app.route("/api/mandi/import-csv", methods=["POST"])
+def mandi_import_csv():
+    from market_price import import_mandi_csv_text
+
+    csv_text = ""
+    if "file" in request.files and request.files["file"]:
+        raw_bytes = request.files["file"].read()
+        csv_text = raw_bytes.decode("utf-8-sig", errors="replace")
+    else:
+        payload = request.get_json(silent=True) or {}
+        csv_text = str(payload.get("csv_text") or "")
+
+    res = import_mandi_csv_text(csv_text)
+    if res.get("status") != "ok":
+        return jsonify(res), 400
+    return jsonify(res), 200
 
 
 @app.route("/api/mandi-forecast", methods=["GET"])
 def mandi_forecast():
     from mandi_forecast import get_mandi_forecast
-    crop = request.args.get("crop", "Rice").strip()
-    market = request.args.get("market", "").strip()
-    lang = request.args.get("lang", "en").strip()
+    farmer = _optional_farmer_profile()
+    default_crop = str(farmer.get("crop_type") or "").strip() if farmer else ""
+    default_market = str(farmer.get("district") or "").strip() if farmer else ""
+    crop = request.args.get("crop", "").strip() or default_crop or "Rice"
+    market = request.args.get("market", "").strip() or default_market
+    lang = request.args.get("lang", "").strip() or (str(farmer.get("preferred_language") or "en") if farmer else "en")
     try:
         days = int(request.args.get("days", 14))
     except (TypeError, ValueError):
@@ -285,7 +338,7 @@ def send_otp():
     sms_res = {}
     try:
         from sms_gateway import send_sms
-        sms_res = send_sms(phone, f"🌾 KṛṣakaSevā OTP: {otp}. Use this code to log in securely.")
+        sms_res = send_sms(phone, f"🌾 Crop Decision Support OTP: {otp}. Use this code to log in securely.")
     except Exception as e:
         logger.warning("Twilio OTP SMS send error for phone=%s: %s", phone, e)
         sms_res = {"status": "failed", "error": str(e)}
@@ -352,7 +405,7 @@ def sos_broadcast():
         return jsonify({"error": "Missing 'phone' field"}), 400
         
     broadcast_msg = (
-        f"🚨 [SOS KṛṣakaSevā BROADCAST]\n"
+        f"🚨 [SOS Crop Decision Support BROADCAST]\n"
         f"Farmer Mobile: {phone}\n"
         f"Emergency Event: {event_type}\n"
         f"📍 Location: {location}\n"
@@ -408,7 +461,7 @@ def sos_call_farmer():
     from_number = os.environ.get("TWILIO_PHONE_NUMBER") or os.environ.get("TWILIO_FROM_NUMBER")
 
     from sms_gateway import send_sms
-    send_sms(phone, "🚨 [KṛṣakaSevā Emergency Call Alert]\nAn emergency voice assistance call has been placed to your number. Please answer immediately.")
+    send_sms(phone, "🚨 [Crop Decision Support Emergency Call Alert]\nAn emergency voice assistance call has been placed to your number. Please answer immediately.")
 
     if not account_sid or not auth_token or not from_number:
         storage.log_call(farmer=phone, call_type="sos_call", risk="emergency", outcome="demo_simulator")
@@ -473,7 +526,7 @@ def sos_web_start():
     session_id = data.get("session_id") or "web_sos_session"
     start_sos_call(session_id)
     
-    welcome_text = "Welcome to KrushakSeva Emergency Assistance. Press 1 for English. తెలుగు కోసం 2 నొక్కండి."
+    welcome_text = "Welcome to the Crop Decision Support Emergency Assistance Portal. Press 1 for English. తెలుగు కోసం 2 నొక్కండి."
     audio_url = _safe_ivr_audio(welcome_text, "en")
     
     return jsonify({
@@ -656,34 +709,48 @@ def crop_recommendation_detailed():
     except Exception as e:
         logger.warning("Groq detailed comparison failed: %s", e)
 
-    # Fallback to realistic comparative data
-    comparison = []
-    for c in selected_crops:
-        comparison.append({
-            "crop": c,
-            "suitability_score": 8.5,
-            "soil_compatibility": "Highly compatible with local soil pH" if language == "en" else "స్థానిక నేల పిహెచ్‌కి బాగా అనుకూలంగా ఉంది",
-            "water_requirement": "Medium" if language == "en" else "మధ్యస్థం",
-            "climate_suitability": "Perfect regional climate" if language == "en" else "అనుకూల ప్రాంతీయ వాతావరణం",
-            "expected_investment": "₹15,000/acre",
-            "expected_yield": "1.8 tons/acre",
-            "expected_revenue": "₹48,000/acre",
-            "expected_profit": "₹33,000/acre",
-            "disease_risk": "None observed" if language == "en" else "ఏమీ లేదు",
-            "local_demand": "High" if language == "en" else "ఎక్కువ",
-            "mandi_price": "₹2,200/quintal"
-        })
-    
-    fallback_exp = (
-        "వరి మరియు వేరుశనగ పంటలు ఈ ప్రాంత పరిస్థితులలో అత్యధిక దిగుబడిని మరియు గరిష్ట ఆదాయాన్ని అందించగలవు."
-        if language == "te" else
-        "Rice and Groundnut are highly suitable crops showing optimal returns under current region temperature profiles."
+    # Documented CSV fallback via crop_advisor_service (no fabricated costs or unsuitable crops)
+    import crop_advisor_service
+    try:
+        acres_val = float(land_size) if land_size not in (None, "", "unknown") else None
+    except (TypeError, ValueError):
+        acres_val = None
+    report = crop_advisor_service.evaluate_advisor_crops(
+        crops=selected_crops,
+        district="",
+        location="" if location == "unknown" else str(location),
+        soil="" if soil_type == "unknown" else str(soil_type),
+        season=str(data.get("season") or ""),
+        water="" if water_resources == "unknown" else str(water_resources),
+        soil_ph=soil_ph,
+        acres=acres_val,
     )
-    
+    comparison = []
+    for item in report["all_crops"]:
+        econ = item["economics"]
+        comparison.append({
+            "crop": item["crop"],
+            "suitability_score": round(item["suitability_score"] / 10.0, 1),
+            "suitable": item["suitable"],
+            "reason": item["reason"],
+            "verification_status": item["verification_status"],
+            "soil_compatibility": item["reason"] if item["suitable"] else "Excluded by suitability table",
+            "water_requirement": item.get("water_requirement") or "—",
+            "climate_suitability": item["zone"] or "—",
+            "expected_investment": econ["cost_display"],
+            "expected_yield": econ["yield_display"],
+            "expected_revenue": econ["revenue_display"],
+            "expected_profit": econ["profit_display"],
+            "mandi_price": econ["price_display"],
+        })
+    best_item = report.get("best_crop")
     return jsonify({
         "comparison": comparison,
-        "best_crop": selected_crops[0],
-        "explanation": fallback_exp
+        "recommended_crops": report["recommended_crops"],
+        "excluded_crops": report["excluded_crops"],
+        "suitability_verification": report["suitability_verification"],
+        "best_crop": best_item["crop"] if best_item else None,
+        "explanation": (best_item["reason"] if best_item else "No selected crops match documented zone/season criteria."),
     })
 
 
@@ -706,26 +773,29 @@ def field_health():
     return jsonify(get_field_health_report(lat, lon, field_id, profile))
 
 
-def get_local_fallback_response(message, profile=None, lang="en"):
+def get_local_fallback_response(message, profile=None, lang="en", mandi_info=None):
     if not profile:
         profile = {}
     msg = message.lower().strip()
-    # Honour the selected UI language, while also recognising a Telugu question
-    # when a farmer writes in Telugu without switching the page language.
     response_language = "te" if lang == "te" or any("\u0c00" <= char <= "\u0c7f" for char in message) else "en"
-    soil = profile.get("soil_type", "black").lower()
-    crop = profile.get("crop_type", "Rice")
-    irrigation = profile.get("irrigation_method", "borewell").lower()
-    water_availability = profile.get("water_availability", "medium").lower()
+    soil = str(profile.get("soil_type") or "").lower().strip()
+    crop = str(profile.get("crop_type") or "").strip()
 
     def localized(english, telugu):
         return telugu if response_language == "te" else english
 
     def live_weather_answer():
-        """Answer weather questions from the farmer's saved coordinates, free of charge."""
+        """Answer weather questions strictly from the farmer's saved coordinates or weather cache."""
         try:
-            lat = float(profile.get("latitude"))
-            lon = float(profile.get("longitude"))
+            lat = profile.get("latitude")
+            lon = profile.get("longitude")
+            if lat is None or lon is None:
+                return localized(
+                    "Your farm location coordinates are not set yet. Please update your location in Edit Profile to get local weather.",
+                    "మీ పొలం లొకేషన్ కోఆర్డినేట్లు ఇంకా నమోదు కాలేదు. స్థానిక వాతావరణం కోసం దయచేసి Edit Profile లో మీ గ్రామం/జిల్లా వివరాలు నమోదు చేయండి."
+                )
+            lat = float(lat)
+            lon = float(lon)
             weather_data = get_weather_alert(lat, lon)
             if weather_data.get("error"):
                 raise RuntimeError(weather_data["error"])
@@ -734,7 +804,6 @@ def get_local_fallback_response(message, profile=None, lang="en"):
             if not forecast:
                 raise RuntimeError("No forecast returned")
 
-            # Check if user asked about tomorrow
             if "tomorrow" in msg:
                 if len(forecast) > 1:
                     day = forecast[1]
@@ -749,8 +818,7 @@ def get_local_fallback_response(message, profile=None, lang="en"):
                         f"Tomorrow has only a {probability}% chance of rain, with about {rainfall} mm forecast. Irrigate only if your field needs it.",
                         f"రేపు వర్షం పడే అవకాశం కేవలం {probability}%; సుమారు {rainfall} మి.మీ. వర్షం అంచనా ఉంది. అవసరమైతేనే నీరు పెట్టండి."
                     )
-            
-            # Check if user asked about today
+
             if "today" in msg or "ఇవాళ" in msg or "ఈరోజు" in msg:
                 day = forecast[0]
                 probability = day.get("rain_prob", 0)
@@ -765,11 +833,9 @@ def get_local_fallback_response(message, profile=None, lang="en"):
                     f"ఈ రోజు వర్షం పడే అవకాశం కేవలం {probability}%; సుమారు {rainfall} మి.మీ. వర్షం అంచనా ఉంది. పొలం పనులకు అనుకూలం."
                 )
 
-            # Week or general forecast
             total_rain = round(sum(day.get("rain_mm", 0) for day in forecast[:7]), 1)
             wet_days = sum(1 for day in forecast[:7] if day.get("rain_prob", 0) >= 50)
             current = weather_data.get("weather", {})
-            
             recommendation = (
                 "Postpone spraying if rain is expected, and schedule irrigation accordingly."
                 if wet_days > 0 else
@@ -780,7 +846,6 @@ def get_local_fallback_response(message, profile=None, lang="en"):
                 if wet_days > 0 else
                 "వాతావరణం ఎక్కువగా పొడిగా ఉంటుంది. అవసరాన్ని బట్టి నీరు పెట్టండి."
             )
-
             return localized(
                 f"For your farm, it is currently {current.get('condition', 'unknown')} at "
                 f"{current.get('temp_c', 'unknown')}°C. The next 7 days show about {total_rain} mm "
@@ -795,95 +860,62 @@ def get_local_fallback_response(message, profile=None, lang="en"):
                 "వాతావరణ సూచన తాత్కాలికంగా అందుబాటులో లేదు. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
             )
 
-    def profile_crop_advice():
-        ph = profile.get("soil_ph", "6.5")
-        soil_display = soil or "alluvial"
-        water_display = water_availability or "medium"
-        loc = profile.get("location", "Andhra Pradesh")
-        
-        if "black" in soil_display:
-            rec_en = f"Sorghum or cotton is a strong fit for your land because your black soil (pH {ph}), {water_display} water availability, and local {loc} climate are suitable for it. Groundnut is another good option if you want a lower-water crop."
-            rec_te = f"మీ నల్ల రేగడి నేల (pH {ph}), {water_display} నీటి లభ్యత మరియు స్థానిక {loc} వాతావరణం పత్తి లేదా జొన్న పంటలకు అనుకూలంగా ఉంటాయి కాబట్టి అవి మీ భూమికి బాగా సరిపోతాయి. తక్కువ నీరు అవసరమయ్యే వేరుశనగ మరొక మంచి ఎంపిక."
-        elif "red" in soil_display:
-            rec_en = f"Groundnut or maize is a strong fit for your land because your red soil (pH {ph}), {water_display} water availability, and local {loc} climate are suitable for it. Foxtail millet is another good option if you want a lower-water crop."
-            rec_te = f"మీ ఎర్ర నేల (pH {ph}), {water_display} నీటి లభ్యత మరియు స్థానిక {loc} వాతావరణం వేరుశనగ లేదా మొక్కజొన్న పంటలకు అనుకూలంగా ఉంటాయి కాబట్టి అవి మీ భూమికి బాగా సరిపోతాయి. తక్కువ నీరు అవసరమయ్యే కొర్రలు మరొక మంచి ఎంపిక."
-        elif "sandy" in soil_display or "coastal" in soil_display:
-            rec_en = f"Groundnut or watermelon is a strong fit for your land because your sandy soil (pH {ph}), {water_display} water availability, and local {loc} climate are suitable for it. Vegetables with drip irrigation are another good option."
-            rec_te = f"మీ ఇసుక నేల (pH {ph}), {water_display} నీటి లభ్యత మరియు స్థానిక {loc} వాతావరణం వేరుశనగ లేదా పుచ్చకాయ పంటలకు అనుకూలంగా ఉంటాయి కాబట్టి అవి మీ భూమికి బాగా సరిపోతాయి. డ్రిప్ పద్ధతిలో కూరగాయల సాగు మరొక మంచి ఎంపిక."
-        else:
-            rec_en = f"Maize is a strong fit for your land because your {soil_display} soil (pH {ph}), {water_display} water availability, and local {loc} climate are suitable for it. Groundnut is another good option if you want a lower-water crop."
-            rec_te = f"మీ {soil_display} నేల (pH {ph}), {water_display} నీటి లభ్యత మరియు స్థానిక {loc} వాతావరణం మొక్కజొన్న పంటకు అనుకూలంగా ఉంటాయి కాబట్టి ఇది మీ భూమికి బాగా సరిపోతుంది. తక్కువ నీరు అవసరమయ్యే వేరుశనగ మరొక మంచి ఎంపిక."
-            
-        return localized(rec_en, rec_te)
+    import chat_service
+    import chat_symptom_rules
 
-    is_rice_question = "rice" in msg or "paddy" in msg or "వరి" in msg
+    # 1. Live mandi questions (answer from real mandi data only, else state unavailable)
+    if chat_service.is_mandi_question(msg):
+        if mandi_info and mandi_info.get("direct_reply"):
+            return mandi_info["direct_reply"]
+        return chat_service.build_live_mandi_context(
+            crop, str(profile.get("location") or ""), response_language
+        )["direct_reply"]
+
+    # 2. Prioritized symptom table (leaf curl vs blight spots vs wilting vs yellowing)
+    symptom_hit = chat_symptom_rules.match_symptom_rule(message, crop=crop, lang=response_language)
+    if symptom_hit:
+        return symptom_hit["text"]
+
+    # 3. Fertilizer questions
     if any(term in msg for term in ("fertilizer", "fertiliser", "urea", "ఎరువు", "ఎరువులు", "యూరియా")):
-        if is_rice_question:
-            return localized(
-                "For paddy, apply fertiliser in split doses: a basal dose at transplanting, then nitrogen around 20–25 and 40–45 days after transplanting. Use the exact dose from a soil test or your local agriculture officer.",
-                "వరి పంటకు ఎరువులను విడతలుగా వేయండి: నాటే సమయంలో బేసల్ డోస్, తరువాత నాటిన 20–25 రోజులకు మరియు 40–45 రోజులకు నత్రజని వేయండి. ఖచ్చితమైన మోతాదుకు నేల పరీక్ష లేదా స్థానిక వ్యవసాయ అధికారి సలహా తీసుకోండి."
-            )
         return localized(
-            "Apply fertiliser according to your soil-test result and crop stage; avoid applying it immediately before heavy rain. Tell me the crop and its age for a more specific schedule.",
-            "నేల పరీక్ష ఫలితం మరియు పంట దశను బట్టి ఎరువులు వేయండి; భారీ వర్షానికి ముందు వేయవద్దు. పంట పేరు, వయస్సు చెబితే మరింత ఖచ్చితమైన షెడ్యూల్ ఇస్తాను."
+            "Apply fertiliser according to your soil-test result and crop stage; avoid applying it immediately before heavy rain. Confirm exact dosage with your local RSK / agriculture officer.",
+            "నేల పరీక్ష ఫలితం మరియు పంట దశను బట్టి ఎరువులు వేయండి; భారీ వర్షానికి ముందు వేయవద్దు. ఖచ్చితమైన మోతాదుకు మీ స్థానిక RSK / వ్యవసాయ అధికారి సలహా తీసుకోండి."
         )
 
-    if any(term in msg for term in ("yellow", "leaf", "leaves", "పసుపు", "ఆకు", "ఆకులు")):
-        return localized(
-            "Yellow leaves can be caused by nitrogen or zinc deficiency, waterlogging, or pests. Check the underside of leaves and soil moisture before applying fertiliser or pesticide.",
-            "పసుపు ఆకులు నత్రజని లేదా జింక్ లోపం, నీరు నిలవడం లేదా తెగుళ్ల వల్ల రావచ్చు. ఎరువు లేదా మందు వేయే ముందు ఆకుల అడుగు భాగం, నేల తేమను పరిశీలించండి."
-        )
-
-    if any(term in msg for term in ("pest", "insect", "worm", "pesticide", "పురుగు", "తెగులు", "మందు")):
-        return localized(
-            "Identify the pest before spraying. Start with neem oil where suitable, avoid spraying before rain, and follow the label dose for any approved pesticide.",
-            "మందు పిచికారీకి ముందు తెగులును గుర్తించండి. సాధ్యమైతే వేపనూనెతో ప్రారంభించండి, వర్షానికి ముందు పిచికారీ చేయవద్దు, అనుమతించిన మందు లేబుల్‌లోని మోతాదునే పాటించండి."
-        )
-    
-    # Question 1: Planting time / when to plant rice
-    if "rice" in msg and ("when" in msg or "plant" in msg or "sow" in msg):
-        return "Rice is typically planted during the Kharif season (June-July) or Rabi season (November-December) depending on water availability."
-        
-    # Question 2: Water requirement of rice
-    if "water" in msg and ("rice" in msg or "much" in msg or "requirement" in msg or "irrigate" in msg) and not ("limited" in msg or "low" in msg or "scarce" in msg):
-        return "Rice crop requires about 1200 to 1500 mm of water. Keep a constant standing water level of 2-5 cm in the field."
-
-    # Limited water crop recommendation (Flow 4)
+    # 4. Limited water recommendation (only mention farmer's soil if actually known)
     if "water" in msg and ("limited" in msg or "low" in msg or "scarce" in msg or "shortage" in msg):
-        return f"Since you have limited water, growing drought-resistant crops like bajra, sorghum, or groundnut is highly suitable for your {soil} soil."
-        
-    # Question 3: Yellow leaves (Flow 3)
-    if "yellow" in msg and ("leaf" in msg or "leaves" in msg or "color" in msg or "why" in msg):
-        return "Yellowing of rice leaves is often caused by Nitrogen or Zinc deficiency. Apply 20 kg of Urea or spray 2g of Zinc Sulphate per litre of water."
-        
-    if "pest" in msg or "insect" in msg or "bug" in msg or "worm" in msg or "pesticide" in msg or "pulugu" in msg:
-        return "For pest infestations, spray neem oil at 5ml per litre of water or use carbaryl at 2g per litre as a chemical alternative."
-        
-    # Bajra questions (Flow 1 follow-ups)
-    if "bajra" in msg:
-        if "loss" in msg or "profitable" in msg or "profit" in msg:
-            return "Bajra is a hardy millet crop with low water requirement. Given the current market demand and low input costs, growing bajra is generally profitable and has low risk of loss."
-        return "Bajra (pearl millet) is highly suitable for dry regions. It is profitable and has low input costs. Would you like to know about its sowing time or water needs?"
+        soil_clause = f" for your {soil} soil" if soil else ""
+        return localized(
+            f"With limited water, lower-water crops such as pulses, millets, or groundnut are generally safer options{soil_clause}. Check suitability for your district with your local RSK officer.",
+            f"నీటి వసతి తక్కువగా ఉన్నప్పుడు పప్పుధాన్యాలు, చిరుధాన్యాలు లేదా వేరుశనగ తక్కువ నీటితో పండే ఎంపికలు. మీ జిల్లా అనుకూలత కోసం RSK అధికారిని సంప్రదించండి."
+        )
 
-    # Weather/Rain questions use live Open-Meteo data for the saved farm location.
-    if any(term in msg for term in ("rain", "weather", "forecast", "వర్ష", "వాతావరణ", "రేపు")):
+    # 5. Weather/Rain questions use live Open-Meteo data for the saved farm location.
+    if any(term in msg for term in ("rain", "weather", "forecast", "temperature", "humidity", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")):
         return live_weather_answer()
 
-    # Question 4: Crop recommendation / profit (Flow 1)
+    # 6. Crop recommendation / suitability questions (strictly from real profile fields)
     if (
         ("crop" in msg or "land" in msg or "soil" in msg or "పంట" in msg or "నేల" in msg)
-        and ("grow" in msg or "profit" in msg or "better" in msg or "recommend" in msg or "labham" in msg or "best" in msg or "suitable" in msg or "suit" in msg or "ఏది" in msg or "మంచి" in msg or "సరిపోత" in msg)
+        and ("grow" in msg or "profit" in msg or "better" in msg or "recommend" in msg or "labham" in msg or "best" in msg or "suitable" in msg or "suit" in msg or "fits" in msg or "ఏది" in msg or "మంచి" in msg or "సరిపోత" in msg)
     ):
-        return profile_crop_advice()
+        return chat_service.profile_aware_crop_recommendation_fallback(profile, response_language)
 
-    # Greetings fallbacks
-    words = msg.split()
-    greetings = {"helo", "hello", "hi", "hey", "namaskaram", "నమస్కారం", "హాయ్"}
-    if any(w in greetings for w in words):
-        return localized("Hello! I am KṛṣakaSevā AI. How can I help you today with your farming questions?", "నమస్కారం! నేను కృషకసేవ AI. మీ వ్యవసాయ ప్రశ్నలకు ఎలా సహాయం చేయగలను?")
+    # 7. Greetings
+    if re.match(r"^(h+i+|h+e+l+o+|h+e+y+|namaste+|namaskaram+|good\s+(morning|afternoon|evening))[\s!.,?]*$", msg) or any(
+        w in {"helo", "hello", "hi", "hii", "hey", "namaskaram", "నమస్కారం", "హాయ్"}
+        for w in re.findall(r"[\w\u0c00-\u0c7f]+", msg)
+    ):
+        return localized(
+            "Hello! I am your AI Assistant for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity. How can I help you today with your farming questions?",
+            "నమస్కారం! నేను పంట ఎంపిక మరియు వ్యవసాయ ఉత్పాదకత నిర్ణయ సహాయ AIని. మీ వ్యవసాయ ప్రశ్నలకు ఎలా సహాయం చేయగలను?"
+        )
 
-    # Generic Fallbacks
-    return localized("I could not fully process that request. Please specify your crop type, irrigation question, or pest problem.", "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను. దయచేసి పంట, నీటి అవసరం లేదా తెగులు సమస్య గురించి కొంత వివరంగా అడగండి.")
+    return localized(
+        "I could not fully process that request. Please specify your crop, symptom (e.g. leaf curl, spots, wilting), weather, or market question.",
+        "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను. దయచేసి పంట పేరు, ఆకు లక్షణం (ముడుత, మచ్చలు, వాడటం), వాతావరణం లేదా మార్కెట్ వివరాలు స్పష్టంగా అడగండి."
+    )
 
 
 @app.route("/api/rag-status", methods=["GET"])
@@ -895,12 +927,13 @@ def rag_status():
 @app.route("/api/chat", methods=["POST"])
 def chat_query():
     import re
-    from rag_engine import retrieve_knowledge, is_live_weather_or_profile_query
+    import chat_service
+    import chat_symptom_rules
+    from rag_engine import get_rag_status, is_live_weather_or_profile_query, retrieve_knowledge
 
     data = request.get_json(force=True) or {}
     message = data.get("message", "").strip()
     history = data.get("history", [])
-    phone = normalize_phone(data.get("phone", "").strip())
     requested_language = data.get("lang", "en").lower()
     if requested_language not in {"en", "te"}:
         requested_language = "en"
@@ -910,67 +943,67 @@ def chat_query():
     if not message:
         return jsonify({"error": "Missing 'message' field"}), 400
 
-    # Profiles live in browser localStorage and are sent with each chat
-    # request.  Never attempt to look one up from server-side storage.
-    profile = data.get("profile") or {}
-    if not isinstance(profile, dict):
-        profile = {}
-    if phone:
-        profile["phone"] = phone
+    # Resolve authoritative farmer profile from SQLite (or logged-in session token); no silent defaults
+    profile = chat_service.resolve_authoritative_chat_profile(data, request.headers)
 
-    # Use live, free Open-Meteo data when available.
     weather_summary = "Live weather unavailable for this request."
     forecast_summary = "Forecast data unavailable."
     try:
-        lat = float(profile.get("latitude"))
-        lon = float(profile.get("longitude"))
-        weather_data = get_weather_alert(lat, lon)
-        if not weather_data.get("error"):
-            current_weather = weather_data.get("weather", {})
-            weather_summary = (
-                f"{current_weather.get('condition', 'Unknown')}, "
-                f"{current_weather.get('temp_c', 'unknown')}°C, "
-                f"humidity {current_weather.get('humidity', 'unknown')}%."
-            )
-            forecast = weather_data.get("forecast", [])
-            if forecast:
-                forecast_lines = []
-                for idx, day in enumerate(forecast[:7]):
-                    day_name = "Today" if idx == 0 else ("Tomorrow" if idx == 1 else day.get("date", f"Day {idx}"))
-                    forecast_lines.append(
-                        f"- {day_name}: Temp {day.get('temp_min_c', 'unknown')}-{day.get('temp_max_c', 'unknown')}°C, "
-                        f"Rain Prob {day.get('rain_prob', 0)}%, Rain {day.get('rain_mm', 0)} mm."
-                    )
-                forecast_summary = "\n".join(forecast_lines)
+        lat_raw = profile.get("latitude")
+        lon_raw = profile.get("longitude")
+        if lat_raw is not None and lon_raw is not None:
+            lat, lon = float(lat_raw), float(lon_raw)
+            weather_data = get_weather_alert(lat, lon)
+            if not weather_data.get("error"):
+                current_weather = weather_data.get("weather", {})
+                weather_summary = (
+                    f"{current_weather.get('condition', 'Unknown')}, "
+                    f"{current_weather.get('temp_c', 'unknown')}°C, "
+                    f"humidity {current_weather.get('humidity', 'unknown')}%."
+                )
+                forecast = weather_data.get("forecast", [])
+                if forecast:
+                    forecast_lines = []
+                    for idx, day in enumerate(forecast[:7]):
+                        day_name = "Today" if idx == 0 else ("Tomorrow" if idx == 1 else day.get("date", f"Day {idx}"))
+                        forecast_lines.append(
+                            f"- {day_name}: Temp {day.get('temp_min_c', 'unknown')}-{day.get('temp_max_c', 'unknown')}°C, "
+                            f"Rain Prob {day.get('rain_prob', 0)}%, Rain {day.get('rain_mm', 0)} mm."
+                        )
+                    forecast_summary = "\n".join(forecast_lines)
     except (TypeError, ValueError):
         pass
 
-    mandi_context = "Live mandi price unavailable."
-    try:
-        crop_name = profile.get("crop_type", "Rice")
-        loc_name = profile.get("location", "")
-        mp = get_market_price(crop_name, location=loc_name)
-        if mp and mp.get("available"):
-            mode_label = "historical reference" if mp.get("data_mode") == "historical" else "live official"
-            mandi_context = (
-                f"{crop_name} Modal Price ({mode_label}): ₹{mp.get('modal_price')} {mp.get('unit', 'per quintal')}."
-            )
-    except Exception:
-        pass
+    crop_name = str(profile.get("crop_type") or "").strip()
+    loc_name = str(profile.get("location") or "").strip()
+    mandi_info = chat_service.build_live_mandi_context(crop_name, loc_name, requested_language)
+    mandi_context = mandi_info["context_line"]
 
-    # Query local ChromaDB RAG index (/knowledge PDFs)
+    rag_stat = get_rag_status()
     rag_res = retrieve_knowledge(message, top_k=4)
     chunks = rag_res.get("chunks", [])
     live_query = is_live_weather_or_profile_query(message)
+    symptom_hit = chat_symptom_rules.match_symptom_rule(message, crop=crop_name, lang=requested_language)
     citations = [
         {"source": c["source"], "page": c["page"], "score": c["score"], "excerpt": c["text"][:160]}
         for c in chunks
     ]
 
-    # If no relevant PDF chunks were found and this is not a live weather/greeting/profile query,
-    # refuse to hallucinate; optionally surface specific rule-based fallback if matched.
-    if not rag_res.get("found") and not live_query:
-        fallback_reply = get_local_fallback_response(message, profile, requested_language)
+    # Answer live mandi questions strictly from real live data (or state unavailable) without fabricating prices
+    if chat_service.is_mandi_question(message) and not mandi_info["has_live"]:
+        return jsonify({
+            "reply": mandi_info["direct_reply"],
+            "citations": [],
+            "rag_used": False,
+            "source_mode": "mandi_unavailable",
+            "rag_status_text": rag_stat["status_text"],
+            "indexed_documents": rag_stat["indexed_documents"],
+        })
+
+    # If no relevant PDF chunks exist AND query is not live weather/profile/greeting/symptom rule,
+    # surface explicit indexed document count + instructions naming knowledge/ and ingest_knowledge.py
+    if not rag_res.get("found") and not live_query and not symptom_hit:
+        fallback_reply = get_local_fallback_response(message, profile, requested_language, mandi_info=mandi_info)
         generic_en = "I could not fully process that request."
         generic_te = "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను."
         is_generic = generic_en in fallback_reply or generic_te in fallback_reply
@@ -978,17 +1011,17 @@ def chat_query():
 
         if requested_language == "te":
             no_doc_msg = (
-                "నాలెడ్జ్ బేస్ (/knowledge PDFలు) ఇంకా ఇండెక్స్ కాలేదు. దయచేసి ICAR/ANGRAU PDFలను చేర్చి ingest_knowledge.py నడపండి."
-                if not_ready else
-                "ఈ ప్రశ్నకు సంబంధించిన సమాచారం ICAR/ANGRAU నాలెడ్జ్ బేస్ డాక్యుమెంట్లలో కనుగొనబడలేదు. ఊహించి చెప్పకుండా మీ స్థానిక వ్యవసాయ అధికారిని సంప్రదించమని సూచిస్తున్నాము."
+                rag_stat["empty_message_te"]
+                if not_ready and rag_stat.get("empty_message_te") else
+                f"ఈ ప్రశ్నకు సంబంధించిన సమాచారం నాలెడ్జ్ బేస్ డాక్యుమెంట్లలో కనుగొనబడలేదు ({rag_stat['status_text']}). దయచేసి మీ స్థానిక వ్యవసాయ అధికారిని సంప్రదించండి."
             )
             if not is_generic:
                 no_doc_msg += f"\n\nనియమ-ఆధారిత ప్రాథమిక సూచన (PDF ధృవీకరణ లేనిది): {fallback_reply}"
         else:
             no_doc_msg = (
-                "No relevant documents are indexed in /knowledge yet. Add ICAR/ANGRAU PDFs to /knowledge and run 'python ingest_knowledge.py'."
-                if not_ready else
-                "No relevant information was found in the ingested ICAR/ANGRAU knowledge base PDFs for this question, so I cannot provide a cited answer. Please consult your local agricultural officer."
+                rag_stat["empty_message_en"]
+                if not_ready and rag_stat.get("empty_message_en") else
+                f"No relevant information was found in the indexed documents ({rag_stat['status_text']}). Please consult your local agricultural officer."
             )
             if not is_generic:
                 no_doc_msg += f"\n\nRule-based guidance (not from PDF): {fallback_reply}"
@@ -998,49 +1031,34 @@ def chat_query():
             "citations": [],
             "rag_used": False,
             "source_mode": "not_found_with_fallback" if not is_generic else "not_found",
+            "rag_status_text": rag_stat["status_text"],
+            "indexed_documents": rag_stat["indexed_documents"],
         })
 
     rag_section = ""
     if chunks:
-        formatted = []
-        for idx, c in enumerate(chunks, 1):
-            formatted.append(f"[{idx}] (Source: {c['source']}, Page {c['page']}): {c['text']}")
+        formatted = [f"[{idx}] (Source: {c['source']}, Page {c['page']}): {c['text']}" for idx, c in enumerate(chunks, 1)]
         rag_section = (
             "RETRIEVED ICAR / ANGRAU KNOWLEDGE EXCERPTS:\n"
             + "\n".join(formatted)
             + "\n\nRAG CITATION RULES:\n"
-            "- Answer the agricultural question using ONLY the retrieved excerpts above (and farmer profile/weather if applicable).\n"
-            "- Always include exact citations in the format [Source: filename.pdf, Page N] for claims from the excerpts.\n"
-            "- If the excerpts do not answer the question, explicitly say nothing relevant was found instead of guessing.\n\n"
+            "- Answer using ONLY the retrieved excerpts above (and farmer profile/weather if applicable).\n"
+            "- Always include exact citations as [Source: filename.pdf, Page N].\n\n"
+        )
+    elif symptom_hit:
+        rag_section = (
+            f"MATCHED SYMPTOM REFERENCE RULE ({symptom_hit['rule_name']}):\n"
+            f"{symptom_hit['text']}\n"
+            "- Do NOT invent chemical dosages not present in retrieved sources.\n\n"
         )
 
-    system_prompt = (
-        "You are KṛṣakaSevā, an expert agricultural scientist AI.\n"
-        f"Reply in {'Telugu' if requested_language == 'te' else 'English'}. The farmer may mix Telugu and English; reply in {'Telugu' if requested_language == 'te' else 'English'}.\n"
-        "CRITICAL: Answer the question directly and immediately. Do NOT output any greetings, taglines, introductions, summaries, or metadata.\n"
-        "CRITICAL: Do NOT output any chain-of-thought, thinking process, reasoning, system instructions, analysis, or hidden model outputs. NEVER use <think> tags or output anything matching <think>...</think>.\n"
-        "CRITICAL: Keep your response concise (under 4 sentences) and include [Source: document, Page N] citations when using knowledge excerpts.\n"
-        "Do NOT use markdown code blocks or bold markers (**).\n\n"
-        f"{rag_section}"
-        "Here is the context of the farmer asking the question:\n"
-        f"- Name: {profile.get('name', 'Farmer')}\n"
-        f"- Crop grown: {profile.get('crop_type', 'Rice')}\n"
-        f"- Soil Type: {profile.get('soil_type', 'Black')}\n"
-        f"- Water Source: {profile.get('irrigation_method', 'Borewell')}\n"
-        f"- Water Availability: {profile.get('water_availability', 'Medium')}\n"
-        f"- Soil pH: {profile.get('soil_ph', '6.5')}\n"
-        f"- Land Size: {profile.get('land_size_acres', 2.0)} acres\n"
-        f"- Location: {profile.get('location', 'Andhra Pradesh')}\n"
-        f"- Current Weather: {weather_summary}\n"
-        f"- 7-Day Forecast:\n{forecast_summary}\n"
-        f"- Mandi context: {mandi_context}\n\n"
-        "INSTRUCTIONS FOR WEATHER QUESTIONS:\n"
-        "- Use the provided 7-day forecast. Never say you don't have access to live weather.\n"
-        "- For 'today', give today's rain probability and rainfall forecast.\n"
-        "- For 'this week', summarize the next 7 days (rainy days count, total rainfall mm) and give a simple farming recommendation.\n"
-        "- If forecast says 'Forecast data unavailable.', clearly state that the forecast is temporarily unavailable.\n\n"
-        "INSTRUCTIONS FOR CROP RECOMMENDATION QUESTIONS:\n"
-        "- Use the farmer's actual location, soil type, pH, water availability, and weather to recommend the best 1-2 crops.\n"
+    system_prompt = chat_service.build_chat_system_prompt(
+        profile=profile,
+        requested_language=requested_language,
+        rag_section=rag_section,
+        weather_summary=weather_summary,
+        forecast_summary=forecast_summary,
+        mandi_context=mandi_context,
     )
 
     messages = [{"role": "system", "content": system_prompt}]
@@ -1048,7 +1066,7 @@ def chat_query():
         messages.append({"role": msg.get("role"), "content": msg.get("content")})
     messages.append({"role": "user", "content": message})
 
-    source_mode = "rag" if chunks else "live_weather_profile"
+    source_mode = "rag" if chunks else ("symptom_rule" if symptom_hit else "live_weather_profile")
     try:
         from groq import Groq
         groq_key = os.environ.get("GROQ_API_KEY", "")
@@ -1081,8 +1099,11 @@ def chat_query():
                 f"From {top_c['source']} (Page {top_c['page']}): {top_c['text']}"
             )
             source_mode = "rag_excerpt_fallback"
+        elif symptom_hit:
+            reply = symptom_hit["text"]
+            source_mode = "symptom_rule_fallback"
         else:
-            reply = get_local_fallback_response(message, profile, requested_language)
+            reply = get_local_fallback_response(message, profile, requested_language, mandi_info=mandi_info)
             source_mode = "rule_based_fallback"
 
     reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
@@ -1115,6 +1136,8 @@ def chat_query():
         "citations": citations if chunks else [],
         "rag_used": bool(chunks),
         "source_mode": source_mode,
+        "rag_status_text": rag_stat["status_text"],
+        "indexed_documents": rag_stat["indexed_documents"],
         "guardrail_triggered": guard_res["guardrail_triggered"],
         "embedding_backend": emb_info["embedding_backend"],
         "embedding_warning": emb_info["warning"],
@@ -1196,7 +1219,7 @@ def voice_advisory():
     """
     response = VoiceResponse()
     response.say(
-        "Welcome to KrishakaSeva. Your latest crop advisory is: "
+        "Welcome to Crop Decision Support Helpline. Your latest crop advisory is: "
         "apply copper based fungicide for early blight, and avoid overhead watering.",
         voice="alice",
         language="en-IN",
@@ -1298,7 +1321,7 @@ def ivr_web_start():
     session_id = data.get("session_id") or data.get("session_sid") or uuid.uuid4().hex
     mode = data.get("mode") or get_default_ivr_mode()
     
-    welcome_text = "Welcome to KrishakaSeva. For English, press 1. For Telugu, press 2."
+    welcome_text = "Welcome to Crop Decision Support Helpline. For English, press 1. For Telugu, press 2."
     audio_url = _safe_ivr_audio(welcome_text, "en")
     
     return jsonify({

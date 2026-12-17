@@ -930,13 +930,24 @@ def test_rag_pdf_ingestion_and_citations(tmp_path, monkeypatch):
     assert q_miss["found"] is False
 
 
-def test_mandi_forecast_metrics_and_endpoint(client):
+def test_mandi_forecast_metrics_and_endpoint(client, monkeypatch):
     train_y = np.array([2200, 2220, 2210, 2240, 2260], dtype=np.float64)
     test_y = np.array([2280, 2300, 2290], dtype=np.float64)
     naive = naive_persistence_forecast(train_y, test_y)
     m = compute_forecast_metrics(test_y, naive)
     assert m["mae"] > 0 and m["mape_pct"] > 0
 
+    # Production default (DEMO_MODE unset): never invent forecast points
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    prod_resp = client.get("/api/mandi-forecast?crop=Rice&days=14&lang=te")
+    assert prod_resp.status_code == 200
+    prod_body = prod_resp.get_json()
+    assert prod_body["data_mode"] == "unavailable"
+    assert prod_body["forecast"] == []
+    assert prod_body["best_sell_estimate"]["available"] is False
+
+    # Explicit DEMO_MODE=true: returns clearly labelled demo estimate
+    monkeypatch.setenv("DEMO_MODE", "true")
     resp = client.get("/api/mandi-forecast?crop=Rice&days=14&lang=te")
     assert resp.status_code == 200
     body = resp.get_json()
@@ -1298,7 +1309,7 @@ def test_admin_dashboard_sqlite_only_metrics_and_csv_export(client, monkeypatch)
     assert "advice_key1" in csv_txt and "qa_answered" in csv_txt
 
 
-def test_results_check_script_and_mandi_honest_labels(client, tmp_path):
+def test_results_check_script_and_mandi_honest_labels(client, monkeypatch, tmp_path):
     sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
     import check_results
 
@@ -1313,7 +1324,15 @@ def test_results_check_script_and_mandi_honest_labels(client, tmp_path):
     violations = check_results.find_smoke_test_violations(res_md, main_md)
     assert len(violations) == 1
 
-    # Honest Mandi demo fallback check
+    # Production default without history -> unavailable, zero fake curves
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    m_prod = client.get("/api/mandi-forecast?crop=Rice&days=7&lang=en").get_json()
+    assert m_prod["data_mode"] == "unavailable"
+    assert m_prod["forecast"] == []
+    assert m_prod["metrics_available"] is False
+
+    # Honest Mandi demo fallback check ONLY when DEMO_MODE=true
+    monkeypatch.setenv("DEMO_MODE", "true")
     m_res = client.get("/api/mandi-forecast?crop=Rice&days=7&lang=en").get_json()
     assert m_res["data_mode"] == "demo_fallback"
     assert m_res["cutoff_date"] is None
@@ -1374,5 +1393,1071 @@ def test_scripted_smoke_all_simulators(client):
     with patch("sms_gateway.send_sms", return_value={"status": "mocked_sent"}):
         assert client.post("/api/proactive/web/step", json={"session_sid": p_sid, "digit": "3"}).status_code == 200
     assert client.post("/api/proactive/web/step", json={"session_sid": p_sid, "digit": "9"}).get_json()["opted_out"] is True
+
+
+# ---------------------------------------------------------------------------
+# Dynamic-Data Phase 1 Tests: /api/me/context, Geocoding, Weather Cache, States
+# ---------------------------------------------------------------------------
+
+def test_me_context_auth_geocoding_cache_and_incomplete_profile(client):
+    from unittest.mock import MagicMock
+
+    # 1. Requires farmer token
+    assert client.get("/api/me/context").status_code == 401
+
+    # 2. Incomplete profile has NO silent default crop/soil/water/season/acreage
+    created = storage.upsert_farmer(
+        "9777777777",
+        {"name": "Devi", "location": "Visakhapatnam, Andhra Pradesh"},
+    )
+    assert created["crop_type"] == ""
+    assert created["soil_type"] == ""
+    assert created["land_size_acres"] is None
+
+    login_res = client.post("/api/auth/login-no-otp", json={"phone": "9777777777"}).get_json()
+    hdrs = {"X-Farmer-Token": login_res["farmer_token"]}
+
+    geo_resp = MagicMock(status_code=200)
+    geo_resp.json.return_value = {"results": [{"latitude": 17.6868, "longitude": 83.2185, "admin2": "Visakhapatnam"}]}
+    wx_resp = MagicMock(status_code=200)
+    wx_resp.json.return_value = {
+        "current": {"temperature_2m": 30.2, "relative_humidity_2m": 74, "weather_code": 2},
+        "daily": {
+            "time": ["2026-12-17", "2026-12-18"],
+            "precipitation_sum": [4.5, 8.0],
+            "precipitation_probability_max": [40, 65],
+            "temperature_2m_max": [32.0, 31.0],
+            "temperature_2m_min": [23.0, 22.5],
+        },
+    }
+
+    with patch("context_service.requests.get", side_effect=[geo_resp, wx_resp]) as mock_get:
+        ctx1 = client.get("/api/me/context", headers=hdrs).get_json()
+        assert ctx1["profile_complete"] is False
+        for req_f in ("crop_type", "soil_type", "water_availability", "season", "land_size_acres"):
+            assert req_f in ctx1["missing_fields"]
+        assert ctx1["lat"] == pytest.approx(17.6868)
+        assert ctx1["lon"] == pytest.approx(83.2185)
+        assert ctx1["environmental"]["state"] == "missing_profile_data"
+        assert ctx1["weather"]["state"] == "loaded"
+        assert ctx1["weather"]["rainfall_7d_mm"] == 12.5
+        assert mock_get.call_count == 2
+
+        # Stored lat/lon in SQLite -> 2nd call hits 3h weather cache and does NOT re-geocode (0 HTTP calls)
+        ctx2 = client.get("/api/me/context", headers=hdrs).get_json()
+        assert mock_get.call_count == 2
+        assert ctx2["weather"]["cached"] is True
+        assert ctx2["weather"]["state"] == "cached"
+
+
+def test_env_endpoint_nominatim_fallback_and_failure_states(client):
+    from unittest.mock import MagicMock
+
+    # 1. Guest / unauthenticated env state -> missing_profile_data, zero fake metrics
+    guest = client.get("/api/env/context").get_json()
+    assert guest["environmental"]["state"] == "missing_profile_data"
+    assert guest["environmental"]["temp_c"] is None
+    assert guest["environmental"]["rainfall_7d_mm"] is None
+
+    # 2. Complete profile without coords: Open-Meteo geocoding fails -> Nominatim fallback (with User-Agent)
+    storage.upsert_farmer(
+        "9888888888",
+        {
+            "name": "Ramesh",
+            "location": "Anakapalle, Visakhapatnam, Andhra Pradesh",
+            "crop_type": "Tomato",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.6,
+            "water_availability": "Medium",
+            "irrigation_method": "borewell",
+            "season": "kharif",
+            "land_size_acres": 2.0,
+        },
+    )
+    tok = client.post("/api/auth/login-no-otp", json={"phone": "9888888888"}).get_json()["farmer_token"]
+    hdrs = {"X-Farmer-Token": tok}
+
+    om_geo_fail = MagicMock(status_code=503, text="Service unavailable")
+    nom_ok = MagicMock(status_code=200)
+    nom_ok.json.return_value = [{"lat": "17.6910", "lon": "83.0039"}]
+    wx_ok = MagicMock(status_code=200)
+    wx_ok.json.return_value = {
+        "current": {"temperature_2m": 29.5, "relative_humidity_2m": 68, "weather_code": 0},
+        "daily": {
+            "time": ["2026-12-17"],
+            "precipitation_sum": [3.2],
+            "precipitation_probability_max": [25],
+            "temperature_2m_max": [31.5],
+            "temperature_2m_min": [22.0],
+        },
+    }
+
+    with patch("context_service.requests.get", side_effect=[om_geo_fail, om_geo_fail, om_geo_fail, nom_ok, wx_ok]) as mock_get:
+        res_ok = client.get("/api/me/context", headers=hdrs).get_json()
+        assert res_ok["profile_complete"] is True
+        assert res_ok["environmental"]["state"] == "loaded"
+        assert res_ok["environmental"]["temp_c"] == 29.5
+        assert res_ok["environmental"]["rainfall_7d_mm"] == 3.2
+        nom_call_headers = mock_get.call_args_list[3].kwargs.get("headers", {})
+        assert "KisanAlert" in nom_call_headers.get("User-Agent", "")
+
+    # 3. Forced refresh when Open-Meteo fails -> explicit failed state, no fake temp/rainfall
+    wx_fail = MagicMock(status_code=502, text="Bad Gateway")
+    with patch("context_service.requests.get", return_value=wx_fail):
+        res_fail = client.get("/api/env/context?refresh=1", headers=hdrs).get_json()
+        assert res_fail["environmental"]["state"] == "failed"
+        assert "HTTP 502" in res_fail["environmental"]["error_reason"]
+        assert res_fail["environmental"]["temp_c"] is None
+        assert res_fail["environmental"]["rainfall_7d_mm"] is None
+
+
+# ---------------------------------------------------------------------------
+# Dynamic-Data Phase 2 Tests: Authoritative Chat Profile, EN/TE Leaf Curl,
+#                              Live-Only Mandi Chat Answers, RAG Status Count
+# ---------------------------------------------------------------------------
+
+def test_chat_authoritative_profile_injection_and_no_default_crop(client, monkeypatch):
+    from unittest.mock import MagicMock
+
+    storage.upsert_farmer(
+        "9811111111",
+        {
+            "name": "Srinivas",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "crop_type": "Chilli",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "Medium",
+            "season": "kharif",
+            "land_size_acres": 2.0,
+        },
+    )
+    tok = client.post("/api/auth/login-no-otp", json={"phone": "9811111111"}).get_json()["farmer_token"]
+    monkeypatch.setenv("GROQ_API_KEY", "fake-key-for-prompt-capture")
+
+    captured_prompts = []
+
+    def _fake_create(**kwargs):
+        captured_prompts.append(kwargs["messages"][0]["content"])
+        msg_obj = MagicMock()
+        msg_obj.content = "For your Visakhapatnam Chilli crop, monitor moisture cleanly."
+        choice = MagicMock(message=msg_obj)
+        return MagicMock(choices=[choice])
+
+    mock_groq_client = MagicMock()
+    mock_groq_client.chat.completions.create.side_effect = _fake_create
+
+    with patch("groq.Groq", return_value=mock_groq_client):
+        # Even if client passes stale localStorage crop_type="Wheat", SQLite wins ("Chilli")
+        r = client.post(
+            "/api/chat",
+            headers={"X-Farmer-Token": tok},
+            json={
+                "message": "which crop fits my land?",
+                "lang": "en",
+                "profile": {"crop_type": "Wheat", "soil_type": "Black"},
+            },
+        )
+        assert r.status_code == 200
+        assert "Crop grown: Chilli" in captured_prompts[-1]
+        assert "Crop grown: Wheat" not in captured_prompts[-1]
+        assert "Location: Visakhapatnam, Andhra Pradesh" in captured_prompts[-1]
+
+    # Empty/incomplete farmer has NO silent default Rice/Wheat
+    storage.upsert_farmer("9822222222", {"name": "NewFarmer"})
+    tok2 = client.post("/api/auth/login-no-otp", json={"phone": "9822222222"}).get_json()["farmer_token"]
+    with patch("groq.Groq", return_value=mock_groq_client):
+        r2 = client.post(
+            "/api/chat",
+            headers={"X-Farmer-Token": tok2},
+            json={"message": "hello", "lang": "en"},
+        )
+        assert r2.status_code == 200
+        assert "Crop grown: Not provided" in captured_prompts[-1]
+
+
+def test_chat_chilli_leaf_curl_en_and_te_never_matches_yellowing(client):
+    import chat_symptom_rules
+
+    en_hit = chat_symptom_rules.match_symptom_rule("chilli plants have curled leaves", crop="Chilli", lang="en")
+    assert en_hit is not None
+    assert en_hit["rule_id"] == "leaf_curl"
+    assert "thrips" in en_hit["text"].lower()
+    assert "nitrogen or zinc" not in en_hit["text"].lower()
+
+    te_hit = chat_symptom_rules.match_symptom_rule("మిరప మొక్కల ఆకులు ముడుచుకుపోతున్నాయి", crop="Chilli", lang="te")
+    assert te_hit is not None
+    assert te_hit["rule_id"] == "leaf_curl"
+    assert "ఆకు ముడుత" in te_hit["text"]
+    assert "పసుపు ఆకులు" not in te_hit["text"]
+
+    # End-to-end /api/chat without Groq key verifies fallback returns leaf curl, NOT yellow-leaf
+    res_en = client.post(
+        "/api/chat",
+        json={"message": "chilli plants have curled leaves", "lang": "en", "profile": {"crop_type": "Chilli"}},
+    ).get_json()
+    assert "Leaf Curl" in res_en["reply"]
+    assert "Yellow leaves" not in res_en["reply"]
+
+    res_te = client.post(
+        "/api/chat",
+        json={"message": "మిరప మొక్కల ఆకులు ముడుచుకుపోతున్నాయి", "lang": "te", "profile": {"crop_type": "Chilli"}},
+    ).get_json()
+    assert "ఆకు ముడుత" in res_te["reply"]
+
+    # Genuine yellowing still routes to yellowing_chlorosis
+    yel = chat_symptom_rules.match_symptom_rule("my paddy leaves are turning yellow", crop="Rice", lang="en")
+    assert yel["rule_id"] == "yellowing_chlorosis"
+
+
+def test_chat_mandi_live_only_and_rag_status_indexed_count(client, monkeypatch, tmp_path):
+    import rag_engine
+
+    empty_v = tmp_path / "no_vec"
+    empty_k = tmp_path / "no_k"
+    empty_k.mkdir()
+    monkeypatch.setattr(rag_engine, "VECTOR_STORE_DIR", str(empty_v))
+    monkeypatch.setattr(rag_engine, "KNOWLEDGE_DIR", str(empty_k))
+    reset_rag_cache()
+
+    st = client.get("/api/rag-status").get_json()
+    assert st["indexed_documents"] == 0
+    assert st["status_text"] == "indexed documents: 0"
+    assert "knowledge/" in st["empty_message_en"]
+
+    # When live mandi data is unavailable -> says so cleanly without inventing rate
+    with patch("market_price.get_market_price", return_value={"available": False, "data_mode": "unavailable"}):
+        r_no_mandi = client.post(
+            "/api/chat",
+            json={"message": "What is today mandi price for Chilli?", "lang": "en", "profile": {"crop_type": "Chilli", "location": "Guntur, Andhra Pradesh"}},
+        ).get_json()
+        assert r_no_mandi["source_mode"] == "mandi_unavailable"
+        assert "unavailable" in r_no_mandi["reply"].lower()
+        assert r_no_mandi["rag_status_text"] == "indexed documents: 0"
+
+    # When live mandi data IS available -> uses live price
+    live_mp = {
+        "available": True,
+        "data_mode": "live",
+        "modal_price": 15200,
+        "min_price": 14500,
+        "max_price": 16000,
+        "unit": "per quintal",
+        "nearest_markets": [{"market": "Guntur", "reported_date": "2026-12-17"}],
+    }
+    with patch("market_price.get_market_price", return_value=live_mp), patch("groq.Groq", side_effect=RuntimeError("offline")):
+        r_live_mandi = client.post(
+            "/api/chat",
+            json={"message": "What is today mandi price?", "lang": "en", "profile": {"crop_type": "Chilli", "location": "Guntur, Andhra Pradesh"}},
+        ).get_json()
+        assert "15200" in r_live_mandi["reply"]
+        assert "Guntur" in r_live_mandi["reply"]
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 (Dynamic-Data Overhaul): Mandi Reliability, Pagination, Cache & Trend History
+# ---------------------------------------------------------------------------
+
+def test_mandi_fallback_chain_live_cached_unavailable_and_demo_mode(client, monkeypatch):
+    from unittest.mock import MagicMock
+
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("FREE_DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    # 1. Production with no key & empty DB -> unavailable (no fake prices!)
+    r_unavail = client.get("/api/market-price?crop=Chilli&location=Visakhapatnam,Andhra%20Pradesh")
+    assert r_unavail.status_code == 200
+    b_unavail = r_unavail.get_json()
+    assert b_unavail["available"] is False
+    assert b_unavail["data_mode"] == "unavailable"
+    assert b_unavail["is_demo"] is False
+    assert b_unavail["retry_recommended"] is True
+
+    # 2. DEMO_MODE=true -> explicitly labelled demo prices
+    monkeypatch.setenv("DEMO_MODE", "true")
+    b_demo = client.get("/api/market-price?crop=Chilli&location=Visakhapatnam,Andhra%20Pradesh").get_json()
+    assert b_demo["available"] is True
+    assert b_demo["data_mode"] == "demo"
+    assert b_demo["is_demo"] is True
+    assert "DEMO" in b_demo["source"]
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    # 3. Live API call -> saves real rows in mandi_history SQLite table
+    monkeypatch.setenv("DATA_GOV_API_KEY", "test-data-gov-key")
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.text = "{}"
+    mock_resp.json.return_value = {
+        "total": 1,
+        "records": [
+            {
+                "State": "Andhra Pradesh",
+                "District": "Visakhapatnam",
+                "Market": "Anakapalle",
+                "Commodity": "Chilly",
+                "Min_Price": "14000",
+                "Max_Price": "15600",
+                "Modal_Price": "14900",
+                "Arrival_Date": "17/12/2026",
+            }
+        ],
+    }
+    with patch("market_price.requests.get", return_value=mock_resp):
+        b_live = client.get("/api/market-price?crop=Chilli&location=Visakhapatnam,Andhra%20Pradesh").get_json()
+        assert b_live["available"] is True
+        assert b_live["data_mode"] == "live"
+        assert b_live["is_demo"] is False
+        assert b_live["modal_price"] == 14900.0
+        assert b_live["nearest_markets"][0]["arrival_date"] == "2026-12-17"
+
+    # 4. Subsequent API failure -> falls back to cached real SQLite data with 'last updated <date>'
+    err_resp = MagicMock()
+    err_resp.status_code = 500
+    err_resp.text = "Upstream Gateway Timeout"
+    err_resp.headers = {}
+    with patch("market_price.requests.get", return_value=err_resp), patch("market_price.time.sleep"):
+        b_cached = client.get("/api/market-price?crop=Chilli&location=Visakhapatnam,Andhra%20Pradesh").get_json()
+        assert b_cached["available"] is True
+        assert b_cached["data_mode"] == "cached"
+        assert b_cached["is_demo"] is False
+        assert "last updated 2026-12-17" in b_cached["last_updated_label"]
+        assert b_cached["nearest_markets"][0]["modal_price"] == 14900.0
+
+
+def test_mandi_pagination_rate_limit_field_variants_and_error_logging(monkeypatch, caplog):
+    import logging
+    from unittest.mock import MagicMock
+    import market_price
+
+    monkeypatch.setenv("DATA_GOV_API_KEY", "test-key")
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    # Simulate HTTP 429 rate-limit -> page 1 (50 rows with _x0020_ XML field variants) -> page 2 (1 row lowercase)
+    r429 = MagicMock(status_code=429, text='{"error":"rate limit exceeded"}', headers={"Retry-After": "0.1"})
+
+    page1_records = [
+        {
+            "state": "Andhra Pradesh",
+            "district": "Guntur" if i == 0 else "Krishna",
+            "Market_Name": "Guntur" if i == 0 else f"Market_{i}",
+            "Commodity": "Cotton",
+            "Arrival_Date": "16/12/2026",
+            "Min_x0020_Price": "6800",
+            "Max_x0020_Price": "7200",
+            "Modal_x0020_Price": str(7000 + i),
+        }
+        for i in range(50)
+    ]
+    r_p1 = MagicMock(status_code=200, text="{}", headers={})
+    r_p1.json.return_value = {"total": 51, "records": page1_records}
+
+    r_p2 = MagicMock(status_code=200, text="{}", headers={})
+    r_p2.json.return_value = {
+        "total": 51,
+        "records": [
+            {
+                "state_name": "Andhra Pradesh",
+                "district_name": "Guntur",
+                "market_center": "Tenali",
+                "commodity_name": "Cotton",
+                "price_date": "2026-12-17",
+                "min_rs_quintal": 6950,
+                "max_rs_quintal": 7350,
+                "modal_rs_quintal": 7180,
+            }
+        ],
+    }
+
+    calls = []
+    seen_headers = []
+
+    def _mock_get(url, params=None, timeout=None, **kwargs):
+        calls.append(dict(params or {}))
+        seen_headers.append(dict(kwargs.get("headers") or {}))
+        if len(calls) == 1:
+            return r429
+        if (params or {}).get("offset", 0) == 0:
+            return r_p1
+        return r_p2
+
+    with patch("market_price.requests.get", side_effect=_mock_get), patch("market_price.time.sleep"):
+        rows, err = market_price.fetch_agmarknet_paginated(
+            api_key="test-key",
+            commodity="Cotton",
+            state="Andhra Pradesh",
+            district="Guntur",
+            page_size=50,
+            max_pages=4,
+        )
+    assert err == ""
+    assert len(rows) == 51
+    assert "Mozilla" in seen_headers[0].get("User-Agent", "")
+    assert seen_headers[0].get("Accept") == "application/json"
+    assert rows[0]["arrival_date"] == "2026-12-16"
+    assert rows[-1]["arrival_date"] == "2026-12-17"
+    assert rows[-1]["market"] == "Tenali"
+    assert rows[-1]["modal_price"] == 7180.0
+    assert calls[0]["filters[state]"] == "Andhra Pradesh"
+    assert calls[0]["filters[district]"] == "Guntur"
+
+    # Error status + response body logging check
+    bad_resp = MagicMock(status_code=403, text="Invalid API key XYZ-BODY", headers={})
+    with caplog.at_level(logging.WARNING):
+        with patch("market_price.requests.get", return_value=bad_resp):
+            rows_err, err_msg = market_price.fetch_agmarknet_paginated(api_key="bad", commodity="Cotton", state="Andhra Pradesh")
+    assert rows_err == []
+    assert "403" in err_msg
+    assert any("403" in rec.message and "Invalid API key XYZ-BODY" in rec.message for rec in caplog.records)
+
+
+def test_mandi_history_trend_empty_vs_populated_and_worker_daily_fetch(client, monkeypatch):
+    from datetime import datetime, timedelta
+    from unittest.mock import MagicMock
+    import worker
+
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+
+    # Save farmer with district + crop
+    storage.upsert_farmer(
+        "9888811111",
+        {
+            "name": "Mandi Farmer",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "crop_type": "Groundnut",
+            "consent": True,
+            "opt_in": True,
+        },
+    )
+
+    # Save only 1 day -> NOT enough history yet for trend or forecast
+    storage.save_mandi_records([
+        {
+            "arrival_date": "2026-12-17",
+            "state": "Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "market": "Anakapalle",
+            "commodity": "Groundnut",
+            "modal_price": 6250.0,
+        }
+    ])
+
+    mp_short = client.get("/api/market-price?crop=Groundnut&district=Visakhapatnam").get_json()
+    assert mp_short["data_mode"] == "cached"
+    assert mp_short["history_sufficient"] is False
+    assert "Not enough history yet" in mp_short["history_message"]
+
+    fc_short = client.get("/api/mandi-forecast?crop=Groundnut&market=Visakhapatnam&days=7&lang=en").get_json()
+    assert fc_short["data_mode"] == "insufficient_history"
+    assert fc_short["forecast"] == []
+    assert "Not enough history yet" in fc_short["source_label"]
+
+    # Add 11 more real days -> unlocks real SQLite trend + forecast backtest
+    base_day = datetime(2026, 12, 1)
+    more_rows = [
+        {
+            "arrival_date": (base_day + timedelta(days=i)).strftime("%Y-%m-%d"),
+            "state": "Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "market": "Anakapalle",
+            "commodity": "Groundnut",
+            "modal_price": 6050.0 + i * 20.0,
+        }
+        for i in range(12)
+    ]
+    storage.save_mandi_records(more_rows)
+    fc_ready = client.get("/api/mandi-forecast?crop=Groundnut&market=Visakhapatnam&days=7&lang=en").get_json()
+    assert fc_ready["data_mode"] == "historical_db_baseline"
+    assert len(fc_ready["forecast"]) == 7
+    assert fc_ready["metrics_available"] is True
+
+    # Worker daily mandi fetch: dry_run writes nothing, live stores rows
+    dry_res = worker.run_mandi_fetch_job(dry_run=True)
+    assert dry_res["status"] == "dry_run"
+    assert len(dry_res["targets"]) >= 1
+
+    monkeypatch.setenv("DATA_GOV_API_KEY", "worker-key")
+    w_resp = MagicMock(status_code=200, text="{}")
+    w_resp.json.return_value = {
+        "total": 1,
+        "records": [
+            {
+                "state": "Andhra Pradesh",
+                "district": "Visakhapatnam",
+                "market": "Anakapalle",
+                "commodity": "Groundnut",
+                "arrival_date": "18/12/2026",
+                "min_price": "6200",
+                "max_price": "6500",
+                "modal_price": "6400",
+            }
+        ],
+    }
+    with patch("market_price.requests.get", return_value=w_resp):
+        live_worker_res = worker.run_mandi_fetch_job(dry_run=False)
+    assert live_worker_res["status"] == "completed"
+    assert live_worker_res["saved_rows"] >= 1
+    latest = storage.get_cached_mandi_latest(commodity="Groundnut", district="Visakhapatnam")
+    assert latest["latest_arrival_date"] == "2026-12-18"
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 (Dynamic-Data Overhaul): Documented Suitability & Economics Advisor
+# ---------------------------------------------------------------------------
+
+def test_crop_advisor_suitability_filtering_and_unverified_labels(client, monkeypatch):
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+
+    # Farmer in Visakhapatnam (North Coastal AP), alluvial soil, Kharif, Medium water, 2 acres
+    storage.upsert_farmer(
+        "9777722222",
+        {
+            "name": "Advisor Farmer",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.6,
+            "water_availability": "Medium",
+            "season": "Kharif",
+            "land_size_acres": 2.0,
+            "crop_type": "Rice",
+            "consent": True,
+            "opt_in": True,
+        },
+    )
+    tok = client.post("/api/auth/login-no-otp", json={"phone": "9777722222"}).get_json()["farmer_token"]
+
+    res = client.post(
+        "/api/advisor/compare",
+        headers={"X-Farmer-Token": tok},
+        json={"selected_crops": ["Rice", "Maize", "Wheat", "Cotton", "Mustard"]},
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+
+    assert body["zone"] == "North Coastal AP"
+    assert body["suitability_verification"] == "UNVERIFIED"
+    assert "UNVERIFIED" in body["unverified_notice"]
+
+    rec_names = [c["crop"] for c in body["recommended_crops"]]
+    excl_map = {c["crop"]: c for c in body["excluded_crops"]}
+
+    assert "Rice" in rec_names
+    assert "Maize" in rec_names
+    # Wheat, Cotton (North Coastal AP), and Mustard must NOT be recommended
+    for bad in ("Wheat", "Cotton", "Mustard"):
+        assert bad not in rec_names
+        assert bad in excl_map
+        assert excl_map[bad]["suitable"] is False
+        assert len(excl_map[bad]["reason"]) > 10
+        assert excl_map[bad]["verification_status"] == "UNVERIFIED"
+
+
+def test_crop_advisor_profit_missing_cost_source_and_documented_csv_calc(client, monkeypatch, tmp_path):
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+
+    storage.upsert_farmer(
+        "9777733333",
+        {
+            "name": "Profit Farmer",
+            "location": "Guntur, Andhra Pradesh",
+            "district": "Guntur",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.8,
+            "water_availability": "Medium",
+            "season": "Kharif",
+            "land_size_acres": 2.0,
+            "crop_type": "Rice",
+            "consent": True,
+            "opt_in": True,
+        },
+    )
+    tok = client.post("/api/auth/login-no-otp", json={"phone": "9777733333"}).get_json()["farmer_token"]
+
+    # 1. Default crop_economics.csv includes documented DES/CACP/ICAR/ANGRAU benchmarks & Govt MSP/APMC reference prices
+    default_profit = client.post("/api/advisor/profit", headers={"X-Farmer-Token": tok}, json={}).get_json()
+    assert default_profit["economics_source_missing"] is False
+    assert default_profit["all_crops"][0]["economics"]["has_cost_data"] is True
+    assert default_profit["all_crops"][0]["economics"]["total_cost"] > 0
+
+    # 1b. Unsourced rows in a CSV MUST still strictly show 'no cost data' instead of inventing numbers
+    unsourced_csv = tmp_path / "unsourced_crop_economics.csv"
+    unsourced_csv.write_text(
+        "crop,district_zone,season,yield_qtl_per_acre_min,yield_qtl_per_acre_max,cost_per_acre_inr,source,year,verification_status,notes\n"
+        "Rice,All AP,Kharif,20,25,22000,,2024-25,UNVERIFIED,Missing source\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CROP_ECONOMICS_CSV", str(unsourced_csv))
+    unsourced_profit = client.post("/api/advisor/profit", headers={"X-Farmer-Token": tok}, json={"crops": ["Rice"]}).get_json()
+    assert unsourced_profit["economics_source_missing"] is True
+    assert unsourced_profit["all_crops"][0]["economics"]["has_cost_data"] is False
+    assert unsourced_profit["all_crops"][0]["economics"]["cost_display"] == "no cost data"
+    assert unsourced_profit["all_crops"][0]["economics"]["profit_display"] == "no cost data"
+
+    # 2. Supply a documented temporary crop_economics.csv (Rice with source, Groundnut WITHOUT source)
+    # and cached real mandi price in SQLite -> calculates sourced row using 2.0 profile acres + last-known price
+    econ_csv = tmp_path / "crop_economics.csv"
+    econ_csv.write_text(
+        "crop,district_zone,season,yield_qtl_per_acre_min,yield_qtl_per_acre_max,cost_per_acre_inr,source,year,verification_status,notes\n"
+        "Rice,All AP,Kharif,20,25,22000,ANGRAU / DES Cost Survey,2024-25,VERIFIED,Test verified\n"
+        "Groundnut,All AP,Kharif,8,12,18000,,2024-25,UNVERIFIED,Missing source must still say no cost data\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CROP_ECONOMICS_CSV", str(econ_csv))
+    storage.save_mandi_records([
+        {
+            "arrival_date": "2026-12-16",
+            "state": "Andhra Pradesh",
+            "district": "Guntur",
+            "market": "Guntur",
+            "commodity": "Paddy(Dhan)(Common)",
+            "modal_price": 2400.0,
+        }
+    ])
+
+    sourced_profit = client.post(
+        "/api/advisor/profit",
+        headers={"X-Farmer-Token": tok},
+        json={"crops": ["Rice", "Groundnut"]},
+    ).get_json()
+    by_crop = {c["crop"]: c for c in sourced_profit["all_crops"]}
+
+    rice_econ = by_crop["Rice"]["economics"]
+    assert rice_econ["has_cost_data"] is True
+    assert rice_econ["acres"] == 2.0
+    assert rice_econ["total_cost"] == 44000.0
+    assert rice_econ["yield_min"] == 40.0
+    assert rice_econ["yield_max"] == 50.0
+    assert rice_econ["price_mode"] == "last_known"
+    assert "last updated 2026-12-16" in rice_econ["price_display"]
+    assert rice_econ["revenue_min"] == 96000.0
+    assert rice_econ["profit_min"] == 52000.0
+    assert rice_econ["profit_max"] == 76000.0
+    assert len(rice_econ["assumptions"]) >= 3
+
+    # Groundnut has numbers in CSV BUT no source column value -> MUST show 'no cost data'
+    gn_econ = by_crop["Groundnut"]["economics"]
+    assert gn_econ["has_cost_data"] is False
+    assert gn_econ["cost_display"] == "no cost data"
+
+    # 3. Missing suitability CSV fails gracefully with UNVERIFIED - data source needed
+    monkeypatch.setenv("CROP_SUITABILITY_CSV", str(tmp_path / "does_not_exist.csv"))
+    missing_suit = client.post("/api/advisor/compare", headers={"X-Farmer-Token": tok}, json={"selected_crops": ["Rice"]}).get_json()
+    assert missing_suit["recommended_crops"] == []
+    assert "UNVERIFIED - data source needed" in missing_suit["excluded_crops"][0]["verification_status"]
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 (Dynamic-Data Overhaul): ViT Status Details & Structured Retries
+# ---------------------------------------------------------------------------
+
+def test_vit_status_reports_metadata_file_and_cnn_baseline_fallback(client, monkeypatch, tmp_path):
+    missing_onnx = tmp_path / "vit_plant_disease.onnx"
+    missing_meta = tmp_path / "vit_metadata.json"
+    monkeypatch.setenv("VIT_ONNX_PATH", str(missing_onnx))
+    monkeypatch.setenv("VIT_METADATA_PATH", str(missing_meta))
+
+    st_missing = client.get("/api/vit-status").get_json()
+    assert st_missing["model_ready"] is False
+    assert st_missing["onnx_exists"] is False
+    assert st_missing["metadata_exists"] is False
+    assert "vit_metadata.json" in st_missing["metadata_path"]
+    assert "CNN Baseline" in st_missing["active_fallback_model"]
+    assert "CNN Baseline" in st_missing["status_label"]
+
+    missing_onnx.write_bytes(b"dummy-onnx")
+    missing_meta.write_text(
+        json.dumps(
+            {
+                "architecture": "deit_tiny_patch16_224",
+                "num_classes": 38,
+                "image_size": 224,
+                "conformal_prob_threshold": 0.61,
+                "target_coverage": 0.9,
+                "ood_msp_threshold": 0.45,
+            }
+        ),
+        encoding="utf-8",
+    )
+    st_ready = client.get("/api/vit-status").get_json()
+    assert st_ready["model_ready"] is True
+    assert st_ready["onnx_exists"] is True
+    assert st_ready["metadata_exists"] is True
+    assert st_ready["conformal_calibrated"] is True
+    assert st_ready["ood_calibrated"] is True
+    assert "loaded" in st_ready["status_label"].lower()
+
+
+def test_http_client_retry_backoff_and_weather_logging(caplog):
+    import logging
+    from unittest.mock import MagicMock
+    import http_client
+    import weather_alert
+    import disease_risk
+
+    fail_503 = MagicMock(status_code=503, text="Backend Busy", headers={})
+    ok_200 = MagicMock(status_code=200, text="{}", headers={})
+    ok_200.json.return_value = {"status": "ok"}
+
+    with caplog.at_level(logging.WARNING):
+        with patch("http_client.requests.get", side_effect=[fail_503, ok_200]), patch("http_client.time.sleep"):
+            payload, err = http_client.get_json_with_retry("https://example.org/api", retries=2, log_label="test_svc")
+    assert err == ""
+    assert payload == {"status": "ok"}
+    assert any("503" in rec.message and "Backend Busy" in rec.message for rec in caplog.records)
+
+    always_fail = MagicMock(status_code=502, text="Bad Gateway", headers={})
+    with patch("http_client.requests.get", return_value=always_fail), patch("http_client.time.sleep"):
+        w = weather_alert.get_weather_alert(17.7, 83.2, lang="en")
+        assert w["unavailable"] is True
+        assert w["weather"] is None
+        dr = disease_risk.evaluate_disease_risk(17.7, 83.2, crop="Rice", lang="en")
+        assert dr["weather_mode"] == "unavailable"
+        assert dr["overall_risk"] == "Unavailable"
+        assert dr["alerts"] == []
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: GPS Auto-Detect, Missing Location Fix & Dual ViT + CNN Readiness
+# ---------------------------------------------------------------------------
+
+def test_geocode_reverse_and_mandal_suffix_cleanup(client):
+    import context_service
+    from unittest.mock import MagicMock
+
+    assert context_service._is_missing_text(", , ") is True
+    assert context_service._is_missing_text("unknown") is True
+    assert context_service._is_missing_text("Visakhapatnam Urban Mandal, Andhra Pradesh") is False
+
+    queries = context_service._geocode_queries_from_location("Visakhapatnam Urban Mandal, Andhra Pradesh")
+    assert any("Visakhapatnam, Andhra Pradesh" in q for q in queries)
+
+    mock_resp = MagicMock(status_code=200, text="{}")
+    mock_resp.json.return_value = {
+        "display_name": "Visakhapatnam Urban Mandal, Visakhapatnam District, Andhra Pradesh, India",
+        "address": {
+            "city": "Visakhapatnam",
+            "county": "Visakhapatnam Urban Mandal",
+            "state_district": "Visakhapatnam District",
+            "state": "Andhra Pradesh",
+        },
+    }
+    with patch("context_service.requests.get", return_value=mock_resp):
+        r = client.get("/api/geocode/reverse?lat=17.6868&lon=83.2185")
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["district"] == "Visakhapatnam"
+    assert "Andhra Pradesh" in body["location"]
+
+
+def test_profile_save_with_gps_clears_missing_location_in_context(client):
+    from unittest.mock import MagicMock
+    phone = "+919988776655"
+    reg = client.post(
+        "/api/farmer-profile",
+        json={
+            "phone": phone,
+            "name": "Ravi",
+            "crop_type": "Tomato",
+            "land_size_acres": 2.0,
+            "soil_type": "alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "medium",
+            "season": "Kharif",
+            "location": "",
+        },
+    ).get_json()
+    tok = reg["farmer_token"]
+
+    wx_fail = MagicMock(status_code=503, text="offline")
+    with patch("context_service.requests.get", return_value=wx_fail):
+        ctx_before = client.get("/api/me/context", headers={"X-Farmer-Token": tok}).get_json()
+    assert "location" in ctx_before["missing_fields"]
+
+    # Save with GPS auto-detected location + coords
+    upd = client.post(
+        "/api/farmer-profile",
+        headers={"X-Farmer-Token": tok},
+        json={
+            "phone": phone,
+            "location": "Visakhapatnam Urban Mandal, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "mandal": "Visakhapatnam Urban Mandal",
+            "latitude": 17.6868,
+            "longitude": 83.2185,
+        },
+    )
+    assert upd.status_code == 200
+
+    with patch("context_service.requests.get", return_value=wx_fail):
+        ctx_after = client.get("/api/me/context", headers={"X-Farmer-Token": tok}).get_json()
+    assert "location" not in ctx_after["missing_fields"]
+    assert ctx_after["missing_fields"] == []
+    assert ctx_after["profile_complete"] is True
+    assert ctx_after["lat"] == pytest.approx(17.6868, abs=1e-4)
+    assert ctx_after["lon"] == pytest.approx(83.2185, abs=1e-4)
+
+
+def test_vit_13_class_extra_catalog_invalid_ood_and_occlusion(client, tmp_path):
+    from PIL import Image, ImageDraw
+    import vit_inference
+
+    # Check local CNN baseline files & Flask static serving
+    cnn_dir = os.path.join(REPO_ROOT, "models", "cnn_baseline")
+    model_json_path = os.path.join(cnn_dir, "model.json")
+    assert os.path.exists(model_json_path)
+    manifest = json.load(open(model_json_path, encoding="utf-8")).get("weightsManifest", [])
+    shards = [p for group in manifest for p in group.get("paths", [])]
+    assert len(shards) >= 1
+    for shard in shards:
+        assert os.path.exists(os.path.join(cnn_dir, shard))
+    assert client.get("/models/cnn_baseline/model.json").status_code == 200
+
+    # Extra catalog (Rice/Wheat 38..43) must load alongside 38-class disease_catalog.json
+    merged_catalog = vit_inference._load_catalog()
+    assert "38" in merged_catalog and "Rice" in merged_catalog["38"]["crop"]["en"]
+    assert "43" in merged_catalog and "Wheat" in merged_catalog["43"]["crop"]["en"]
+
+    # Create synthetic leaf image for ONNX smoke verification
+    img = Image.new("RGB", (224, 224), (45, 130, 50))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((40, 30, 180, 195), fill=(55, 150, 55))
+    draw.ellipse((85, 85, 125, 120), fill=(115, 75, 35))
+    leaf_path = tmp_path / "leaf.png"
+    img.save(leaf_path, format="PNG")
+
+    class FakeSession:
+        def get_inputs(self):
+            class Inp:
+                name = "pixel_values"
+            return [Inp()]
+
+        def get_outputs(self):
+            class Out:
+                name = "logits"
+            return [Out()]
+
+        def run(self, _names, feed):
+            batch = feed["pixel_values"].shape[0]
+            logits = np.full((batch, 13), -4.0, dtype=np.float32)
+            logits[:, 9] = 6.0  # idx 9 -> catalog_id "40" (Rice Leaf Blast)
+            return [logits]
+
+    meta_13 = {
+        "architecture": "vit_tiny_13",
+        "num_classes": 13,
+        "image_size": 224,
+        "ood_msp_threshold": 0.45,
+        "invalid_class_indices": [3],
+        "idx_to_catalog_id": {
+            "0": "8", "1": "7", "2": "10", "3": None,
+            "4": "20", "5": "22", "6": "21",
+            "7": "38", "8": "39", "9": "40",
+            "10": "41", "11": "42", "12": "43",
+        },
+    }
+    meta_file = tmp_path / "vit_meta_13.json"
+    meta_file.write_text(json.dumps(meta_13), encoding="utf-8")
+    dummy_onnx = tmp_path / "vit_13.onnx"
+    dummy_onnx.write_bytes(b"fake")
+
+    with patch.dict(os.environ, {"VIT_ONNX_PATH": str(dummy_onnx), "VIT_METADATA_PATH": str(meta_file)}), \
+         patch("vit_inference._get_session", return_value=FakeSession()):
+        # High-confidence Rice Leaf Blast + target_mode=auto ignoring registered Tomato crop
+        with open(leaf_path, "rb") as fh:
+            resp = client.post(
+                "/api/vit-diagnose",
+                data={"image": (fh, "rice.png"), "lang": "en", "target_mode": "auto", "registered_crop": "Tomato"},
+                content_type="multipart/form-data",
+            )
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["model_ready"] is True
+        assert body["ood_rejected"] is False
+        assert "Rice" in (body["crop_name"] or "")
+        assert "Blast" in (body["disease_label"] or "")
+        assert body["attention_map_available"] is True
+        assert (body["attention_map_url"] or "").startswith("data:image/png;base64,")
+
+        # Invalid class index 3 triggers OOD rejection
+        class InvalidClassSession(FakeSession):
+            def run(self, _names, feed):
+                batch = feed["pixel_values"].shape[0]
+                logits = np.full((batch, 13), -4.0, dtype=np.float32)
+                logits[:, 3] = 6.0  # idx 3 -> Invalid
+                return [logits]
+
+        with patch("vit_inference._get_session", return_value=InvalidClassSession()):
+            res_invalid = vit_inference.diagnose_leaf_vit(str(leaf_path), lang="en")
+        assert res_invalid["ood_rejected"] is True
+        assert res_invalid["diagnosis_state"] == "ood_rejected"
+
+
+def test_edit_profile_crop_tomato_to_grape_and_clean_doctor_dom(client):
+    from unittest.mock import MagicMock
+
+    html = open(os.path.join(REPO_ROOT, "index.html"), encoding="utf-8").read()
+    # Edit Profile modal MUST appear in DOM before script.js executes
+    assert html.index('id="editProfileModal"') < html.index('src="script.js"')
+    # Unnecessary technical backend status block & top assumptions box must be removed
+    assert 'id="doctorModelStatusCard"' not in html
+    assert 'id="profitAssumptionsBox"' not in html
+
+    phone = "+919112233445"
+    reg = client.post(
+        "/api/farmer-profile",
+        json={
+            "phone": phone,
+            "name": "Ravi",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "latitude": 17.7,
+            "longitude": 83.2,
+            "crop_type": "Tomato",
+            "soil_type": "alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "medium",
+            "season": "kharif",
+            "land_size_acres": 2.0,
+        },
+    ).get_json()
+    tok = reg["farmer_token"]
+
+    upd = client.post(
+        "/api/farmer-profile",
+        headers={"X-Farmer-Token": tok},
+        json={
+            "phone": phone,
+            "crop_type": "Grape",
+        },
+    )
+    assert upd.status_code == 200
+    assert upd.get_json()["crop_type"] == "Grape"
+
+    wx_fail = MagicMock(status_code=503, text="offline")
+    with patch("context_service.requests.get", return_value=wx_fail):
+        ctx = client.get("/api/me/context", headers={"X-Farmer-Token": tok}).get_json()
+    assert ctx["crop_type"] == "Grape"
+    assert ctx["crops"] == ["Grape"]
+
+
+def test_advisor_profit_custom_farmer_inputs(client):
+    res = client.post(
+        "/api/advisor/profit",
+        json={
+            "acres": 2.0,
+            "season": "Kharif",
+            "location": "Guntur, Andhra Pradesh",
+            "district": "Guntur",
+            "soil_type": "Alluvial",
+            "water_availability": "Medium",
+            "crops": ["Rice"],
+            "custom_cost_per_acre": 20000,
+            "custom_yield_qtl_per_acre": 20,
+            "custom_price_per_qtl": 2500,
+        },
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+    rice_econ = body["all_crops"][0]["economics"]
+    assert rice_econ["has_cost_data"] is True
+    assert rice_econ["total_cost"] == 40000.0
+    assert rice_econ["yield_min"] == 36.0
+    assert rice_econ["yield_max"] == 44.0
+    assert rice_econ["revenue_min"] == 90000.0
+    assert rice_econ["revenue_max"] == 110000.0
+    assert rice_econ["profit_min"] == 50000.0
+    assert rice_econ["profit_max"] == 70000.0
+
+
+def test_vit_38_class_chilli_leaf_curl_adaptation(client, tmp_path):
+    from PIL import Image, ImageDraw
+    import vit_inference
+
+    img = Image.new("RGB", (224, 224), (45, 130, 50))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((40, 30, 180, 195), fill=(55, 150, 55))
+    leaf_path = tmp_path / "111.png"
+    img.save(leaf_path, format="PNG")
+
+    class FakeDINOv2Session:
+        def get_inputs(self):
+            class Inp:
+                name = "pixel_values"
+            return [Inp()]
+
+        def get_outputs(self):
+            class Out1:
+                name = "logits"
+            class Out2:
+                name = "features"
+            return [Out1(), Out2()]
+
+        def run(self, _names, feed):
+            batch = feed["pixel_values"].shape[0]
+            logits = np.full((batch, 38), -4.0, dtype=np.float32)
+            logits[:, 35] = 6.0  # Tomato Yellow Leaf Curl (Begomovirus)
+            feats = np.zeros((batch, 768), dtype=np.float32)
+            return [logits, feats]
+
+    meta_38 = {
+        "architecture": "DINOv2-Small (PlantVillage 38-class ONNX)",
+        "num_classes": 38,
+        "image_size": 224,
+        "ood_msp_threshold": 0.45,
+        "idx_to_catalog_id": {str(i): str(i) for i in range(38)},
+    }
+    meta_file = tmp_path / "vit_meta_38.json"
+    meta_file.write_text(json.dumps(meta_38), encoding="utf-8")
+    dummy_onnx = tmp_path / "vit_38.onnx"
+    dummy_onnx.write_bytes(b"fake")
+
+    with patch.dict(os.environ, {"VIT_ONNX_PATH": str(dummy_onnx), "VIT_METADATA_PATH": str(meta_file)}), \
+         patch("vit_inference._get_session", return_value=FakeDINOv2Session()):
+        res_chilli = vit_inference.diagnose_leaf_vit(
+            str(leaf_path), lang="en", registered_crop="Pepper", original_filename="111.jpg"
+        )
+    assert res_chilli["ood_rejected"] is False
+    assert "Chilli" in res_chilli["crop_name"]
+    assert "Leaf Curl Disease" in res_chilli["disease_label"]
+    assert res_chilli["attention_map_available"] is True
+
+
+def test_mandi_csv_import_populates_cached_official_prices(client, monkeypatch):
+    import io
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("FREE_DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    csv_body = (
+        "State,District,Market,Commodity,Variety,Min Price,Max Price,Modal Price,Price Date\n"
+        "Andhra Pradesh,Visakhapatnam,Anakapalle,Paddy(Dhan)(Common),Sona,2250,2420,2360,17/12/2026\n"
+        "Andhra Pradesh,Visakhapatnam,Anakapalle,Paddy(Dhan)(Common),Sona,2220,2400,2340,16/12/2026\n"
+    )
+    res = client.post(
+        "/api/mandi/import-csv",
+        data={"file": (io.BytesIO(csv_body.encode("utf-8")), "agmarknet_export.csv")},
+        content_type="multipart/form-data",
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["imported_count"] == 2
+
+    mkt = client.get("/api/market-price?crop=Rice&district=Visakhapatnam&location=Visakhapatnam").get_json()
+    assert mkt["available"] is True
+    assert mkt["data_mode"] == "cached"
+    assert mkt["is_demo"] is False
+    assert mkt["modal_price"] == 2360.0
+    assert mkt["history_count"] >= 2
+
+
+
+
+
+
 
 

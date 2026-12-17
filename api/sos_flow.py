@@ -20,7 +20,7 @@ def start_sos_call(session_id) -> str:
     response = VoiceResponse()
     
     gather = Gather(num_digits=1, action="/api/sos/language-selected")
-    gather.say("Welcome to KrushakSeva Emergency Assistance. Press 1 for English. తెలుగు కోసం 2 నొక్కండి.", voice="alice", language="en-IN")
+    gather.say("Welcome to the Crop Decision Support Emergency Assistance Portal. Press 1 for English. తెలుగు కోసం 2 నొక్కండి.", voice="alice", language="en-IN")
     response.append(gather)
     
     response.redirect("/api/sos/language-selected")
@@ -144,7 +144,7 @@ def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) ->
         
     if not advisory_text:
         if lang == "te":
-            advisory_text = f"హే కృషక్. అత్యవసర పరిస్థితిగా {disaster_choice} ఎంపిక చేయబడింది. దయచేసి పొలంలో సురక్షిత ప్రదేశానికి వెళ్ళండి మరియు తదుపరి సమాచారం కోసం Rythu Seva Kendra ని సంప్రదించండి."
+            advisory_text = f"నమస్కారం రైతు మిత్రమా. అత్యవసర పరిస్థితిగా {disaster_choice} ఎంపిక చేయబడింది. దయచేసి పొలంలో సురక్షిత ప్రదేశానికి వెళ్ళండి మరియు తదుపరి సమాచారం కోసం Rythu Seva Kendra ని సంప్రదించండి."
         else:
             advisory_text = f"Hello. Emergency {disaster_choice} has been selected. Please move to a safe location on your farm and contact Rythu Seva Kendra immediately."
 

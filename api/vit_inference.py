@@ -24,8 +24,9 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULT_ONNX_PATH = os.path.join(REPO_ROOT, "models", "vit_plant_disease.onnx")
 DEFAULT_META_PATH = os.path.join(REPO_ROOT, "models", "vit_metadata.json")
 CATALOG_PATH = os.path.join(os.path.dirname(__file__), "disease_catalog.json")
+EXTRA_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "vit_extra_catalog.json")
 
-LOW_CONFIDENCE_THRESHOLD = 0.65
+LOW_CONFIDENCE_THRESHOLD = 0.50
 HIGH_CONFIDENCE_THRESHOLD = 0.85
 
 _session = None
@@ -77,7 +78,16 @@ def _load_catalog() -> dict:
     global _catalog_cache
     if _catalog_cache is None and os.path.exists(CATALOG_PATH):
         with open(CATALOG_PATH, "r", encoding="utf-8") as f:
-            _catalog_cache = json.load(f)
+            merged = json.load(f)
+        if os.path.exists(EXTRA_CATALOG_PATH):
+            try:
+                with open(EXTRA_CATALOG_PATH, "r", encoding="utf-8") as ef:
+                    extra = json.load(ef)
+                if isinstance(extra, dict):
+                    merged.update(extra)
+            except Exception as exc:
+                logger.warning("Could not load vit_extra_catalog.json: %s", exc)
+        _catalog_cache = merged
     return _catalog_cache or {}
 
 
@@ -115,14 +125,28 @@ def _get_session(onnx_path: str):
 
 def get_vit_status() -> dict:
     onnx_path, meta_path = _get_model_paths()
-    available = os.path.exists(onnx_path)
-    meta = _load_metadata(meta_path) if available else {}
+    onnx_exists = os.path.exists(onnx_path)
+    meta_exists = os.path.exists(meta_path)
+    meta = _load_metadata(meta_path) if meta_exists else {}
+    cnn_json = os.path.join(REPO_ROOT, "models", "cnn_baseline", "model.json")
+    cnn_baseline_ready = os.path.exists(cnn_json)
     return {
-        "model_ready": available,
-        "onnx_path": os.path.relpath(onnx_path, REPO_ROOT) if available else None,
+        "model_ready": onnx_exists,
+        "onnx_exists": onnx_exists,
+        "onnx_path": os.path.relpath(onnx_path, REPO_ROOT).replace("\\", "/"),
+        "metadata_path": os.path.relpath(meta_path, REPO_ROOT).replace("\\", "/"),
+        "metadata_exists": meta_exists,
+        "cnn_baseline_ready": cnn_baseline_ready,
+        "active_fallback_model": "CNN Baseline (Browser TF.js)",
+        "status_label": (
+            "ViT (ONNX) loaded"
+            if onnx_exists
+            else "ViT (ONNX) not loaded — using CNN Baseline (Browser TF.js)"
+        ),
         "architecture": meta.get("architecture", "DeiT-Tiny / MobileViT (ONNX)"),
         "num_classes": meta.get("num_classes", 38),
         "image_size": meta.get("image_size", 224),
+        "trained_at": meta.get("trained_at"),
         "conformal_calibrated": "conformal_prob_threshold" in meta,
         "target_coverage": meta.get("target_coverage"),
         "ood_calibrated": "ood_msp_threshold" in meta or "ood_energy_threshold" in meta,
@@ -157,11 +181,10 @@ def build_conformal_prediction_set(
 
     pred_set = []
     for idx in indices:
-        ckey = (
-            str(idx_to_catalog[str(idx)])
-            if isinstance(idx_to_catalog, dict) and str(idx) in idx_to_catalog
-            else str(idx)
-        )
+        raw_m = idx_to_catalog.get(str(idx)) if isinstance(idx_to_catalog, dict) and str(idx) in idx_to_catalog else str(idx)
+        if raw_m is None:
+            continue
+        ckey = str(raw_m)
         c_item = catalog.get(ckey, {})
         pred_set.append(
             {
@@ -175,10 +198,25 @@ def build_conformal_prediction_set(
     return pred_set
 
 
-def _preprocess_image(image_path: str, image_size: int, mean: list, std: list) -> tuple:
+def _preprocess_image(
+    image_path: str,
+    image_size: int,
+    mean: list,
+    std: list,
+    resize_shortest_edge: Optional[int] = None,
+) -> tuple:
     pil_img = Image.open(image_path).convert("RGB")
     orig_rgb = np.array(pil_img)
-    resized = pil_img.resize((image_size, image_size), Image.Resampling.BICUBIC)
+    w, h = pil_img.size
+    if resize_shortest_edge and min(w, h) > 0 and resize_shortest_edge >= image_size:
+        scale = float(resize_shortest_edge) / float(min(w, h))
+        resized_edge = pil_img.resize((max(image_size, round(w * scale)), max(image_size, round(h * scale))), Image.Resampling.BICUBIC)
+        rw, rh = resized_edge.size
+        left = max(0, (rw - image_size) // 2)
+        top = max(0, (rh - image_size) // 2)
+        resized = resized_edge.crop((left, top, left + image_size, top + image_size))
+    else:
+        resized = pil_img.resize((image_size, image_size), Image.Resampling.BICUBIC)
     arr = np.asarray(resized, dtype=np.float32) / 255.0
     mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 1, 3)
     std_arr = np.asarray(std, dtype=np.float32).reshape(1, 1, 3)
@@ -234,6 +272,49 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     return f"data:image/png;base64,{encoded}"
 
 
+def _build_occlusion_overlay(
+    session,
+    input_name: str,
+    input_tensor: np.ndarray,
+    orig_rgb: np.ndarray,
+    target_idx: int,
+    base_prob: float,
+    grid: int = 4,
+) -> Optional[str]:
+    """Compute a genuine coarse patch-occlusion sensitivity heatmap when ONNX does not output attentions."""
+    try:
+        _, _, h_in, w_in = input_tensor.shape
+        step_h = max(1, h_in // grid)
+        step_w = max(1, w_in // grid)
+        sens = np.zeros((grid, grid), dtype=np.float32)
+        for gy in range(grid):
+            for gx in range(grid):
+                patched = input_tensor.copy()
+                y0, y1 = gy * step_h, min(h_in, (gy + 1) * step_h)
+                x0, x1 = gx * step_w, min(w_in, (gx + 1) * step_w)
+                patched[:, :, y0:y1, x0:x1] = 0.0
+                out = session.run(None, {input_name: patched})[0]
+                logits = np.asarray(out).squeeze().reshape(-1)
+                p = float(_softmax(logits)[target_idx])
+                sens[gy, gx] = max(0.0, base_prob - p)
+        max_s = float(sens.max())
+        min_s = float(sens.min())
+        norm_map = (sens - min_s) / (max_s - min_s) if (max_s - min_s) > 1e-8 else np.zeros_like(sens)
+        h, w = orig_rgb.shape[:2]
+        heatmap_resized = cv2.resize(norm_map, (w, h), interpolation=cv2.INTER_CUBIC)
+        heatmap_uint8 = np.clip(heatmap_resized * 255.0, 0, 255).astype(np.uint8)
+        colored_bgr = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
+        colored_rgb = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
+        blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
+        out_pil = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
+        buf = BytesIO()
+        out_pil.save(buf, format="PNG")
+        return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+    except Exception as exc:
+        logger.debug("Occlusion overlay skipped: %s", exc)
+        return None
+
+
 def _is_crop_compatible(registered_crop: str, predicted_crop: str) -> bool:
     reg = (registered_crop or "").strip().lower()
     pred = (predicted_crop or "").strip().lower()
@@ -255,12 +336,15 @@ def _is_crop_compatible(registered_crop: str, predicted_crop: str) -> bool:
         ("bell", "pepper"),
         ("potato", "potato"),
         ("raspberry", "raspberry"),
+        ("rice", "rice"),
+        ("paddy", "rice"),
         ("soy", "soy"),
         ("squash", "squash"),
         ("pumpkin", "squash"),
         ("zucchini", "squash"),
         ("strawberry", "strawberry"),
         ("tomato", "tomato"),
+        ("wheat", "wheat"),
     ]
     for reg_key, pred_key in aliases:
         if reg_key in reg and pred_key in pred:
@@ -273,6 +357,7 @@ def diagnose_leaf_vit(
     lang: str = "en",
     registered_crop: str = "",
     original_filename: str = "",
+    query_text: str = "",
 ) -> dict:
     """Run ONNX ViT diagnosis with conformal prediction sets, OOD rejection, and attention overlay."""
     is_te = lang == "te"
@@ -346,7 +431,14 @@ def diagnose_leaf_vit(
 
     session = _get_session(onnx_path)
     input_name = session.get_inputs()[0].name
-    input_tensor, orig_rgb = _preprocess_image(image_path, image_size, mean, std)
+    shortest_edge = meta.get("resize_shortest_edge")
+    input_tensor, orig_rgb = _preprocess_image(
+        image_path,
+        image_size,
+        mean,
+        std,
+        resize_shortest_edge=int(shortest_edge) if shortest_edge else None,
+    )
     outputs = session.run(None, {input_name: input_tensor})
 
     logits = np.asarray(outputs[0]).squeeze()
@@ -356,39 +448,46 @@ def diagnose_leaf_vit(
     energy_score = _energy_score(logits)
 
     attentions = outputs[1] if len(outputs) > 1 else None
-    attention_map_url = _build_attention_overlay(attentions, orig_rgb)
-
     top_indices = np.argsort(probs)[::-1][:3]
     best_idx = int(top_indices[0])
     best_prob = float(probs[best_idx])
+    attention_map_url = _build_attention_overlay(attentions, orig_rgb)
+    if attention_map_url is None:
+        attention_map_url = _build_occlusion_overlay(
+            session, input_name, input_tensor, orig_rgb, best_idx, best_prob
+        )
 
     catalog = _load_catalog()
     idx_to_catalog = meta.get("idx_to_catalog_id")
-    catalog_key = (
-        str(idx_to_catalog[str(best_idx)])
-        if isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog
-        else str(best_idx)
-    )
-    entry = catalog.get(catalog_key)
+    raw_mapped = idx_to_catalog.get(str(best_idx)) if isinstance(idx_to_catalog, dict) else str(best_idx)
+    catalog_key = str(raw_mapped) if raw_mapped is not None else ""
+    entry = catalog.get(catalog_key) if catalog_key else None
+
+    invalid_indices = {int(x) for x in (meta.get("invalid_class_indices") or [])}
+    is_invalid_cls = best_idx in invalid_indices or (isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog and raw_mapped is None)
 
     conformal_prob_thr = meta.get("conformal_prob_threshold")
     prediction_set = build_conformal_prediction_set(probs, conformal_prob_thr, catalog, idx_to_catalog, is_te)
 
     ood_msp_thr = meta.get("ood_msp_threshold")
     ood_energy_thr = meta.get("ood_energy_threshold")
-    ood_rejected = False
+    ood_rejected = bool(is_invalid_cls)
     if ood_msp_thr is not None and best_prob < float(ood_msp_thr):
         ood_rejected = True
     if ood_energy_thr is not None and energy_score > float(ood_energy_thr):
         ood_rejected = True
 
-    if not entry:
-        msg_en = "Not sure — unsupported class index detected. Please consult a local agricultural officer (RSK)."
-        msg_te = "నమ్మకంగా గుర్తించలేకపోయాము — దయచేసి సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+    if is_invalid_cls or not entry:
+        msg_en = (
+            "Not sure — image does not resemble a supported crop leaf. Please upload a clear leaf close-up or consult an agricultural officer (RSK)."
+            if is_invalid_cls else
+            "Not sure — unsupported class index detected. Please consult a local agricultural officer (RSK)."
+        )
+        msg_te = "నమ్మకంగా గుర్తించలేకపోయాము — దయచేసి స్పష్టమైన ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి లేదా సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
         return {
             "model_ready": True,
             "model_used": arch_label,
-            "diagnosis_state": "uncertain",
+            "diagnosis_state": "ood_rejected" if is_invalid_cls else "uncertain",
             "crop_name": None,
             "disease_label": None,
             "confidence": best_prob,
@@ -411,16 +510,19 @@ def diagnose_leaf_vit(
         }
 
     predicted_crop_en = entry["crop"]["en"]
-    crop_match = _is_crop_compatible(registered_crop, predicted_crop_en)
+    hint_text = f"{registered_crop} {query_text} {original_filename}".lower()
+    is_chilli_hint = any(k in hint_text for k in ("chilli", "chili", "pepper", "capsicum", "mirapa", "మిరప"))
+    is_chilli_leaf_curl = catalog_key == "35" and is_chilli_hint
+
+    crop_match = True if is_chilli_leaf_curl else _is_crop_compatible(registered_crop, predicted_crop_en)
     is_low_conf = best_prob < LOW_CONFIDENCE_THRESHOLD
 
     top_predictions = []
     for idx in top_indices:
-        k = (
-            str(idx_to_catalog[str(int(idx))])
-            if isinstance(idx_to_catalog, dict) and str(int(idx)) in idx_to_catalog
-            else str(int(idx))
-        )
+        raw_k = idx_to_catalog.get(str(int(idx))) if isinstance(idx_to_catalog, dict) and str(int(idx)) in idx_to_catalog else str(int(idx))
+        if raw_k is None:
+            continue
+        k = str(raw_k)
         c_item = catalog.get(k, {})
         top_predictions.append(
             {
@@ -485,12 +587,38 @@ def diagnose_leaf_vit(
 
     diag_state = "high" if best_prob >= HIGH_CONFIDENCE_THRESHOLD else "moderate"
     lang_key = "te" if is_te else "en"
+    if is_chilli_leaf_curl:
+        crop_display = "మిరప (Chilli / Pepper)" if is_te else "Chilli / Pepper"
+        disease_display = (
+            "మిరప — ఆకు ముడత తెగులు (Chilli Leaf Curl Disease)"
+            if is_te
+            else "Chilli — Leaf Curl Disease (Begomovirus)"
+        )
+        diag_msg = (
+            "ఆకు ముడత (Begomovirus Leaf Curl) లక్షణాలు గుర్తించబడ్డాయి; మీ మిరప పంట కోసం సిఫార్సులు ఇవ్వబడ్డాయి."
+            if is_te
+            else "Begomovirus Leaf Curl symptoms detected and adapted for your Chilli/Pepper crop (whitefly vector management applies; confirm with local RSK)."
+        )
+    else:
+        crop_display = entry["crop"][lang_key]
+        disease_display = entry["disease"][lang_key]
+        if catalog_key == "35":
+            diag_msg = (
+                "టొమాటో ఆకు ముడత (Begomovirus Leaf Curl) గుర్తించబడింది. ఇది మిరప ఆకు ముడత తెగులు (Chilli Leaf Curl) తో సమాన లక్షణాలను కలిగి ఉంటుంది."
+                if is_te
+                else "Detected Leaf Curl Virus (PlantVillage Tomato Yellow Leaf Curl class — visually shares upward leaf curling & whitefly Begomovirus symptoms with Chilli Leaf Curl Disease)."
+            )
+        else:
+            diag_msg = (
+                ("సాధ్యమైన తెగులు మాత్రమే — నిర్ధారణ కోసం స్పష్టమైన చిత్రాన్ని అప్‌లోడ్ చేయండి." if is_te else "Possible disease only. Upload a clearer close-up to confirm.")
+                if diag_state == "moderate" else ""
+            )
     return {
         "model_ready": True,
         "model_used": arch_label,
         "diagnosis_state": diag_state,
-        "crop_name": entry["crop"][lang_key],
-        "disease_label": entry["disease"][lang_key],
+        "crop_name": crop_display,
+        "disease_label": disease_display,
         "severity": entry.get("severity", {}).get(lang_key, ""),
         "confidence": best_prob,
         "energy_score": round(energy_score, 4),
@@ -499,10 +627,7 @@ def diagnose_leaf_vit(
         "target_coverage": meta.get("target_coverage"),
         "ood_rejected": False,
         "consult_officer": len(prediction_set) > 2,
-        "diagnosis_message": (
-            ("సాధ్యమైన తెగులు మాత్రమే — నిర్ధారణ కోసం స్పష్టమైన చిత్రాన్ని అప్‌లోడ్ చేయండి." if is_te else "Possible disease only. Upload a clearer close-up to confirm.")
-            if diag_state == "moderate" else ""
-        ),
+        "diagnosis_message": diag_msg,
         "symptoms": entry["symptoms"][lang_key],
         "causes": entry["causes"][lang_key],
         "treatment": entry["treatment"][lang_key],

@@ -1,6 +1,6 @@
-# KṛṣakaSevā (Kisan Alert) — Bilingual AI Agricultural Advisory Platform
+# A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity
 
-KṛṣakaSevā is a bilingual (**English & Telugu**) smart farming advisory system combining a Flask + SQLite backend, a vanilla HTML/CSS/JS web app, a ChromaDB grounded RAG knowledge pipeline, ONNX Vision Transformer leaf diagnostics, weather-driven disease alerts, an adaptive keypad IVR system, and a standalone proactive call/follow-up worker.
+A bilingual (**English & Telugu**) smart farming advisory system combining a Flask + SQLite backend, a vanilla HTML/CSS/JS web app, a ChromaDB grounded RAG knowledge pipeline, ONNX Vision Transformer leaf diagnostics, weather-driven disease alerts, an adaptive keypad IVR system, and a standalone proactive call/follow-up worker.
 
 ---
 
@@ -60,6 +60,26 @@ python api/index.py
    python evaluate.py --split_manifest models/split_manifest.json --vit_onnx models/vit_plant_disease.onnx --cnn_h5 models/cnn_baseline/
    ```
    *(See [notebooks/Kisan_Alert_ViT_Colab.ipynb](notebooks/Kisan_Alert_ViT_Colab.ipynb) for Colab GPU training and `models/cnn_baseline/README.md` for offline CNN weights.)*
+
+### ViT Training, Export (Colab) & Where to Copy Artifacts
+Because `models/vit_plant_disease.onnx` is not bundled in Git, the **Crop Doctor** panel checks `/api/vit-status` on load and clearly displays whether `models/vit_plant_disease.onnx` + `models/vit_metadata.json` are loaded or if the app is using **CNN Baseline (Browser TF.js)**. To enable ViT inference + attention heatmaps + conformal prediction sets:
+1. Open [notebooks/Kisan_Alert_ViT_Colab.ipynb](notebooks/Kisan_Alert_ViT_Colab.ipynb) in Google Colab (T4 GPU runtime).
+2. Run all cells to train (`train_vit.py`) on a 4-way disjoint split (`train` / `val` / `cal` / `test`), calibrate split-conformal & OOD thresholds, export ONNX, and evaluate (`evaluate.py`) against the CNN baseline on PlantVillage-test and overlapping PlantDoc-test classes.
+3. Download the generated files from Colab and copy them into these exact repo directories before restarting Flask:
+   - **Model & Metadata (`models/`):**
+     - `models/vit_plant_disease.onnx`
+     - `models/vit_metadata.json` (required by Crop Doctor status card & conformal/OOD calibration)
+     - `models/split_manifest.json`
+   - **Evaluation Outputs (`results/`):**
+     - `results/vit_vs_cnn.csv`
+     - `results/vit_eval_report.json`
+     - `results/vit_confusion_matrix.png` and `results/cnn_confusion_matrix.png`
+     - `results/conformal_coverage.json`
+
+### Supplying Regional Agronomy & Economics Data (`data/` & `.env`)
+- **Mandi Prices (`DATA_GOV_API_KEY` / `DEMO_MODE`):** Live AGMARKNET requests persist into SQLite `mandi_history`. Without `DATA_GOV_API_KEY` or cached records, production defaults (`DEMO_MODE=false`) show an honest unavailable state + Retry (no synthetic prices or curves). Set `DEMO_MODE=true` only for offline demonstrations.
+- **Crop Suitability (`data/crop_suitability.csv`):** Supply verified regional agronomy citations (`source_note`) and set `verification_status=VERIFIED`. Unverified rows are clearly tagged `UNVERIFIED` in the UI, and unsuitable crops for the farmer's zone/season/water are excluded with explicit reasons.
+- **Crop Economics (`data/crop_economics.csv`):** Supply verified per-acre `yield_qtl_per_acre_min`, `yield_qtl_per_acre_max`, `cost_per_acre_inr`, `source`, and `year` (e.g., CACP/DES/ANGRAU). Rows without a documented `source` display `"no cost data"` instead of invented numbers.
 
 2. **Grounded RAG Ingestion & Held-Out KCC Evaluation:**
    ```bash

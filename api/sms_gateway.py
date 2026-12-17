@@ -141,7 +141,7 @@ def dispatch_severe_weather_alert(phone: str, crop: str, location: str, weather_
         )
         
     title_msg = (
-        f"🌾 KṛṣakaSevā Severe Alert for your crop {crop or 'Rice'} at {location or 'farm'}:\n"
+        f"🌾 Crop Decision Support Severe Alert for your crop {crop or 'Rice'} at {location or 'farm'}:\n"
         if lang == "en" else
         f"🌾 పంట రక్షణ హెచ్చరిక - మీ పంట {crop or 'వరి'} వద్ద {location or 'పొలం'}:\n"
     )

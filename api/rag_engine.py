@@ -239,18 +239,49 @@ def get_rag_status() -> dict:
                 if fn.lower().endswith(".pdf"):
                     pdfs.append(os.path.relpath(os.path.join(root, fn), KNOWLEDGE_DIR))
 
-    col_pdf = _get_collection(COLLECTION_NAME, create=False)
-    col_kcc = _get_collection(COLLECTION_KCC, create=False)
+    kcc_csvs = []
+    if os.path.isdir(KCC_DIR):
+        for fn in os.listdir(KCC_DIR):
+            if fn.lower().endswith(".csv"):
+                kcc_csvs.append(fn)
+
+    store_exists = os.path.exists(VECTOR_STORE_DIR)
+    col_pdf = _get_collection(COLLECTION_NAME, create=False) if store_exists else None
+    col_kcc = _get_collection(COLLECTION_KCC, create=False) if store_exists else None
     pdf_chunks = col_pdf.count() if col_pdf is not None else 0
     kcc_chunks = col_kcc.count() if col_kcc is not None else 0
-    emb_info = get_active_embedding_info()
+
+    if store_exists:
+        emb_info = get_active_embedding_info()
+    else:
+        emb_info = {"embedding_backend": "not_initialized", "is_fallback_embedding": False, "warning": ""}
+
+    indexed_docs = int(meta.get("pdfs_ingested", 0)) if pdf_chunks > 0 else 0
+    if kcc_chunks > 0 and kcc_meta.get("files_ingested"):
+        indexed_docs += int(kcc_meta.get("files_ingested", 0))
+    status_text = f"indexed documents: {indexed_docs}"
+    empty_msg_en = (
+        f"{status_text}. Add ICAR or ANGRAU extension PDFs into knowledge/ "
+        "(and optional AP/Telangana KCC CSVs into knowledge/kcc/), then run 'python ingest_knowledge.py'."
+        if indexed_docs == 0 else ""
+    )
+    empty_msg_te = (
+        f"{status_text}. ICAR లేదా ANGRAU PDFలను knowledge/ ఫోల్డర్‌లో (మరియు AP/తెలంగాణ KCC CSVలను knowledge/kcc/ లో) ఉంచి 'python ingest_knowledge.py' నడపండి."
+        if indexed_docs == 0 else ""
+    )
 
     return {
         "vector_store_ready": (pdf_chunks + kcc_chunks) > 0,
+        "indexed_documents": indexed_docs,
+        "status_text": status_text,
+        "empty_message_en": empty_msg_en,
+        "empty_message_te": empty_msg_te,
         "chunk_count": pdf_chunks,
         "kcc_chunk_count": kcc_chunks,
         "pdf_count": len(pdfs),
+        "kcc_csv_count": len(kcc_csvs),
         "pdfs": sorted(pdfs),
+        "kcc_csvs": sorted(kcc_csvs),
         "embedding_model": meta.get("embedding_model") or kcc_meta.get("embedding_model") or emb_info["embedding_backend"],
         "is_fallback_embedding": emb_info["is_fallback_embedding"],
         "embedding_warning": emb_info["warning"],
@@ -423,6 +454,10 @@ def is_live_weather_or_profile_query(message: str) -> bool:
 
     weather_terms = ("rain", "weather", "forecast", "temperature", "humidity", "today", "tomorrow", "week", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")
     if any(t in msg for t in weather_terms):
+        return True
+
+    mandi_terms = ("mandi", "market price", "market rate", "crop price", "quintal", "మండి", "మార్కెట్", "ధర", "రేటు")
+    if any(t in msg for t in mandi_terms):
         return True
 
     profile_terms = (

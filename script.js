@@ -106,6 +106,14 @@ function translateMandiTerm(term) {
     "Corn": "మొక్కజొన్న",
     "Cotton": "పత్తి",
     "Wheat": "గోధుమలు",
+    "Tomato": "టొమాటో",
+    "Potato": "బంగాళాదుంప",
+    "Chilli": "మిరప",
+    "Chickpea": "శనగలు",
+    "Mustard": "ఆవాలు",
+    "Grape": "ద్రాక్ష",
+    "Apple": "ఆపిల్",
+    "Pepper_bell": "మిరప / బెల్ పెప్పర్",
     "Nellore Mandi": "నెల్లూరు మండి",
     "Kavali Mandi": "కావలి మండి",
     "Guntur Mandi": "గుంటూరు మండి",
@@ -182,7 +190,8 @@ let yieldTrendChartInstance = null;
 // ---------- BILINGUAL TRANSLATION DICTIONARIES ----------
 const TRANSLATIONS = {
   en: {
-    app_subtitle: "हे कृषक, सुखी भव।",
+    app_title: "A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity",
+    app_subtitle: "Bilingual Smart Agricultural Advisory",
     nav_home: "Home",
     nav_dashboard: "Dashboard",
     nav_advisor: "Crop Advisor",
@@ -192,7 +201,7 @@ const TRANSLATIONS = {
     nav_extension: "Services",
     nav_analytics: "Analytics",
     btn_sos: "SOS Help",
-    hero_title: "हे कृषक, सुखी भव।",
+    hero_title: "A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity",
     hero_desc: "Optimize yields, diagnose diseases in under 2 seconds, consult bilingual voice assistants, and get real-time mandi weather predictions customized for your fields.",
     btn_register: "Get Registered Profile",
     btn_try_demo: "Try Web Demo",
@@ -321,15 +330,15 @@ const TRANSLATIONS = {
     unit_quintals: "Quintals",
     
     // Chatbot additions
-    chat_title: "KṛṣakaSevā Bilingual AI Assistant (English & తెలుగు)",
+    chat_title: "Crop Decision Support AI Assistant (English & తెలుగు)",
     chat_status: "Online 24/7",
-    chat_welcome: "Hello! I am KṛṣakaSevā AI. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!",
+    chat_welcome: "Hello! I am the AI Assistant for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!",
     chat_placeholder: "Type a message...",
     placeholder_name: "Enter Full Name",
     placeholder_phone: "e.g. +91XXXXXXXXXX",
     
     // SOS Modal additions
-    sos_title: "KṛṣakaSevā SOS Portal",
+    sos_title: "Crop Decision Support SOS Portal",
     sos_desc: "Your registered location details will be sent with the SOS alert.",
     sos_lbl_curr_loc: "Current Location:",
     sos_detecting_gps: "Detecting GPS...",
@@ -374,7 +383,8 @@ const TRANSLATIONS = {
     btn_send_disease_sms: "Send High-Risk SMS"
   },
   te: {
-    app_subtitle: "ఓ రైతు, వర్ధిల్లు!",
+    app_title: "పంట ఎంపిక మరియు వ్యవసాయ ఉత్పాదకతను మెరుగుపరిచే బహుళ-కారక నిర్ణయ సహాయ వేదిక",
+    app_subtitle: "ద్విభాషా స్మార్ట్ వ్యవసాయ సలహా వేదిక",
     nav_home: "హోమ్",
     nav_dashboard: "డ్యాష్‌బోర్డ్",
     nav_advisor: "పంట సలహాదారు",
@@ -384,7 +394,7 @@ const TRANSLATIONS = {
     nav_extension: "సేవలు",
     nav_analytics: "విశ్లేషణలు",
     btn_sos: "సహాయం",
-    hero_title: "ఓ రైతు, వర్ధిల్లు!",
+    hero_title: "పంట ఎంపిక మరియు వ్యవసాయ ఉత్పాదకతను మెరుగుపరిచే బహుళ-కారక నిర్ణయ సహాయ వేదిక",
     hero_desc: "పంట దిగుబడిని పెంచుకోండి, 2 సెకన్లలో వ్యాధి నిర్ధారణ చేయండి, ద్విభాషా వాయిస్ సహాయకులతో మాట్లాడండి మరియు రియల్ టైమ్ మండి ధరలను పొందండి.",
     btn_register: "నమోదు చేసుకోండి",
     btn_try_demo: "వెబ్ డెమో",
@@ -513,15 +523,15 @@ const TRANSLATIONS = {
     unit_quintals: "క్వింటాళ్లు",
     
     // Chatbot additions
-    chat_title: "కృషకసేవ ద్విభాషా AI సహాయకుడు (English & తెలుగు)",
+    chat_title: "పంట నిర్ణయ సహాయ ద్విభాషా AI సహాయకుడు (English & తెలుగు)",
     chat_status: "ఆన్‌లైన్ 24/7",
-    chat_welcome: "నమస్కారం! నేను కృషకసేవ AI సహాయకుడిని. పంట ఎంపిక, నేల, నీటి యాజమాన్యం, వాతావరణ హెచ్చరికలు లేదా మార్కెట్ ధరల గురించి నన్ను ఏదైనా అడగండి!",
+    chat_welcome: "నమస్కారం! నేను పంట ఎంపిక మరియు వ్యవసాయ ఉత్పాదకత నిర్ణయ సహాయ AIని. పంట ఎంపిక, నేల, నీటి యాజమాన్యం, వాతావరణ హెచ్చరికలు లేదా మార్కెట్ ధరల గురించి నన్ను ఏదైనా అడగండి!",
     chat_placeholder: "సందేశాన్ని టైప్ చేయండి...",
     placeholder_name: "పూర్తి పేరు నమోదు చేయండి",
     placeholder_phone: "ఉదా. +91XXXXXXXXXX",
     
     // SOS Modal additions
-    sos_title: "కృషకసేవ SOS అత్యవసర పోర్టల్",
+    sos_title: "అత్యవసర వ్యవసాయ SOS పోర్టల్",
     sos_desc: "మీ రిజిస్టర్డ్ నివాస స్థలం వివరాలు SOS అత్యవసర అలర్ట్‌తో పంపబడతాయి.",
     sos_lbl_curr_loc: "ప్రస్తుత నివాస స్థలం:",
     sos_detecting_gps: "GPS గుర్తిస్తోంది...",
@@ -595,14 +605,34 @@ function switchTab(tabId) {
 
   if (tabId === "market") {
     setTimeout(() => {
+      syncMandiFiltersWithProfile(registeredFarmer);
       const lat = registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426);
       const lon = registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865);
-      const cropName = registeredFarmer ? registeredFarmer.crop_type : "Rice";
-      loadMandiMarketData(cropName, lat, lon, registeredFarmer ? registeredFarmer.location : "");
-      loadMandiForecast(cropName);
+      const marketSel = document.getElementById("filter-mandi-market");
+      const commSel = document.getElementById("filter-mandi-commodity");
+      const selectedMarket = marketSel && marketSel.value !== "All" ? marketSel.value : "";
+      const selectedCrop = commSel && commSel.value !== "All" ? commSel.value : (registeredFarmer?.crop_type || "All");
+      loadMandiMarketData(
+        selectedCrop,
+        lat,
+        lon,
+        registeredFarmer ? (registeredFarmer.location || "") : "",
+        selectedMarket || (registeredFarmer?.district || ""),
+        selectedMarket
+      );
+      loadMandiForecast(selectedCrop === "All" ? (registeredFarmer?.crop_type || "Rice") : selectedCrop);
     }, 100);
   } else if (tabId === "analytics") {
     setTimeout(toggleAnalyticsState, 100);
+  } else if (tabId === "advisor") {
+    syncAdvisorInputsFromProfile(registeredFarmer);
+    setTimeout(async () => {
+      await loadAuthoritativeFarmerContext();
+      const acresNow = parseFloat(document.getElementById("calc-acres")?.value) || parseFloat(registeredFarmer?.land_size_acres);
+      if (acresNow > 0) {
+        document.getElementById("calculateProfitBtn")?.click();
+      }
+    }, 50);
   }
 }
 
@@ -709,19 +739,37 @@ themeToggleBtn.addEventListener("click", () => {
 // ---------- GPS DETECTION & REVERSE GEOCODING SERVICE ----------
 async function reverseGeocode(lat, lon) {
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=en`, {
-      headers: { "User-Agent": "KrishakaSevaPlatform/1.0" }
-    });
+    const res = await fetch(`${BACKEND_URL}/api/geocode/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && (data.location || data.district || data.state)) {
+        return data;
+      }
+    }
+  } catch (e) {
+    console.warn("Backend reverse geocode failed, trying direct Nominatim:", e);
+  }
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=en`);
     if (!res.ok) throw new Error("OSM Nominatim API error");
     const data = await res.json();
     if (data && data.address) {
       const addr = data.address;
+      const state = addr.state || "Andhra Pradesh";
+      const district = (addr.state_district || addr.county || addr.district || "").replace(/\s+district$/i, "").trim();
+      const mandal = addr.suburb || addr.city_district || addr.municipality || "";
+      const village = addr.village || addr.town || addr.city || addr.suburb || "";
+      const parts = [];
+      [village || mandal, district, state].forEach(p => {
+        if (p && !parts.some(x => x.toLowerCase() === p.toLowerCase())) parts.push(p);
+      });
       return {
-        state: addr.state || "Andhra Pradesh",
-        district: addr.county || addr.district || addr.state_district || "Nellore",
-        mandal: addr.suburb || addr.city_district || addr.municipality || "Nellore East",
-        village: addr.village || addr.town || addr.city || addr.suburb || "Maddipadu",
-        pin: addr.postcode || "524201"
+        state,
+        district,
+        mandal,
+        village,
+        pin: addr.postcode || "",
+        location: parts.join(", ")
       };
     }
   } catch (e) {
@@ -730,38 +778,121 @@ async function reverseGeocode(lat, lon) {
   return null;
 }
 
-document.getElementById("detectGpsBtn").addEventListener("click", () => {
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      detectedLat = position.coords.latitude;
-      detectedLon = position.coords.longitude;
-      
-      const geoResult = await reverseGeocode(detectedLat, detectedLon);
-      
-      if (geoResult) {
-        detectedLocationName = geoResult.district || geoResult.village || geoResult.state;
-        if (geoResult.state) document.getElementById("reg-state").value = geoResult.state;
-        if (geoResult.district) document.getElementById("reg-district").value = geoResult.district;
-        if (geoResult.mandal) document.getElementById("reg-mandal").value = geoResult.mandal;
-        if (geoResult.village) document.getElementById("reg-village").value = geoResult.village;
-        if (geoResult.pin) document.getElementById("reg-pin").value = geoResult.pin;
-      }
-      
-      // Update weather immediately using coordinates
-      fetchWeatherForCoordinates(detectedLat, detectedLon);
-      
-      if (registeredFarmer) {
-        registeredFarmer.latitude = detectedLat;
-        registeredFarmer.longitude = detectedLon;
-        if (geoResult) {
-          registeredFarmer.location = `${geoResult.district || ""}, ${geoResult.state || ""}`;
-        }
-        updateDashboardWithProfile(registeredFarmer);
-      }
-    }, error => {
-      alert("GPS location permission denied or timed out. Please enter your location manually.");
-    });
+function _applyGeoToRegistrationFields(geoResult) {
+  if (!geoResult) return;
+  detectedLocationName = geoResult.district || geoResult.village || geoResult.state || detectedLocationName;
+  const setIf = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  setIf("reg-state", geoResult.state);
+  setIf("reg-district", geoResult.district);
+  setIf("reg-mandal", geoResult.mandal);
+  setIf("reg-village", geoResult.village);
+  setIf("reg-pin", geoResult.pin);
+  const regStatus = document.getElementById("regGpsStatus");
+  if (regStatus) {
+    const locTxt = geoResult.location || [geoResult.district, geoResult.state].filter(Boolean).join(", ");
+    regStatus.textContent = locTxt ? `✓ Detected: ${locTxt}` : "✓ GPS coordinates captured";
+    regStatus.style.color = "#15803d";
   }
+}
+
+function _applyGeoToEditFields(geoResult, lat, lon) {
+  const editLoc = document.getElementById("editLocation");
+  const editLat = document.getElementById("editLatitude");
+  const editLon = document.getElementById("editLongitude");
+  const editDist = document.getElementById("editDistrict");
+  const editMandal = document.getElementById("editMandal");
+  const statusEl = document.getElementById("editGpsStatus");
+
+  if (editLat && Number.isFinite(lat)) editLat.value = String(lat);
+  if (editLon && Number.isFinite(lon)) editLon.value = String(lon);
+  if (geoResult) {
+    const locTxt = geoResult.location || [geoResult.village || geoResult.mandal, geoResult.district, geoResult.state].filter(Boolean).join(", ");
+    if (editLoc && locTxt) editLoc.value = locTxt;
+    if (editDist && geoResult.district) editDist.value = geoResult.district;
+    if (editMandal && geoResult.mandal) editMandal.value = geoResult.mandal;
+    if (statusEl) {
+      statusEl.textContent = locTxt
+        ? `✓ GPS detected: ${locTxt} (${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)})`
+        : `✓ GPS coordinates captured (${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)})`;
+      statusEl.style.color = "#15803d";
+    }
+  } else if (statusEl && Number.isFinite(lat)) {
+    statusEl.textContent = `✓ GPS coordinates captured (${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)})`;
+    statusEl.style.color = "#0369a1";
+  }
+}
+
+function autoDetectGpsLocation({ target = "both", persistIfLoggedIn = false } = {}) {
+  if (!navigator.geolocation) {
+    const st = target === "edit" ? document.getElementById("editGpsStatus") : document.getElementById("regGpsStatus");
+    if (st) { st.textContent = "GPS not supported by browser."; st.style.color = "#b91c1c"; }
+    return;
+  }
+  const stEl = target === "edit" ? document.getElementById("editGpsStatus") : document.getElementById("regGpsStatus");
+  if (stEl) { stEl.textContent = "Detecting GPS location…"; stEl.style.color = "#0369a1"; }
+
+  navigator.geolocation.getCurrentPosition(async (position) => {
+    detectedLat = position.coords.latitude;
+    detectedLon = position.coords.longitude;
+    const geoResult = await reverseGeocode(detectedLat, detectedLon);
+
+    if (target === "reg" || target === "both") _applyGeoToRegistrationFields(geoResult);
+    if (target === "edit" || target === "both") _applyGeoToEditFields(geoResult, detectedLat, detectedLon);
+
+    if (!registeredFarmer) {
+      fetchWeatherForCoordinates(detectedLat, detectedLon);
+      return;
+    }
+
+    const curLoc = String(registeredFarmer.location || "").trim().toLowerCase();
+    const locMissing = !curLoc || curLoc === "unknown" || curLoc === "not provided";
+    const coordsMissing = registeredFarmer.latitude == null || registeredFarmer.longitude == null;
+
+    if (persistIfLoggedIn && (locMissing || coordsMissing)) {
+      const gpsLoc = (geoResult && (geoResult.location || [geoResult.district, geoResult.state].filter(Boolean).join(", "))) || registeredFarmer.location || "";
+      const updatePayload = {
+        ...registeredFarmer,
+        latitude: detectedLat,
+        longitude: detectedLon,
+      };
+      if (locMissing && gpsLoc && gpsLoc.toLowerCase() !== "unknown") {
+        updatePayload.location = gpsLoc;
+      }
+      if (geoResult?.district && !registeredFarmer.district) updatePayload.district = geoResult.district;
+      if (geoResult?.mandal && !registeredFarmer.mandal) updatePayload.mandal = geoResult.mandal;
+
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/farmer-profile`, {
+          method: "POST",
+          headers: getFarmerAuthHeaders(),
+          body: JSON.stringify(updatePayload)
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          saveLocalProfile(saved);
+          updateDashboardWithProfile(registeredFarmer);
+          await loadAuthoritativeFarmerContext({ forceRefresh: true });
+          return;
+        }
+      } catch (err) {
+        console.warn("Auto-persisting GPS location failed:", err);
+      }
+    }
+    updateDashboardWithProfile(registeredFarmer);
+  }, () => {
+    if (stEl) {
+      stEl.textContent = "GPS permission denied or timed out. You can type your location manually.";
+      stEl.style.color = "#b45309";
+    }
+  }, { timeout: 8000 });
+}
+
+document.getElementById("detectGpsBtn")?.addEventListener("click", () => {
+  autoDetectGpsLocation({ target: "reg", persistIfLoggedIn: false });
+});
+
+document.getElementById("editDetectGpsBtn")?.addEventListener("click", () => {
+  autoDetectGpsLocation({ target: "edit", persistIfLoggedIn: false });
 });
 
 // ---------- DIRECT PHONE LOGIN & SIGNUP TOGGLING ----------
@@ -769,6 +900,9 @@ document.getElementById("toggle-to-signup").addEventListener("click", (e) => {
   e.preventDefault();
   document.getElementById("auth-portal-box").style.display = "none";
   document.getElementById("farmerRegistrationForm").style.display = "block";
+  if (!document.getElementById("reg-district")?.value) {
+    autoDetectGpsLocation({ target: "reg", persistIfLoggedIn: false });
+  }
 });
 
 document.getElementById("toggle-to-login").addEventListener("click", (e) => {
@@ -788,12 +922,30 @@ document.getElementById("loginNoOtpBtn").addEventListener("click", async () => {
   let profileToUse = null;
 
   try {
-    const res = await fetch(`${BACKEND_URL}/api/farmer-profile/${cleanPhone}`);
-    if (res.ok) {
-      profileToUse = await res.json();
+    const loginRes = await fetch(`${BACKEND_URL}/api/auth/login-no-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: cleanPhone })
+    });
+    if (loginRes.ok) {
+      const loginData = await loginRes.json();
+      if (loginData && loginData.profile) {
+        profileToUse = { ...loginData.profile, farmer_token: loginData.farmer_token || "" };
+      }
     }
   } catch (err) {
-    console.warn("Could not fetch profile from server, checking local fallback:", err);
+    console.warn("login-no-otp request failed, checking profile fallback:", err);
+  }
+
+  if (!profileToUse) {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/farmer-profile/${cleanPhone}`);
+      if (res.ok) {
+        profileToUse = await res.json();
+      }
+    } catch (err) {
+      console.warn("Could not fetch profile from server, checking local fallback:", err);
+    }
   }
 
   if (!profileToUse) {
@@ -812,6 +964,7 @@ document.getElementById("loginNoOtpBtn").addEventListener("click", async () => {
   document.getElementById("auth-portal-box").style.display = "none";
   document.getElementById("farmerRegistrationForm").style.display = "none";
   updateDashboardWithProfile(registeredFarmer);
+  await loadAuthoritativeFarmerContext({ forceRefresh: true });
   switchTab("dashboard");
   alert(`Welcome back, ${registeredFarmer.name || "Farmer"}!`);
 });
@@ -823,14 +976,26 @@ registrationForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   
   const phone = document.getElementById("reg-phone").value.trim();
-  const name = document.getElementById("reg-name").value;
-  const location = `${document.getElementById("reg-village").value}, ${document.getElementById("reg-district").value}, ${document.getElementById("reg-state").value}`;
+  const name = document.getElementById("reg-name").value.trim();
+  const stateVal = (document.getElementById("reg-state").value || "").trim();
+  const districtVal = (document.getElementById("reg-district").value || "").trim();
+  const mandalVal = (document.getElementById("reg-mandal").value || "").trim();
+  const villageVal = (document.getElementById("reg-village").value || "").trim();
+  const locParts = [];
+  [villageVal || mandalVal, districtVal, stateVal].forEach(p => {
+    if (p && !locParts.some(x => x.toLowerCase() === p.toLowerCase())) locParts.push(p);
+  });
+  const location = locParts.join(", ");
+  if (!location) {
+    alert(currentLang === "te" ? "దయచేసి Auto-detect GPS క్లిక్ చేయండి లేదా ప్రాంతం నమోదు చేయండి." : "Please click Auto-detect GPS or enter your District & State.");
+    return;
+  }
   const land_acres = parseFloat(document.getElementById("reg-acres").value);
   const crop = document.getElementById("reg-crop").value;
   const soil = document.getElementById("reg-soil").value;
   const water = document.getElementById("reg-water").value;
   const waterAvail = document.getElementById("reg-water-availability").value;
-  const soilPhVal = parseFloat(document.getElementById("reg-soil-ph").value) || 0.0;
+  const soilPhVal = parseFloat(document.getElementById("reg-soil-ph").value) || null;
   const consentChecked = Boolean(document.getElementById("reg-consent")?.checked);
   const optInChecked = Boolean(document.getElementById("reg-opt-in")?.checked);
   
@@ -838,7 +1003,9 @@ registrationForm.addEventListener("submit", async (e) => {
     phone: phone,
     name: name,
     location: location,
-    land_size_acres: land_acres,
+    district: districtVal,
+    mandal: mandalVal,
+    land_size_acres: Number.isFinite(land_acres) && land_acres > 0 ? land_acres : null,
     crop_type: crop,
     soil_type: soil,
     irrigation_method: water,
@@ -847,8 +1014,8 @@ registrationForm.addEventListener("submit", async (e) => {
     preferred_language: typeof currentLang !== "undefined" ? currentLang : "en",
     consent: consentChecked,
     opt_in: consentChecked && optInChecked,
-    latitude: detectedLat || 14.4426,
-    longitude: detectedLon || 79.9865
+    latitude: detectedLat,
+    longitude: detectedLon
   };
 
   try {
@@ -862,6 +1029,7 @@ registrationForm.addEventListener("submit", async (e) => {
       const profile = await res.json();
       saveLocalProfile(profile);
       updateDashboardWithProfile(registeredFarmer);
+      await loadAuthoritativeFarmerContext({ forceRefresh: true });
       document.getElementById("auth-portal-box").style.display = "none";
       document.getElementById("farmerRegistrationForm").style.display = "none";
       switchTab("dashboard");
@@ -916,8 +1084,23 @@ function updateDashboardWithProfile(profile) {
   loadWeatherDiseaseRisk(lat, lon, profile.crop_type || "", profile.phone || "");
   loadFarmRiskAssessment(profile, lat, lon);
   
-  // Fetch location aware mandi rates
-  loadMandiMarketData(profile.crop_type || "Rice", lat, lon, profile.location || "");
+  // Fetch location aware mandi rates (no silent Rice default when profile crop is unset)
+  syncMandiFiltersWithProfile(profile, true);
+  if (typeof syncAdvisorInputsFromProfile === "function") {
+    syncAdvisorInputsFromProfile(profile);
+  }
+  if (profile.crop_type) {
+    loadMandiMarketData(
+      profile.crop_type,
+      lat,
+      lon,
+      profile.location || "",
+      profile.district || "",
+      ""
+    );
+  } else {
+    loadMandiMarketData("All", lat, lon, profile.location || "", profile.district || "", "");
+  }
   
   // Toggle analytics view
   toggleAnalyticsState();
@@ -945,12 +1128,149 @@ const MOCK_MANDI_DATA = [
   { market: "Kavali", commodity: "Tomato", min_price: 850, max_price: 1050, modal_price: 950, district: "Nellore", state: "Andhra Pradesh" }
 ];
 
-let latestWeatherState = {
-  temp: 28,
-  humidity: 75,
-  rainfall: 850,
-  status: "live"
-};
+let latestWeatherState = null;
+let latestDiseaseRiskState = null;
+
+function _renderProfileCompletenessBanner(missingFields) {
+  const dashBanner = document.getElementById("completeProfileBanner");
+  const dashText = document.getElementById("completeProfileMissingText");
+  const advBanner = document.getElementById("advisorCompleteProfileBanner");
+  const advText = document.getElementById("advisorMissingFieldsText");
+  const hasMissing = Array.isArray(missingFields) && missingFields.length > 0;
+  const labelStr = hasMissing ? missingFields.join(", ") : "";
+  if (dashBanner && dashText) {
+    dashBanner.style.display = hasMissing ? "block" : "none";
+    dashText.textContent = hasMissing ? `Missing: ${labelStr}` : "";
+  }
+  if (advBanner && advText) {
+    advBanner.style.display = hasMissing ? "block" : "none";
+    advText.textContent = hasMissing ? `Missing: ${labelStr}` : "";
+  }
+}
+
+async function loadAuthoritativeFarmerContext({ forceRefresh = false } = {}) {
+  const badge = document.getElementById("advisor-data-status-badge");
+  const retryBtn = document.getElementById("retryAdvisorEnvBtn");
+  const usedLoc = document.getElementById("used-location");
+  const usedSoil = document.getElementById("used-soil");
+  const usedPh = document.getElementById("used-ph");
+  const usedWater = document.getElementById("used-water");
+  const usedSeason = document.getElementById("used-season");
+  const usedRain = document.getElementById("used-rainfall");
+  const usedTemp = document.getElementById("used-temp");
+  const usedMandi = document.getElementById("used-mandi");
+  const usedUpdated = document.getElementById("used-last-updated");
+
+  if (badge) {
+    badge.textContent = "⚪ Loading context...";
+    badge.style.background = "#f1f5f9";
+    badge.style.color = "#475569";
+  }
+  if (retryBtn) retryBtn.style.display = "none";
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const endpoint = farmerSessionToken ? "/api/me/context" : "/api/env/context";
+    const qs = forceRefresh ? "?refresh=1" : "";
+    const res = await fetch(`${BACKEND_URL}${endpoint}${qs}`, {
+      headers: getFarmerAuthHeaders(),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const ctx = await res.json();
+    if (ctx.phone) {
+      const mergedProfile = {
+        ...(registeredFarmer || {}),
+        phone: ctx.phone,
+        name: ctx.name,
+        location: ctx.location,
+        district: ctx.district,
+        mandal: ctx.mandal,
+        latitude: ctx.lat,
+        longitude: ctx.lon,
+        soil_type: ctx.soil?.type || "",
+        soil_ph: ctx.soil?.ph,
+        water_availability: ctx.water_source?.availability || "",
+        irrigation_method: ctx.water_source?.method || "",
+        season: ctx.season || "",
+        land_size_acres: ctx.acreage,
+        crop_type: ctx.crop_type || "",
+        preferred_language: ctx.language || "en"
+      };
+      saveLocalProfile(mergedProfile);
+    }
+
+    const missing = Array.isArray(ctx.missing_fields) ? ctx.missing_fields : [];
+    _renderProfileCompletenessBanner(missing);
+
+    const env = ctx.environmental || {};
+    if (env.temp_c != null || env.rainfall_7d_mm != null) {
+      latestWeatherState = {
+        temp: env.temp_c,
+        humidity: env.humidity_pct,
+        rainfall: env.rainfall_7d_mm,
+        condition: env.condition,
+        status: env.cached ? "cached" : "live"
+      };
+    }
+
+    if (usedLoc) usedLoc.textContent = ctx.location || "Not provided";
+    if (usedSoil) usedSoil.textContent = ctx.soil?.type || "Not provided";
+    if (usedPh) usedPh.textContent = ctx.soil?.ph != null ? String(ctx.soil.ph) : "Not provided";
+    if (usedWater) {
+      const avail = ctx.water_source?.availability;
+      const meth = ctx.water_source?.method;
+      usedWater.textContent = avail ? (meth ? `${avail} (${meth})` : avail) : "Not provided";
+    }
+    if (usedSeason) usedSeason.textContent = ctx.season || "Not provided";
+    if (usedRain) usedRain.textContent = env.rainfall_7d_mm != null ? `${env.rainfall_7d_mm} mm` : "Unavailable";
+    if (usedTemp) usedTemp.textContent = env.temp_c != null ? `${env.temp_c}°C` : "Unavailable";
+    if (usedMandi) {
+      usedMandi.textContent = activeMandiData && !activeMandiData.isDemo
+        ? "AGMARKNET (Live)"
+        : "Not loaded / Unavailable";
+    }
+
+    const formattedTime = env.last_updated ? new Date(env.last_updated).toLocaleString() : "-";
+    if (usedUpdated) usedUpdated.textContent = env.cached ? `${formattedTime} (cached)` : formattedTime;
+
+    if (badge) {
+      if (env.state === "loaded") {
+        badge.textContent = `🟢 Loaded (${formattedTime})`;
+        badge.style.background = "#dcfce7";
+        badge.style.color = "#166534";
+      } else if (env.state === "cached") {
+        badge.textContent = `🟡 Loaded (cached — ${formattedTime})`;
+        badge.style.background = "#fef3c7";
+        badge.style.color = "#92400e";
+      } else if (env.state === "missing_profile_data") {
+        badge.textContent = "🟠 Missing profile data";
+        badge.style.background = "#ffedd5";
+        badge.style.color = "#9a3412";
+      } else {
+        badge.textContent = `🔴 Failed: ${env.error_reason || "Weather unavailable"}`;
+        badge.style.background = "#fee2e2";
+        badge.style.color = "#991b1b";
+        if (retryBtn) retryBtn.style.display = "inline-block";
+      }
+    }
+  } catch (err) {
+    const reason = err.name === "AbortError" ? "Request timed out (8s)" : (err.message || "Network error");
+    if (badge) {
+      badge.textContent = `🔴 Failed: ${reason}`;
+      badge.style.background = "#fee2e2";
+      badge.style.color = "#991b1b";
+    }
+    if (retryBtn) retryBtn.style.display = "inline-block";
+    if (usedUpdated) usedUpdated.textContent = "-";
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 const CROP_KNOWLEDGE_BASE = {
   Rice: {
@@ -1132,6 +1452,42 @@ const CROP_KNOWLEDGE_BASE = {
     diseaseRisk: "Late Blight",
     marketDemand: "High",
     icon: "🥔"
+  },
+  Grape: {
+    soil: ["loamy", "sandy", "red", "alluvial", "black"],
+    phMin: 6.0,
+    phMax: 7.5,
+    tempMin: 15,
+    tempMax: 35,
+    rainMin: 500,
+    rainMax: 900,
+    waterRequirement: "Medium",
+    seasons: ["Kharif", "Rabi"],
+    durationDays: 150,
+    typicalYieldMin: 40,
+    typicalYieldMax: 70,
+    cultivationCostPerAcre: 45000,
+    diseaseRisk: "Downy Mildew, Black Rot, Esca",
+    marketDemand: "High",
+    icon: "🍇"
+  },
+  Apple: {
+    soil: ["loamy", "alluvial"],
+    phMin: 5.5,
+    phMax: 6.8,
+    tempMin: 5,
+    tempMax: 24,
+    rainMin: 700,
+    rainMax: 1200,
+    waterRequirement: "Medium",
+    seasons: ["Rabi"],
+    durationDays: 180,
+    typicalYieldMin: 30,
+    typicalYieldMax: 50,
+    cultivationCostPerAcre: 40000,
+    diseaseRisk: "Apple Scab, Cedar Rust",
+    marketDemand: "High",
+    icon: "🍎"
   }
 };
 
@@ -1500,6 +1856,14 @@ const CropEngine = {
     const activeSeason = document.getElementById("calc-season")?.value || "kharif";
     const activeSeasonNorm = activeSeason.charAt(0).toUpperCase() + activeSeason.slice(1).toLowerCase();
     const seasonal = CROP_SEASONAL_DATA[cropName]?.[activeSeasonNorm];
+    if (!seasonal) {
+      seasonScore = crop.seasons?.some(s => s.toLowerCase() === activeSeason.toLowerCase()) ? 85 : 50;
+      const tempVal = Number.isFinite(parseFloat(weather?.temp)) ? parseFloat(weather.temp) : null;
+      if (tempVal !== null && tempVal >= crop.tempMin && tempVal <= crop.tempMax) tempScore = 90;
+      else if (tempVal !== null) tempScore = Math.max(40, Math.round(90 - Math.abs(tempVal - (crop.tempMin + crop.tempMax) / 2) * 5));
+      else tempScore = 65;
+      rainScore = 70;
+    }
 
     // Soil compatibility
     const cropSoil = crop.soil;
@@ -1540,13 +1904,17 @@ const CropEngine = {
         tempScore = Math.max(40, Math.round(100 - diff * 8));
       }
 
-      const rain = weather?.rainfall || 800;
-      if (rain >= seasonal.rainMin && rain <= seasonal.rainMax) {
-        rainScore = 100;
+      const rain = Number.isFinite(parseFloat(weather?.rainfall)) ? parseFloat(weather.rainfall) : null;
+      if (rain === null) {
+        rainScore = 65;
+      } else if (rain >= 5 && rain <= 45) {
+        rainScore = 90;
+      } else if (rain > 80) {
+        rainScore = 60;
+      } else if (rain < 2 && (profile.water_availability || "").toLowerCase() === "low") {
+        rainScore = 50;
       } else {
-        const mid = (seasonal.rainMin + seasonal.rainMax) / 2;
-        const diff = Math.abs(rain - mid);
-        rainScore = Math.max(40, Math.round(100 - (diff / mid) * 80));
+        rainScore = 78;
       }
 
       // Water suitability matching water requirement of this season
@@ -1826,170 +2194,182 @@ function getMandiPriceForCrop(crop) {
   return getDemoBasePriceForCrop(crop);
 }
 
-// Bind compareCropsBtn click event
+function syncAdvisorInputsFromProfile(profile) {
+  if (!profile) return;
+  const acresInput = document.getElementById("calc-acres");
+  const seasonSelect = document.getElementById("calc-season");
+  if (acresInput && profile.land_size_acres !== null && profile.land_size_acres !== undefined && profile.land_size_acres !== "") {
+    acresInput.value = profile.land_size_acres;
+  }
+  if (seasonSelect && profile.season) {
+    const sLow = String(profile.season).trim().toLowerCase();
+    const matchedOpt = Array.from(seasonSelect.options).find(o => o.value.toLowerCase() === sLow);
+    if (matchedOpt) seasonSelect.value = matchedOpt.value;
+  }
+}
+
+// Bind compareCropsBtn click event (documented CSV suitability + economics via /api/advisor/compare)
 const compareCropsBtn = document.getElementById("compareCropsBtn");
 if (compareCropsBtn) {
-  compareCropsBtn.addEventListener("click", () => {
+  compareCropsBtn.addEventListener("click", async () => {
     const checkedBoxes = document.querySelectorAll("input[name='crop_compare_pref']:checked");
     const selectedCrops = Array.from(checkedBoxes).map(cb => cb.value);
-    
-    if (selectedCrops.length < 3) {
-      alert("Please select at least 3 crops to compare.");
+
+    if (selectedCrops.length < 1) {
+      alert(currentLang === "te" ? "దయచేసి కనీసం 1 పంటను ఎంచుకోండి." : "Please select at least 1 crop to compare.");
       return;
     }
-    
+
     const loading = document.getElementById("compareCropsLoading");
     const resultBox = document.getElementById("advisorComparisonResultBox");
     const tbody = document.getElementById("cropComparisonTableBody");
-    
+    const verBanner = document.getElementById("advisorVerificationBanner");
+    const excludedBox = document.getElementById("advisorExcludedBox");
+    const excludedList = document.getElementById("advisorExcludedList");
+    const bannerEl = document.getElementById("bestCropRecommendationBanner");
+    const bestNameEl = document.getElementById("bestCropNameText");
+    const bestExpEl = document.getElementById("bestCropExplanationText");
+
     if (loading) loading.style.display = "block";
     if (resultBox) resultBox.style.display = "block";
-    tbody.innerHTML = "";
+    if (tbody) tbody.innerHTML = "";
+    if (verBanner) verBanner.style.display = "none";
+    if (excludedBox) excludedBox.style.display = "none";
+    if (excludedList) excludedList.innerHTML = "";
 
-    const profile = registeredFarmer || {
-      location: detectedLocationName || "Andhra Pradesh",
-      land_size_acres: 5.0,
-      soil_type: "Loamy",
-      soil_ph: 6.5,
-      water_availability: "Medium",
-      irrigation_method: "borewell"
-    };
+    const isTe = currentLang === "te";
+    const activeSeason = document.getElementById("calc-season")?.value || registeredFarmer?.season || "";
+    const activeAcres = parseFloat(document.getElementById("calc-acres")?.value) || registeredFarmer?.land_size_acres || null;
 
-    const landSize = parseFloat(profile.land_size_acres) || 5.0;
-    const weather = latestWeatherState || {
-      temp: 28,
-      humidity: 75,
-      rainfall: 850,
-      status: "reference"
-    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
 
-    // Update Environmental Data Used Display
-    const usedLoc = document.getElementById("used-location");
-    const usedSoil = document.getElementById("used-soil");
-    const usedPh = document.getElementById("used-ph");
-    const usedWater = document.getElementById("used-water");
-    const usedSeason = document.getElementById("used-season");
-    const usedRain = document.getElementById("used-rainfall");
-    const usedTemp = document.getElementById("used-temp");
-    const usedMandi = document.getElementById("used-mandi");
-    const usedUpdated = document.getElementById("used-last-updated");
+    try {
+      await loadAuthoritativeFarmerContext();
+      const res = await fetch(`${BACKEND_URL}/api/advisor/compare`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getFarmerAuthHeaders()
+        },
+        body: JSON.stringify({
+          selected_crops: selectedCrops,
+          location: registeredFarmer?.location || detectedLocationName || "",
+          district: registeredFarmer?.district || "",
+          soil_type: registeredFarmer?.soil_type || "",
+          soil_ph: registeredFarmer?.soil_ph ?? "",
+          water_availability: registeredFarmer?.water_availability || "",
+          season: activeSeason,
+          acres: activeAcres,
+          lang: currentLang
+        }),
+        signal: controller.signal
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Comparison failed");
 
-    if (usedLoc) usedLoc.textContent = profile.location || "Not provided";
-    if (usedSoil) usedSoil.textContent = profile.soil_type || "Not provided";
-    if (usedPh) usedPh.textContent = profile.soil_ph || "Not provided";
-    if (usedWater) usedWater.textContent = profile.water_availability ? `${profile.water_availability} (${profile.irrigation_method || "None"})` : "Not provided";
-    if (usedSeason) usedSeason.textContent = document.getElementById("calc-season")?.value || "Kharif";
-    if (usedRain) usedRain.textContent = weather.rainfall ? `${weather.rainfall} mm` : "Not provided";
-    if (usedTemp) usedTemp.textContent = weather.temp ? `${weather.temp}°C` : "Not provided";
-    if (usedMandi) usedMandi.textContent = activeMandiData && !activeMandiData.isDemo ? "AGMARKNET (Live)" : "Reference/Demo Data";
-    if (usedUpdated) usedUpdated.textContent = new Date().toLocaleTimeString();
+      if (loading) loading.style.display = "none";
 
-    // Data Status Badge update
-    const statusBadge = document.getElementById("advisor-data-status-badge");
-    if (statusBadge) {
-      if (weather.status === "live" && activeMandiData && !activeMandiData.isDemo) {
-        statusBadge.textContent = "🟢 Live Weather & Market Data";
-        statusBadge.style.background = "#dcfce7";
-        statusBadge.style.color = "#166534";
-      } else if (weather.status === "live" || (activeMandiData && !activeMandiData.isDemo)) {
-        statusBadge.textContent = "🟡 Cached Environmental Records";
-        statusBadge.style.background = "#fef3c7";
-        statusBadge.style.color = "#92400e";
-      } else {
-        statusBadge.textContent = "🔵 Agricultural Reference Data";
-        statusBadge.style.background = "rgba(100, 116, 139, 0.1)";
-        statusBadge.style.color = "#64748b";
+      // Show UNVERIFIED / missing source notice explicitly
+      const notices = [];
+      if (data.suitability_verification === "UNVERIFIED") {
+        notices.push(
+          data.unverified_notice ||
+          (isTe ? "UNVERIFIED: crop_suitability.csv లోని నియమాలు ఇంకా ధృవీకరించబడలేదు." : "UNVERIFIED: Suitability rules in data/crop_suitability.csv need source verification.")
+        );
       }
-    }
+      if (data.economics_source_missing) {
+        notices.push(
+          data.economics_notice ||
+          (isTe ? "ఆధారం లేని పంటలకు 'no cost data' చూపబడుతోంది." : "Crops without a documented cost/yield source show 'no cost data'.")
+        );
+      }
+      if (verBanner && notices.length) {
+        verBanner.textContent = notices.join(" · ");
+        verBanner.style.display = "block";
+      }
 
-    setTimeout(() => {
-      try {
-        if (loading) loading.style.display = "none";
-        
-        const evaluationList = [];
-        selectedCrops.forEach(cropName => {
-          let price = getMandiPriceForCrop(cropName);
-          const evaluation = CropEngine.evaluateCrop(cropName, profile, weather, price, landSize);
-          evaluationList.push(evaluation);
-        });
+      const recommended = Array.isArray(data.recommended_crops) ? data.recommended_crops : [];
+      const excluded = Array.isArray(data.excluded_crops) ? data.excluded_crops : [];
 
+      if (tbody) {
         tbody.innerHTML = "";
-        evaluationList.forEach(e => {
-          const tr = document.createElement("tr");
-          
-          const isTe = currentLang === "te";
-          const cropVal = `${e.icon} ${isTe ? translateMandiTerm(e.crop) : e.crop}`;
-          const scoreVal = `${e.suitability}%`;
-          const soilVal = `${e.scores.soilScore}%`;
-          const waterVal = isTe ? translateMandiTerm(CROP_KNOWLEDGE_BASE[e.crop].waterRequirement) : CROP_KNOWLEDGE_BASE[e.crop].waterRequirement;
-          const climateVal = `${e.scores.tempScore}%`;
-          const investVal = `₹${e.financials.totalCost.toLocaleString()}`;
-          const yieldVal = `${e.yieldRange.expectedYieldMin}–${e.yieldRange.expectedYieldMax} ${isTe ? "క్వింటాళ్ళు" : "Quintals"}`;
-          const revVal = `₹${e.financials.revenueMin.toLocaleString()}–₹${e.financials.revenueMax.toLocaleString()}`;
-          const profitVal = `₹${e.financials.profitMin.toLocaleString()}–₹${e.financials.profitMax.toLocaleString()}`;
-          const marginVal = `${e.financials.profitMarginMin}%–${e.financials.profitMarginMax}%`;
-          const riskVal = isTe ? translateMandiTerm(CROP_KNOWLEDGE_BASE[e.crop].diseaseRisk) : CROP_KNOWLEDGE_BASE[e.crop].diseaseRisk;
-          const demandVal = isTe ? translateMandiTerm(CROP_KNOWLEDGE_BASE[e.crop].marketDemand) : CROP_KNOWLEDGE_BASE[e.crop].marketDemand;
-          const priceVal = `₹${e.mandiPrice.toLocaleString()} / Qtl`;
-          const confVal = isTe ? translateMandiTerm(e.confidence) : e.confidence;
+        if (recommended.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px; color:var(--text-muted);">${isTe ? "మీ ప్రాంతం/సీజన్ కు అనుకూలమైన పంటలు ఏవీ ఎంచుకున్న జాబితాలో లేవు." : "No selected crops match documented zone/season suitability criteria."}</td></tr>`;
+        } else {
+          recommended.forEach(item => {
+            const econ = item.economics || {};
+            const tr = document.createElement("tr");
+            const cropLabel = `${item.icon || "🌱"} ${isTe ? translateMandiTerm(item.crop) : item.crop}`;
+            const badgeHtml = `<span style="display:inline-block; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700; background:#fef3c7; color:#92400e;">${item.verification_status || "UNVERIFIED"}</span>`;
+            const assumText = Array.isArray(econ.assumptions) ? econ.assumptions.join(" ") : "";
 
-          tr.innerHTML = `
-            <td><strong>${cropVal}</strong></td>
-            <td style="font-weight:600; color:var(--primary);">${scoreVal}</td>
-            <td>${soilVal}</td>
-            <td>${waterVal}</td>
-            <td>${climateVal}</td>
-            <td>${investVal}</td>
-            <td>${yieldVal}</td>
-            <td>${revVal}</td>
-            <td class="net-profit-val" style="font-weight:600;">${profitVal}</td>
-            <td>${marginVal}</td>
-            <td style="color:#eab308; font-size:11px;">${riskVal}</td>
-            <td>${demandVal}</td>
-            <td>${priceVal}</td>
-            <td style="font-size:11px; font-weight:600;">${confVal}</td>
-          `;
-          tbody.appendChild(tr);
-        });
-
-        const recs = CropRecommendation.findBestRecommendations(evaluationList);
-        if (recs) {
-          const isTe = currentLang === "te";
-          const bestNameEl = document.getElementById("bestCropNameText");
-          const bestExpEl = document.getElementById("bestCropExplanationText");
-          const bannerEl = document.getElementById("bestCropRecommendationBanner");
-          
-          if (bestNameEl) bestNameEl.textContent = isTe ? translateMandiTerm(recs.bestOverall.crop) : recs.bestOverall.crop;
-          
-          const explanationText = generateAIAdvisoryExplanation(recs.bestOverall);
-          
-          let choicesHtml = explanationText;
-          choicesHtml += `
-            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(200, 200, 200, 0.1); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; font-size: 11px; color:var(--text-main);">
-              <div>💎 <strong>${isTe ? "గరిష్ట లాభం:" : "Highest Profit:"}</strong> ${isTe ? translateMandiTerm(recs.highestProfit.crop) : recs.highestProfit.crop}</div>
-              <div>🤎 <strong>${isTe ? "మట్టికి అనుకూలం:" : "Best Soil Match:"}</strong> ${isTe ? translateMandiTerm(recs.bestSoil.crop) : recs.bestSoil.crop}</div>
-              <div>💧 <strong>${isTe ? "తక్కువ నీటి వాడకం:" : "Lowest Water:"}</strong> ${isTe ? translateMandiTerm(recs.lowestWater.crop) : recs.lowestWater.crop}</div>
-              <div>🛡️ <strong>${isTe ? "అతి తక్కువ ప్రమాదం:" : "Lowest Risk:"}</strong> ${isTe ? translateMandiTerm(recs.lowestRisk.crop) : recs.lowestRisk.crop}</div>
-            </div>
-          `;
-          if (bestExpEl) bestExpEl.innerHTML = choicesHtml;
-          if (bannerEl) bannerEl.style.display = "flex";
+            tr.innerHTML = `
+              <td><strong>${cropLabel}</strong></td>
+              <td style="font-weight:600; color:var(--primary);">${item.suitability_score}%</td>
+              <td style="font-size:11px;">${item.reason || "Suitable"}</td>
+              <td>${item.water_requirement || "—"}</td>
+              <td>${item.zone || "—"}</td>
+              <td>${econ.cost_display || "no cost data"}</td>
+              <td>${econ.yield_display || "no cost data"}</td>
+              <td>${econ.revenue_display || "no cost data"}</td>
+              <td class="net-profit-val" style="font-weight:600;">${econ.profit_display || "no cost data"}</td>
+              <td>${econ.margin_display || "no cost data"}</td>
+              <td>${badgeHtml}</td>
+              <td style="font-size:11px;">${econ.source ? `${econ.source} (${econ.year || "n/a"})` : (item.source_note || "UNVERIFIED")}</td>
+              <td style="font-size:11px;">${econ.price_display || "Mandi price unavailable"}</td>
+              <td style="font-size:11px; max-width:220px;">${assumText}</td>
+            `;
+            tbody.appendChild(tr);
+          });
         }
-      } catch (err) {
-        console.error("Comparison execution error:", err);
-        if (loading) loading.style.display = "none";
+      }
+
+      if (excludedBox && excludedList && excluded.length > 0) {
+        excludedList.innerHTML = "";
+        excluded.forEach(ex => {
+          const li = document.createElement("li");
+          li.innerHTML = `<strong>${isTe ? translateMandiTerm(ex.crop) : ex.crop}</strong> [${ex.verification_status || "UNVERIFIED"}]: ${ex.reason}`;
+          excludedList.appendChild(li);
+        });
+        excludedBox.style.display = "block";
+      }
+
+      if (bannerEl) {
+        if (data.best_crop) {
+          const b = data.best_crop;
+          const bTag = b.verification_status ? ` [${b.verification_status}]` : "";
+          if (bestNameEl) bestNameEl.textContent = `${isTe ? translateMandiTerm(b.crop) : b.crop}${bTag}`;
+          if (bestExpEl) {
+            bestExpEl.textContent = `${b.reason} | ${b.economics?.profit_display || "no cost data"} (${b.economics?.price_display || "Mandi price unavailable"})`;
+          }
+          bannerEl.style.display = "flex";
+        } else {
+          if (bestNameEl) bestNameEl.textContent = isTe ? "అనుకూల పంట లేదు" : "No suitable crop matched";
+          if (bestExpEl) {
+            bestExpEl.textContent = isTe
+              ? "ఎంచుకున్న పంటలు మీ ప్రాంతం/సీజన్/నీటి పరిస్థితులకు సరిపోలలేదు. పైన కారణాలు చూడండి."
+              : "None of the selected crops matched documented suitability rules for your zone/season/water. See excluded reasons above.";
+          }
+          bannerEl.style.display = "flex";
+        }
+      }
+    } catch (err) {
+      console.error("Comparison execution error:", err);
+      if (loading) loading.style.display = "none";
+      if (tbody) {
         tbody.innerHTML = `
           <tr>
             <td colspan="14" style="text-align: center; color: var(--text-muted); padding: 20px;">
-              <span style="color: #ef4444; font-weight: 600;"><i class="fa-solid fa-circle-exclamation"></i> Unable to calculate crop comparison. Please check your farm inputs and try again.</span>
-              <br><small style="font-size: 11px;">Error details: ${err.message}</small>
+              <span style="color: #ef4444; font-weight: 600;"><i class="fa-solid fa-circle-exclamation"></i> Unable to evaluate documented crop suitability. Please try again.</span>
             </td>
           </tr>
         `;
-        const bannerEl = document.getElementById("bestCropRecommendationBanner");
-        if (bannerEl) bannerEl.style.display = "none";
       }
-    }, 500);
+      if (bannerEl) bannerEl.style.display = "none";
+    } finally {
+      clearTimeout(timer);
+    }
   });
 }
 
@@ -2014,14 +2394,183 @@ function getDynamicGrowthStageAndMessage(cropName, suitabilityScore) {
     message = suitabilityScore >= 80
       ? (isTe ? "పంట పుష్పించే దశలో ఉంది. కీటకాల నివారణ చర్యలు చేపట్టండి." : "Crop is in flowering stage. Healthy vegetative index observed.")
       : (isTe ? "నేల pH మరియు పోషకాల లోపం గమనించబడింది." : "Sub-optimal soil pH and moisture stress detected in fields.");
-  } else if (cropLower.includes("tomato") || cropLower.includes("chilli") || cropLower.includes("cotton")) {
-    stage = isTe ? "కాయలు కాసే దశ (Fruiting)" : "Fruiting / Boll Development";
+  } else if (cropLower.includes("tomato") || cropLower.includes("chilli") || cropLower.includes("cotton") || cropLower.includes("grape") || cropLower.includes("apple")) {
+    stage = isTe ? "కాయలు / పండ్లు కాసే దశ" : "Fruiting / Development";
     message = suitabilityScore >= 80
-      ? (isTe ? "కాయలు బాగా అభివృద్ధి చెందుతున్నాయి. తెగుళ్ల నివారణా చర్యలు చేపట్టండి." : "Boll/fruit development active. Healthy crop canopy index.")
-      : (isTe ? "తీవ్రమైన తెగుళ్ల ముప్పు ఉంది. పంట సంరక్షణ అవసరం." : "Moderate pest risk detected. Crop doctor diagnosis recommended.");
+      ? (isTe ? "పంట ఆరోగ్యంగా అభివృద్ధి చెందుతోంది. తెగుళ్ల నివారణా చర్యలు చేపట్టండి." : "Fruit development active. Healthy crop canopy index.")
+      : (isTe ? "తెగుళ్ల ముప్పు గమనించబడింది. పంట సంరక్షణ అవసరం." : "Moderate pest risk detected. Crop doctor diagnosis recommended.");
   }
   
   return { stage, message };
+}
+
+function computeRealisticFarmHealthScore(profile, weather, cropName, diseaseState) {
+  const isTe = currentLang === "te";
+  const kb = CROP_KNOWLEDGE_BASE[cropName] || null;
+  const positivesEn = [];
+  const positivesTe = [];
+  const limitsEn = [];
+  const limitsTe = [];
+
+  // 1. Soil & pH (0..25)
+  const rawSoil = String(profile?.soil_type || "").trim().toLowerCase();
+  let soilPts = 11;
+  if (!rawSoil || rawSoil === "unknown") {
+    soilPts = 10;
+    limitsEn.push("soil type missing");
+    limitsTe.push("నేల రకం నమోదు కాలేదు");
+  } else if (kb && kb.soil.includes(rawSoil)) {
+    soilPts = 14;
+    positivesEn.push(`${rawSoil} soil`);
+    positivesTe.push(`${rawSoil} నేల`);
+  } else if (rawSoil === "loamy" || rawSoil === "alluvial") {
+    soilPts = 12;
+  } else {
+    soilPts = 7;
+    limitsEn.push(`${rawSoil} soil is less ideal for ${cropName}`);
+    limitsTe.push(`${rawSoil} నేల ${translateMandiTerm(cropName)} కి తక్కువ అనుకూలం`);
+  }
+
+  const rawPh = parseFloat(profile?.soil_ph);
+  let phPts = 6;
+  if (!Number.isFinite(rawPh)) {
+    phPts = 6;
+    limitsEn.push("soil pH missing");
+    limitsTe.push("నేల pH లేదు");
+  } else {
+    const phMin = kb ? kb.phMin : 6.0;
+    const phMax = kb ? kb.phMax : 7.5;
+    if (rawPh >= phMin && rawPh <= phMax) {
+      phPts = 10;
+      positivesEn.push(`pH ${rawPh}`);
+      positivesTe.push(`pH ${rawPh}`);
+    } else {
+      const dist = rawPh < phMin ? (phMin - rawPh) : (rawPh - phMax);
+      phPts = Math.max(3, Math.round(10 - dist * 4));
+      limitsEn.push(`pH ${rawPh} outside ${phMin}–${phMax}`);
+      limitsTe.push(`pH ${rawPh} అనుకూల పరిధికి బయట ఉంది`);
+    }
+  }
+
+  // 2. Water & Irrigation Fit (0..20)
+  const waterAvail = String(profile?.water_availability || "").trim().toLowerCase();
+  const irrig = String(profile?.irrigation_method || "").trim().toLowerCase();
+  const req = kb ? kb.waterRequirement : "Medium";
+  let waterPts = 11;
+  if (!waterAvail) {
+    waterPts = 10;
+    limitsEn.push("water availability missing");
+    limitsTe.push("నీటి వసతి వివరాలు లేవు");
+  } else if ((req === "High" && waterAvail === "high") || (req === "Medium" && waterAvail !== "low") || (req === "Low")) {
+    waterPts = waterAvail === "medium" && req === "Medium" ? 18 : 17;
+    if (irrig === "drip" || irrig === "borewell") waterPts = Math.min(19, waterPts + 1);
+    positivesEn.push(`${waterAvail} water`);
+    positivesTe.push(`${waterAvail} నీరు`);
+  } else {
+    waterPts = waterAvail === "low" && req === "High" ? 7 : 12;
+    limitsEn.push(`${waterAvail} water vs ${req.toLowerCase()} need`);
+    limitsTe.push(`నీటి వసతి తక్కువగా ఉంది`);
+  }
+
+  // 3. Calendar Season & Sowing Status (0..20)
+  const curMonth = new Date().getMonth();
+  let curSeason = "Kharif";
+  if (curMonth >= 10 || curMonth <= 2) curSeason = "Rabi";
+  else if (curMonth >= 3 && curMonth <= 4) curSeason = "Zaid";
+  const cropSeasons = kb?.seasons || ["Kharif", "Rabi"];
+  const inSeason = cropSeasons.includes(curSeason);
+  const isSown = Boolean(profile?.sowing_status === "sown" || profile?.sown === true || (profile?.sowing_date && String(profile.sowing_date).trim() !== ""));
+  let seasonPts = 10;
+  if (inSeason && isSown) {
+    seasonPts = 19;
+  } else if (inSeason) {
+    seasonPts = 14;
+    limitsEn.push("sowing date not recorded");
+    limitsTe.push("విత్తన తేదీ నమోదు కాలేదు");
+  } else {
+    seasonPts = 10;
+    limitsEn.push(`off-season (${curSeason})`);
+    limitsTe.push(`ఆఫ్-సీజన్ (${curSeason})`);
+  }
+
+  // 4. Live Open-Meteo Weather & Moisture (0..20)
+  let weatherPts = 12;
+  const tempVal = Number.isFinite(parseFloat(weather?.temp)) ? parseFloat(weather.temp) : null;
+  const humVal = Number.isFinite(parseFloat(weather?.humidity)) ? parseFloat(weather.humidity) : null;
+  const rain7d = Number.isFinite(parseFloat(weather?.rainfall)) ? parseFloat(weather.rainfall) : null;
+  if (tempVal === null) {
+    weatherPts = 12;
+    limitsEn.push("live weather unavailable");
+    limitsTe.push("ప్రత్యక్ష వాతావరణం లేదు");
+  } else {
+    let tPts = 10;
+    const tMin = kb ? kb.tempMin : 15;
+    const tMax = kb ? kb.tempMax : 32;
+    if (tempVal < tMin || tempVal > tMax) {
+      const dist = tempVal < tMin ? (tMin - tempVal) : (tempVal - tMax);
+      tPts = Math.max(3, Math.round(10 - dist * 0.9));
+      limitsEn.push(`${Math.round(tempVal)}°C outside ideal ${tMin}–${tMax}°C`);
+      limitsTe.push(`${Math.round(tempVal)}°C ఉష్ణోగ్రత అసమతుల్యత`);
+    } else {
+      positivesEn.push(`${Math.round(tempVal)}°C`);
+      positivesTe.push(`${Math.round(tempVal)}°C`);
+    }
+
+    let mPts = 9;
+    if (humVal !== null && humVal >= 78) {
+      mPts -= humVal >= 85 ? 4 : 2;
+      limitsEn.push(`${Math.round(humVal)}% high humidity`);
+      limitsTe.push(`${Math.round(humVal)}% అధిక తేమ`);
+    } else if (humVal !== null && humVal < 32) {
+      mPts -= 2;
+      limitsEn.push(`${Math.round(humVal)}% dry air`);
+      limitsTe.push(`${Math.round(humVal)}% తక్కువ తేమ`);
+    }
+    if (rain7d !== null && rain7d > 80) {
+      mPts -= 3;
+      limitsEn.push(`${Math.round(rain7d)} mm heavy 7d rain`);
+      limitsTe.push(`${Math.round(rain7d)} మి.మీ. భారీ వర్షం`);
+    } else if (rain7d !== null && rain7d <= 1 && irrig === "rainfed") {
+      mPts -= 3;
+      limitsEn.push("dry 7-day rainfed window");
+      limitsTe.push("వచ్చే 7 రోజుల్లో వర్షం లేదు");
+    }
+    weatherPts = tPts + Math.max(2, mPts);
+  }
+
+  // 5. Disease & Pest Risk (0..15)
+  let riskPts = 14;
+  const overallRisk = String(diseaseState?.overall_risk || "").toLowerCase();
+  if (overallRisk === "high") {
+    riskPts -= 7;
+    limitsEn.push("high weather disease risk");
+    limitsTe.push("అధిక తెగులు ముప్పు");
+  } else if (overallRisk === "medium" || overallRisk === "moderate") {
+    riskPts -= 3;
+    limitsEn.push("moderate disease risk");
+    limitsTe.push("మధ్యస్థ తెగులు ముప్పు");
+  }
+  try {
+    const history = JSON.parse(localStorage.getItem("krushakseva_diagnosis_history") || "[]");
+    const inc = history.filter(h => String(h.crop || "").toLowerCase().includes(cropName.toLowerCase()));
+    if (inc.length > 0) {
+      riskPts = Math.max(4, riskPts - Math.min(6, inc.length * 2));
+      limitsEn.push(`${inc.length} recent disease scan(s)`);
+      limitsTe.push(`${inc.length} వ్యాధి నివేదికలు`);
+    }
+  } catch (e) {}
+
+  const totalScore = Math.max(15, Math.min(98, Math.round(soilPts + phPts + waterPts + seasonPts + weatherPts + riskPts)));
+  const posSummaryEn = positivesEn.length ? `Good: ${positivesEn.slice(0, 3).join(", ")}.` : "";
+  const limSummaryEn = limitsEn.length ? `Watch: ${limitsEn.slice(0, 3).join(", ")}.` : "Conditions well balanced.";
+  const posSummaryTe = positivesTe.length ? `అనుకూలం: ${positivesTe.slice(0, 3).join(", ")}.` : "";
+  const limSummaryTe = limitsTe.length ? `గమనిక: ${limitsTe.slice(0, 3).join(", ")}.` : "పరిస్థితులు సమతుల్యంగా ఉన్నాయి.";
+
+  return {
+    score: totalScore,
+    reasonEn: [posSummaryEn, limSummaryEn].filter(Boolean).join(" "),
+    reasonTe: [posSummaryTe, limSummaryTe].filter(Boolean).join(" "),
+  };
 }
 
 async function loadFarmRiskAssessment(profile, lat, lon) {
@@ -2041,56 +2590,13 @@ async function loadFarmRiskAssessment(profile, lat, lon) {
     cropName = cropName.charAt(0).toUpperCase() + cropName.slice(1).toLowerCase();
   }
 
-  const weather = latestWeatherState || { temp: 28, humidity: 75, rainfall: 850 };
-  let healthScore = 75;
-  let reasonEn = "Optimal Soil & Water state";
-  let reasonTe = "అనుకూలమైన నేల మరియు నీటి స్థితి";
+  const weather = latestWeatherState;
+  const computed = computeRealisticFarmHealthScore(profile, weather, cropName, latestDiseaseRiskState);
+  let healthScore = computed.score;
+  let reasonEn = computed.reasonEn;
+  let reasonTe = computed.reasonTe;
 
   try {
-    // 1. Calculate realistic health score based on whatever inputs are available
-    if (CROP_KNOWLEDGE_BASE[cropName]) {
-      const suitability = CropEngine.calculateSuitability(cropName, profile, weather);
-      if (suitability) {
-        healthScore = suitability.overallSuitability || 75;
-      }
-    } else {
-      const farmerPh = parseFloat(profile.soil_ph) || 6.5;
-      const phDiff = Math.abs(farmerPh - 6.5);
-      const phSubScore = Math.max(40, Math.round(100 - phDiff * 30));
-      
-      const farmerSoil = (profile.soil_type || "loamy").toLowerCase();
-      let soilSubScore = 70;
-      if (farmerSoil === "loamy" || farmerSoil === "alluvial") soilSubScore = 95;
-      else if (farmerSoil === "black") soilSubScore = 85;
-      else if (farmerSoil === "red") soilSubScore = 75;
-      else if (farmerSoil === "sandy") soilSubScore = 60;
-      
-      const waterAvail = (profile.water_availability || "Medium").toLowerCase();
-      let waterSubScore = 80;
-      if (waterAvail === "high") waterSubScore = 95;
-      else if (waterAvail === "medium") waterSubScore = 100;
-      else if (waterAvail === "low") waterSubScore = 60;
-
-      healthScore = Math.round((phSubScore * 0.3) + (soilSubScore * 0.3) + (waterSubScore * 0.4));
-    }
-
-    healthScore = Math.max(0, Math.min(100, healthScore));
-
-    const phVal = parseFloat(profile.soil_ph) || 6.5;
-    const soilType = profile.soil_type || "loamy";
-    const waterAvail = profile.water_availability || "Medium";
-
-    if (healthScore >= 85) {
-      reasonEn = `Excellent compatibility with ${soilType} soil (pH ${phVal}) and optimal ${waterAvail} water.`;
-      reasonTe = `అద్భుతమైన నేల అనుకూలత (pH ${phVal}) మరియు తగినంత ${waterAvail} నీటి వనరులు ఉన్నాయి.`;
-    } else if (healthScore >= 70) {
-      reasonEn = `Favorable soil and weather. Balanced ${waterAvail} water support keeps the farm state stable.`;
-      reasonTe = `అనుకూలమైన నేల మరియు వాతావరణం. సమతుల్య ${waterAvail} నీటి సరఫరా పొలాన్ని స్థిరంగా ఉంచుతుంది.`;
-    } else {
-      reasonEn = `Sub-optimal pH (${phVal}) or low water availability detected. Recommend soil enrichment.`;
-      reasonTe = `తక్కువ పిహెచ్ (${phVal}) లేదా నీటి కొరత ఉంది. నేల సారాన్ని పెంచడానికి సేంద్రీయ ఎరువులు వేయండి.`;
-    }
-
     // Always display the score & reason on the Dial!
     if (scoreElem) scoreElem.textContent = healthScore;
     if (msgElem) msgElem.textContent = isTe ? reasonTe : reasonEn;
@@ -2268,22 +2774,29 @@ async function loadFarmRiskAssessment(profile, lat, lon) {
 }
 // ---------- API LIVE FETCH WEATHER SERVICES ----------
 async function fetchWeatherForCoordinates(lat, lon) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch(`${BACKEND_URL}/api/weather-alert?lat=${lat}&lon=${lon}&lang=${currentLang}`);
+    const res = await fetch(`${BACKEND_URL}/api/weather-alert?lat=${lat}&lon=${lon}&lang=${currentLang}`, {
+      signal: controller.signal
+    });
     const data = await res.json();
-    if (res.ok && data.weather) {
+    if (res.ok && data.weather && !data.unavailable) {
       // Keep shared weather state synchronized with live API readings
       const weeklyRainMm = Array.isArray(data.forecast)
         ? data.forecast.reduce((sum, day) => sum + (parseFloat(day.rain_mm) || 0), 0)
         : null;
       latestWeatherState = {
-        temp: Number.isFinite(parseFloat(data.weather.temp_c)) ? parseFloat(data.weather.temp_c) : latestWeatherState.temp,
-        humidity: Number.isFinite(parseFloat(data.weather.humidity)) ? parseFloat(data.weather.humidity) : latestWeatherState.humidity,
-        rainfall: weeklyRainMm !== null && weeklyRainMm > 0 ? Math.round(weeklyRainMm) : latestWeatherState.rainfall,
+        temp: Number.isFinite(parseFloat(data.weather.temp_c)) ? parseFloat(data.weather.temp_c) : (latestWeatherState?.temp ?? null),
+        humidity: Number.isFinite(parseFloat(data.weather.humidity)) ? parseFloat(data.weather.humidity) : (latestWeatherState?.humidity ?? null),
+        rainfall: weeklyRainMm !== null ? Math.round(weeklyRainMm) : (latestWeatherState?.rainfall ?? null),
         rain_prob: data.weather.rain_prob,
         condition: data.weather.condition,
         status: data.data_mode || "live"
       };
+      if (registeredFarmer) {
+        loadFarmRiskAssessment(registeredFarmer, lat, lon);
+      }
 
       // 1. Current Weather Details Card Update
       document.getElementById("dash-temp").textContent = Math.round(data.weather.temp_c);
@@ -2371,9 +2884,28 @@ async function fetchWeatherForCoordinates(lat, lon) {
           });
         }
       }
+    } else {
+      const condEl = document.getElementById("dash-weather-condition");
+      if (condEl) {
+        condEl.textContent = currentLang === "te"
+          ? "వాతావరణ సమాచారం తాత్కాలికంగా అందుబాటులో లేదు"
+          : "Weather data unavailable";
+      }
+      const fcEl = document.getElementById("weather-forecast-list");
+      if (fcEl) {
+        fcEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-muted);">${currentLang === "te" ? "ప్రత్యక్ష వాతావరణ అంచనా అందుబాటులో లేదు." : "Live weather forecast unavailable right now."}</div>`;
+      }
     }
   } catch (err) {
-    console.log("Could not load weather details:", err);
+    console.warn("Could not load weather details:", err);
+    const condEl = document.getElementById("dash-weather-condition");
+    if (condEl) {
+      condEl.textContent = currentLang === "te"
+        ? "వాతావరణ సేవకు కనెక్ట్ కాలేదు"
+        : "Weather service unavailable (timeout/offline)";
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2404,6 +2936,8 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
   if (!listEl) return;
 
   const isTe = currentLang === "te";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const query = new URLSearchParams({
       lat,
@@ -2413,15 +2947,23 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
       phone: phone || "",
       send_sms: sendSms ? "true" : "false"
     });
-    const res = await fetch(`${BACKEND_URL}/api/disease-risk-alert?${query}`);
+    const res = await fetch(`${BACKEND_URL}/api/disease-risk-alert?${query}`, { signal: controller.signal });
     if (!res.ok) throw new Error("Disease risk endpoint error");
     const data = await res.json();
+    latestDiseaseRiskState = data;
+    if (registeredFarmer) {
+      loadFarmRiskAssessment(registeredFarmer, lat, lon);
+    }
 
     if (modeBadge) {
       if (data.weather_mode === "live") {
         modeBadge.textContent = isTe ? "🟢 ప్రత్యక్ష Open-Meteo" : "🟢 Live Open-Meteo";
         modeBadge.style.background = "#dcfce7";
         modeBadge.style.color = "#166534";
+      } else if (data.weather_mode === "unavailable") {
+        modeBadge.textContent = isTe ? "🔴 వాతావరణం అందుబాటులో లేదు" : "🔴 Weather Unavailable";
+        modeBadge.style.background = "#fee2e2";
+        modeBadge.style.color = "#991b1b";
       } else {
         modeBadge.textContent = isTe ? "🟡 ఫాల్‌బ్యాక్ వాతావరణం" : "🟡 Fallback Weather";
         modeBadge.style.background = "#fef3c7";
@@ -2431,10 +2973,16 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
 
     const m = data.weather_metrics || {};
     if (summaryEl) {
-      const riskLabel = isTe ? data.overall_risk_te : `${data.overall_risk} Risk`;
-      summaryEl.textContent = isTe
-        ? `మొత్తం ముప్పు: ${riskLabel} | ఉష్ణోగ్రత: ${m.temp_c}°C, తేమ: ${m.humidity_pct}%, 7-రోజుల వర్షం: ${m.rain_7d_mm} మి.మీ.`
-        : `Overall Risk: ${riskLabel} | Temp: ${m.temp_c}°C, Humidity: ${m.humidity_pct}%, 7-day Rain: ${m.rain_7d_mm} mm`;
+      if (data.weather_mode === "unavailable") {
+        summaryEl.textContent = isTe
+          ? "Open-Meteo వాతావరణ డేటా తాత్కాలికంగా అందుబాటులో లేదు — వ్యాధి ముప్పు అంచనా నిలిపివేయబడింది."
+          : "Open-Meteo weather unavailable — disease risk assessment paused until live weather reconnects.";
+      } else {
+        const riskLabel = isTe ? data.overall_risk_te : `${data.overall_risk} Risk`;
+        summaryEl.textContent = isTe
+          ? `మొత్తం ముప్పు: ${riskLabel} | ఉష్ణోగ్రత: ${m.temp_c}°C, తేమ: ${m.humidity_pct}%, 7-రోజుల వర్షం: ${m.rain_7d_mm} మి.మీ.`
+          : `Overall Risk: ${riskLabel} | Temp: ${m.temp_c}°C, Humidity: ${m.humidity_pct}%, 7-day Rain: ${m.rain_7d_mm} mm`;
+      }
     }
 
     const alerts = Array.isArray(data.alerts) ? data.alerts : [];
@@ -2495,12 +3043,14 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
       }
     }
   } catch (err) {
-    console.log("Could not load weather disease risk alerts:", err);
+    console.warn("Could not load weather disease risk alerts:", err);
     if (summaryEl) {
       summaryEl.textContent = isTe
         ? "వాతావరణ తెగులు ముప్పు అంచనా అందుబాటులో లేదు."
         : "Weather-based disease risk assessment unavailable.";
     }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2531,144 +3081,178 @@ async function populateNearestExtensionOffice(elemId, lat, lon) {
 }
 
 let activeMandiData = null;
+let mandiFiltersSyncedOnce = false;
+
+function _ensureSelectOption(selectEl, value, labelText = null) {
+  if (!selectEl || !value) return;
+  const valLow = String(value).trim().toLowerCase();
+  const existing = Array.from(selectEl.options).find(
+    opt => opt.value.trim().toLowerCase() === valLow || opt.text.trim().toLowerCase() === valLow
+  );
+  if (existing) {
+    selectEl.value = existing.value;
+    return;
+  }
+  const opt = document.createElement("option");
+  opt.value = String(value).trim();
+  opt.textContent = labelText || String(value).trim();
+  selectEl.appendChild(opt);
+  selectEl.value = opt.value;
+}
+
+function _extractDistrictFromProfile(profile) {
+  if (!profile) return "";
+  if (profile.district && String(profile.district).trim()) {
+    return String(profile.district).trim();
+  }
+  const rawLoc = String(profile.location || "");
+  const parts = rawLoc.split(/[;,]/).map(s => s.trim()).filter(Boolean);
+  for (const part of parts) {
+    const low = part.toLowerCase();
+    if (low === "andhra pradesh" || low === "telangana" || low === "india") continue;
+    const cleaned = part.replace(/\b(urban|rural|mandal|district)\b/gi, "").trim();
+    if (cleaned) return cleaned;
+  }
+  return "";
+}
+
+function syncMandiFiltersWithProfile(profile, forceReset = false) {
+  if (!profile || (mandiFiltersSyncedOnce && !forceReset)) return;
+  const marketSel = document.getElementById("filter-mandi-market");
+  const commSel = document.getElementById("filter-mandi-commodity");
+  const dist = _extractDistrictFromProfile(profile);
+  const crop = String(profile.crop_type || "").trim();
+
+  if (marketSel && dist) {
+    _ensureSelectOption(marketSel, dist);
+  }
+  if (commSel && crop) {
+    _ensureSelectOption(commSel, crop);
+  }
+  mandiFiltersSyncedOnce = true;
+}
+
+function _clearMarketTrendChart(noticeText) {
+  if (marketTrendChartInstance) {
+    marketTrendChartInstance.destroy();
+    marketTrendChartInstance = null;
+  }
+  const notice = document.getElementById("marketChartNotice");
+  if (notice) {
+    notice.textContent = noticeText;
+    notice.style.display = "block";
+  }
+}
+
+function _renderRealOrInsufficientTrendChart(cropLabel, historyArray, marketsList) {
+  const comparisonTitle = document.getElementById("marketComparisonTitle");
+  const notice = document.getElementById("marketChartNotice");
+  const cleanCrop = translateMandiTerm(cropLabel || "Crop");
+  const isTe = currentLang === "te";
+
+  if (Array.isArray(historyArray) && historyArray.length >= 2) {
+    if (comparisonTitle) {
+      comparisonTitle.textContent = isTe
+        ? `${cleanCrop} మండి ధరల చరిత్ర (₹ / క్వింటాల్)`
+        : `${cleanCrop} Stored Mandi History (₹ / Quintal)`;
+    }
+    if (notice) notice.style.display = "none";
+    updateMarketTrendChart(
+      cropLabel || "Crop",
+      historyArray.map(item => Number(item.price)),
+      historyArray.map(item => item.date)
+    );
+    return;
+  }
+
+  if (comparisonTitle) {
+    comparisonTitle.textContent = isTe
+      ? `${cleanCrop} చారిత్రక ధరల ధోరణి`
+      : `${cleanCrop} Historical Price Trend`;
+  }
+  const msg = isTe
+    ? `తగినంత చారిత్రక డేటా ఇంకా లేదు (${Array.isArray(historyArray) ? historyArray.length : 0} రోజులు నిల్వ చేయబడ్డాయి). రోజువారీ అధికారిక ధరలు నిల్వ చేసిన తర్వాత ట్రెండ్ చార్ట్ కనిపిస్తుంది.`
+    : `Not enough history yet (${Array.isArray(historyArray) ? historyArray.length : 0} real day(s) stored). Daily official fetches build this chart over time.`;
+  _clearMarketTrendChart(msg);
+}
 
 function filterMandiData() {
-  const marketFilter = document.getElementById("filter-mandi-market").value;
-  const commodityFilter = document.getElementById("filter-mandi-commodity").value;
+  const marketFilter = document.getElementById("filter-mandi-market")?.value || "All";
+  const commodityFilter = document.getElementById("filter-mandi-commodity")?.value || "All";
 
   if (!activeMandiData) return;
 
-  let displayDemo = activeMandiData.isDemo;
-  let filteredMarkets = [];
-
-  if (!displayDemo) {
-    filteredMarkets = activeMandiData.nearest_markets.filter(m => {
-      const matchMarket = marketFilter === "All" || String(m.market).toLowerCase().includes(marketFilter.toLowerCase());
-      const matchCommodity = commodityFilter === "All" || String(m.commodity || activeMandiData.crop).toLowerCase().includes(commodityFilter.toLowerCase());
-      return matchMarket && matchCommodity;
-    });
-
-    if (filteredMarkets.length === 0) {
-      displayDemo = true;
-    }
-  }
-
-  let displayMarkets = [];
-  let reportedDate = "";
-  let sourceVal = "";
-
-  if (displayDemo) {
-    displayMarkets = getFilteredOrGeneratedMarkets(marketFilter, commodityFilter);
-    reportedDate = "Demo";
-    sourceVal = "Demo data";
-
-    setMandiStatus("demo");
-    const warningBanner = document.getElementById("mandiWarningBanner");
-    if (warningBanner) {
-      warningBanner.style.display = "block";
-      warningBanner.textContent = currentLang === "te"
-        ? "అధికారిక మండి ధరలు తాత్కాలికంగా అందుబాటులో లేవు. దిగువ విలువలు డెమో సమాచారం మరియు ప్రత్యక్ష ధరలు కావు."
-        : "Live official mandi prices are temporarily unavailable. The values below are demonstration data and are not live prices.";
-    }
-
-    const sourceEl = document.getElementById("marketDataSource");
-    if (sourceEl) {
-      sourceEl.textContent = currentLang === "te"
-        ? "లైవ్ ప్రభుత్వ సమాచారం అందుబాటులో లేదు. ప్రదర్శన డేటా చూపబడుతోంది."
-        : "Live official mandi prices are temporarily unavailable. Showing demonstration market data.";
-    }
-  } else {
-    displayMarkets = filteredMarkets;
-    reportedDate = activeMandiData.nearest_markets[0]?.reported_date || "Not supplied";
-    sourceVal = activeMandiData.source || "Government market data";
-
-    const warningBanner = document.getElementById("mandiWarningBanner");
-    if (warningBanner) warningBanner.style.display = "none";
-
-    setMandiStatus(activeMandiData.data_mode === "historical" ? "historical" : "live");
-
-    const freshness = activeMandiData.data_mode === "historical"
-      ? "Live feed temporarily unavailable. Showing real historical market records."
-      : "Live Government Data — latest official daily prices.";
-    const sourceEl = document.getElementById("marketDataSource");
-    if (sourceEl) {
-      sourceEl.textContent = `${freshness} Source: ${sourceVal}`;
-    }
-  }
+  const isDemo = Boolean(activeMandiData.isDemo);
+  const rawMarkets = Array.isArray(activeMandiData.nearest_markets) ? activeMandiData.nearest_markets : [];
+  const filteredMarkets = rawMarkets.filter(m => {
+    const matchMarket =
+      marketFilter === "All" ||
+      String(m.market || "").toLowerCase().includes(marketFilter.toLowerCase()) ||
+      String(m.district || "").toLowerCase().includes(marketFilter.toLowerCase());
+    const matchCommodity =
+      commodityFilter === "All" ||
+      String(m.commodity || activeMandiData.crop || "").toLowerCase().includes(commodityFilter.toLowerCase());
+    return matchMarket && matchCommodity;
+  });
 
   const marketBody = document.getElementById("market-prices-body");
   if (marketBody) {
     marketBody.innerHTML = "";
-    displayMarkets.forEach(m => {
-      const tr = document.createElement("tr");
-      const area = [m.district, m.state].filter(Boolean).join(", ");
-      const modal = Number(m.price ?? m.modal_price);
-      const minimum = Number(m.min_price);
-      const maximum = Number(m.max_price);
-
-      const priceSuffix = currentLang === "te" ? " / క్వింటాల్" : " / Quintal";
-
-      tr.innerHTML = `
-        <td>${translateMandiTerm(m.market)}${area ? `<br><small>${area}</small>` : ""}</td>
-        <td>${translateMandiTerm(m.commodity || activeMandiData.crop)}</td>
-        <td>${Number.isFinite(minimum) ? `₹${minimum.toLocaleString()} ${priceSuffix}` : "—"}</td>
-        <td>${Number.isFinite(maximum) ? `₹${maximum.toLocaleString()} ${priceSuffix}` : "—"}</td>
-        <td>₹${modal.toLocaleString()} ${priceSuffix}</td>
-        <td>${m.reported_date || reportedDate}</td>
-        <td>${m.source || sourceVal}</td>
-      `;
-      marketBody.appendChild(tr);
-    });
-  }
-
-  const selectedCrop = commodityFilter === "All" ? activeMandiData.crop : commodityFilter;
-  const selectedMarket = marketFilter === "All" ? "Nellore" : marketFilter;
-
-  let avgModal = 0;
-  if (displayMarkets.length > 0) {
-    const sum = displayMarkets.reduce((acc, curr) => acc + Number(curr.price ?? curr.modal_price), 0);
-    avgModal = Math.round(sum / displayMarkets.length);
-  } else {
-    avgModal = getDemoBasePriceForCrop(selectedCrop);
-  }
-
-  updateMandiInsights(selectedCrop, selectedMarket, avgModal, displayDemo);
-
-  if (displayDemo) {
-    updateDemoMarketTrendChart(selectedCrop);
-    if (selectedCrop !== "All" && selectedMarket !== "All") {
-      fetchMandiForFilter(selectedCrop, selectedMarket);
-    }
-  } else {
-    const comparisonTitle = document.getElementById("marketComparisonTitle");
-    const notice = document.getElementById("marketChartNotice");
-
-    if (activeMandiData.history && activeMandiData.history.length >= 2 && commodityFilter === "All") {
-      if (comparisonTitle) comparisonTitle.textContent = `${translateMandiTerm(selectedCrop)} Mandi Rate Trend (₹ / Quintal)`;
-      if (notice) notice.style.display = "none";
-      updateMarketTrendChart(selectedCrop, activeMandiData.history.map(item => item.price), activeMandiData.history.map(item => item.date));
-    } else if (displayMarkets.length) {
-      if (comparisonTitle) comparisonTitle.textContent = `${translateMandiTerm(selectedCrop)} Market Comparison (₹ / Quintal)`;
-      if (notice) {
-        notice.textContent = "Reference records shown in the table are genuine reported market prices, not a 30-day trend.";
-        notice.style.display = "block";
-      }
-      updateMarketComparisonChart(selectedCrop, displayMarkets);
+    const rowsToShow = filteredMarkets.length > 0 ? filteredMarkets : (!isDemo ? rawMarkets : []);
+    if (rowsToShow.length === 0) {
+      const msg = isDemo
+        ? (currentLang === "te" ? "డెమో డేటా ఫిల్టర్‌కు సరిపోలలేదు." : "No demo rows match selected filter.")
+        : (currentLang === "te" ? "ఎంచుకున్న మార్కెట్/పంటకు అధికారిక మండి రికార్డులు అందుబాటులో లేవు." : (activeMandiData.message || "No official mandi records available for selected filters."));
+      marketBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">${msg}</td></tr>`;
     } else {
-      if (marketTrendChartInstance) {
-        marketTrendChartInstance.destroy();
-        marketTrendChartInstance = null;
-      }
-      if (notice) {
-        notice.textContent = "No trend data available for current filters.";
-        notice.style.display = "block";
-      }
+      const reportedDate = rowsToShow[0]?.reported_date || "—";
+      const sourceVal = activeMandiData.source || "AGMARKNET / data.gov.in";
+      const priceSuffix = currentLang === "te" ? " / క్వింటాల్" : " / Quintal";
+      rowsToShow.forEach(m => {
+        const tr = document.createElement("tr");
+        const area = [m.district, m.state].filter(Boolean).join(", ");
+        const modal = Number(m.price ?? m.modal_price);
+        const minimum = Number(m.min_price);
+        const maximum = Number(m.max_price);
+        tr.innerHTML = `
+          <td>${translateMandiTerm(m.market)}${area ? `<br><small>${area}</small>` : ""}</td>
+          <td>${translateMandiTerm(m.commodity || activeMandiData.crop)}</td>
+          <td>${Number.isFinite(minimum) ? `₹${minimum.toLocaleString()} ${priceSuffix}` : "—"}</td>
+          <td>${Number.isFinite(maximum) ? `₹${maximum.toLocaleString()} ${priceSuffix}` : "—"}</td>
+          <td>${Number.isFinite(modal) ? `₹${modal.toLocaleString()} ${priceSuffix}` : "—"}</td>
+          <td>${m.reported_date || reportedDate}</td>
+          <td>${m.source || sourceVal}</td>
+        `;
+        marketBody.appendChild(tr);
+      });
     }
   }
+
+  const selectedCrop = commodityFilter === "All" ? (activeMandiData.crop || "All") : commodityFilter;
+  const activeRows = filteredMarkets.length > 0 ? filteredMarkets : rawMarkets;
+  const selectedMarket = marketFilter === "All" ? (activeRows[0]?.market || activeRows[0]?.district || "Andhra Pradesh") : marketFilter;
+
+  if (isDemo) {
+    let avgModal = 0;
+    if (activeRows.length > 0) {
+      const sum = activeRows.reduce((acc, curr) => acc + Number(curr.price ?? curr.modal_price), 0);
+      avgModal = Math.round(sum / activeRows.length);
+    }
+    updateMandiInsights(selectedCrop, selectedMarket, avgModal, true);
+    updateDemoMarketTrendChart(selectedCrop);
+    return;
+  }
+
+  if (activeRows.length > 0) {
+    const sum = activeRows.reduce((acc, curr) => acc + Number(curr.price ?? curr.modal_price), 0);
+    const avgModal = Math.round(sum / activeRows.length);
+    updateMandiInsights(selectedCrop, selectedMarket, avgModal, false, activeMandiData.last_updated_label || "");
+  }
+  _renderRealOrInsufficientTrendChart(selectedCrop, activeMandiData.history || [], activeRows);
 }
 
 function getDemoBasePriceForCrop(crop) {
-  const c = crop.toLowerCase();
+  const c = String(crop || "").toLowerCase();
   if (c.includes("rice")) return 2200;
   if (c.includes("wheat")) return 2350;
   if (c.includes("maize")) return 2050;
@@ -2684,7 +3268,7 @@ function getDemoBasePriceForCrop(crop) {
 
 function getDemoMarketPrice(crop, market) {
   const basePrice = getDemoBasePriceForCrop(crop);
-  const m = market.toLowerCase();
+  const m = String(market || "").toLowerCase();
   let multiplier = 1.0;
   if (m.includes("nellore")) multiplier = 1.02;
   else if (m.includes("visakhapatnam")) multiplier = 0.98;
@@ -2728,41 +3312,28 @@ function getFilteredOrGeneratedMarkets(marketFilter, commodityFilter) {
   return list;
 }
 
-function updateMandiInsights(crop, market, modalPrice, isDemo) {
+function updateMandiInsights(crop, market, modalPrice, isDemo, cachedLabel = "") {
   const insightsBox = document.querySelector(".price-insights-card");
   if (!insightsBox) return;
 
   const isTe = currentLang === "te";
-  const formattedPrice = `₹${modalPrice.toLocaleString()}`;
+  const formattedPrice = Number.isFinite(modalPrice) && modalPrice > 0 ? `₹${modalPrice.toLocaleString()}` : "—";
 
   let insightTitle = "";
   let insightText = "";
   let iconClass = "fa-solid fa-chart-line";
 
   if (isDemo) {
-    insightTitle = isTe ? `${translateMandiTerm(crop)} మార్కెట్ విశ్లేషణ (డెమో)` : `${crop} Market Trend (Demo)`;
-    if (crop.toLowerCase() === "chilli") {
-      insightText = isTe
-        ? `గుంటూరు మిర్చి మార్కెట్ ధర క్వింటాలుకు ${formattedPrice} వద్ద ఉంది. కొత్త పంట రాకతో ధరలు త్వరలో సర్దుబాటు కావచ్చు.`
-        : `Guntur Chilli prices are holding at ${formattedPrice}/Quintal. Normal arrivals from farmers are keeping the trading volume active in the region.`;
-    } else if (crop.toLowerCase() === "rice") {
-      insightText = isTe
-        ? `నెల్లూరు మసూరి బియ్యం ధర క్వింటాలుకు ${formattedPrice} వద్ద స్థిరంగా ఉంది. రాబోయే సీజన్‌లో స్థానిక డిమాండ్ పెరగవచ్చు.`
-        : `Nellore Rice modal prices are steady at ${formattedPrice}/Quintal. Local demand remains high due to upcoming festival season purchasing.`;
-    } else if (crop.toLowerCase() === "cotton") {
-      insightText = isTe
-        ? `పత్తి ధర క్వింటాలుకు ${formattedPrice} వద్ద స్థిరంగా ఉంది. నాణ్యమైన పత్తికి కొనుగోలుదారులు ఆసక్తి చూపుతున్నారు.`
-        : `Cotton prices in Visakhapatnam and Guntur are trading around ${formattedPrice}/Quintal. Export inquiry is supporting stable prices.`;
-    } else {
-      insightText = isTe
-        ? `${translateMandiTerm(crop)} సగటు మార్కెట్ ధర క్వింటాలుకు ${formattedPrice} వద్ద ఉంది. స్థానిక మార్కెట్లలో డిమాండ్ స్థిరంగా ఉంది.`
-        : `Average mandi rate for ${crop} is trading around ${formattedPrice}/Quintal in Andhra Pradesh markets. Soil health and seasonal rainfall are supporting normal yields.`;
-    }
-  } else {
-    insightTitle = isTe ? `అధికారిక విశ్లేషణ: ${translateMandiTerm(crop)}` : `Official Insight: ${crop}`;
+    insightTitle = isTe ? `${translateMandiTerm(crop)} మార్కెట్ విశ్లేషణ (DEMO)` : `${crop} Market Trend (DEMO)`;
     insightText = isTe
-      ? `నిజ సమయ ప్రభుత్వ డేటా ప్రకారం ${translateMandiTerm(market)} మార్కెట్లో క్వింటాలుకు ${formattedPrice} వద్ద ట్రేడింగ్ జరుగుతోంది.`
-      : `Live AGMARKNET prices for ${crop} in ${market} are trading at a modal price of ${formattedPrice}/Quintal. Daily arrivals are normal.`;
+      ? `DEMO MODE: ${translateMandiTerm(market)} కొరకు డెమో సూచన విలువ ${formattedPrice}/క్వింటాల్ చూపబడింది (నిజమైన లైవ్ ధర కాదు).`
+      : `DEMO MODE: Demonstration reference value ${formattedPrice}/Quintal shown for ${market} (not a live government price).`;
+  } else {
+    const suffix = cachedLabel ? ` (${cachedLabel})` : "";
+    insightTitle = isTe ? `అధికారిక విశ్లేషణ: ${translateMandiTerm(crop)}${suffix}` : `Official Insight: ${crop}${suffix}`;
+    insightText = isTe
+      ? `నిల్వ/లైవ్ AGMARKNET డేటా ప్రకారం ${translateMandiTerm(market)} వద్ద క్వింటాలుకు ${formattedPrice} నమోదైంది.`
+      : `AGMARKNET price for ${crop} in ${market} is ${formattedPrice}/Quintal${cachedLabel ? ` (${cachedLabel})` : ""}.`;
     iconClass = "fa-solid fa-circle-check";
   }
 
@@ -2795,13 +3366,13 @@ function updateDemoMarketTrendChart(crop) {
   }
 
   const comparisonTitle = document.getElementById("marketComparisonTitle");
-  if (comparisonTitle) comparisonTitle.textContent = `${translateMandiTerm(crop)} Mandi Rate Trend (₹ / Quintal)`;
+  if (comparisonTitle) comparisonTitle.textContent = `${translateMandiTerm(crop)} Mandi Rate Trend (DEMO, ₹ / Quintal)`;
 
   const notice = document.getElementById("marketChartNotice");
   if (notice) {
     notice.textContent = currentLang === "te"
-      ? "గమనిక: ఈ చారిత్రక ధరల ధోరణి కేవలం ప్రదర్శన కోసం మాత్రమే మరియు నిజమైనది కాదు."
-      : "Live official mandi prices are temporarily unavailable. The trend below is demonstration historical data and not live prices.";
+      ? "DEMO MODE: ఈ చారిత్రక ధరల ధోరణి కేవలం డెమో కోసం మాత్రమే."
+      : "DEMO MODE: This 30-day curve is demonstration data and not real market history.";
     notice.style.display = "block";
   }
 
@@ -2809,47 +3380,71 @@ function updateDemoMarketTrendChart(crop) {
 }
 
 let mandiFetchDebounce = null;
-async function fetchMandiForFilter(crop, location) {
+async function fetchMandiForFilter(crop, marketOrDistrict) {
   if (mandiFetchDebounce) clearTimeout(mandiFetchDebounce);
-  mandiFetchDebounce = setTimeout(async () => {
-    try {
-      const cacheKey = getMandiCacheKey(crop, location);
-      const query = new URLSearchParams({ crop, location });
-      const res = await fetch(`${BACKEND_URL}/api/market-price?${query}`);
-      const data = await res.json();
-      if (res.ok && data.available) {
-        const cacheRecord = data.data_mode === "live" ? saveMandiCache(cacheKey, data) : { history: [] };
-        const currentCrop = document.getElementById("filter-mandi-commodity").value;
-        const currentMarket = document.getElementById("filter-mandi-market").value;
-        if (
-          (currentCrop === "All" || currentCrop.toLowerCase() === crop.toLowerCase()) &&
-          (currentMarket === "All" || currentMarket.toLowerCase() === location.toLowerCase())
-        ) {
-          renderMandiPrices(data, null, cacheRecord.history);
-        }
-      }
-    } catch (err) {
-      console.log("Background mandi fetch failed for filters:", err);
-    }
-  }, 800);
+  mandiFetchDebounce = setTimeout(() => {
+    const lat = registeredFarmer?.latitude || detectedLat || 14.4426;
+    const lon = registeredFarmer?.longitude || detectedLon || 79.9865;
+    const loc = registeredFarmer?.location || (marketOrDistrict ? `${marketOrDistrict}, Andhra Pradesh` : "Andhra Pradesh");
+    loadMandiMarketData(crop || "All", lat, lon, loc, marketOrDistrict || "", marketOrDistrict || "");
+  }, 250);
 }
 
-async function loadMandiMarketData(crop = "Rice", lat = 14.4426, lon = 79.9865, location = "") {
-  const cacheKey = getMandiCacheKey(crop, location);
+async function loadMandiMarketData(
+  crop = "Rice",
+  lat = 14.4426,
+  lon = 79.9865,
+  location = "",
+  district = "",
+  market = ""
+) {
+  const cleanCrop = crop || "All";
+  const cacheKey = getMandiCacheKey(cleanCrop, district || market || location);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
   try {
-    const query = new URLSearchParams({ crop, lat, lon, location });
-    const res = await fetch(`${BACKEND_URL}/api/market-price?${query}`);
+    const query = new URLSearchParams({
+      crop: cleanCrop,
+      lat: String(lat || 14.4426),
+      lon: String(lon || 79.9865),
+      location: location || "",
+      district: district || "",
+      market: market || ""
+    });
+    const res = await fetch(`${BACKEND_URL}/api/market-price?${query}`, {
+      headers: getFarmerAuthHeaders(),
+      signal: controller.signal
+    });
     const data = await res.json();
-    if (!res.ok || !data.available) {
-      const message = getSafeMandiMessage(data.message);
-      renderCachedMandiOrUnavailable(cacheKey, message, crop);
+
+    if (res.ok && data.available) {
+      if (data.is_demo || data.data_mode === "demo") {
+        showMandiFallbackDemoData(cleanCrop, data);
+        return;
+      }
+      const history = Array.isArray(data.price_trend_30d) ? data.price_trend_30d : [];
+      if (data.data_mode === "live") {
+        saveMandiCache(cacheKey, data);
+      }
+      renderMandiPrices(data, data.data_mode === "cached" ? (data.last_updated || null) : null, history);
       return;
     }
-    const cacheRecord = data.data_mode === "live" ? saveMandiCache(cacheKey, data) : { history: [] };
-    renderMandiPrices(data, null, cacheRecord.history);
+
+    const message = getSafeMandiMessage(data.message);
+    renderCachedMandiOrUnavailable(cacheKey, message, cleanCrop, data.price_trend_30d || []);
   } catch (err) {
-    console.log("Could not load mandi prices:", err);
-    renderCachedMandiOrUnavailable(cacheKey, "Official mandi prices are temporarily unavailable. Please try again shortly.", crop);
+    console.warn("Could not load mandi prices:", err);
+    renderCachedMandiOrUnavailable(
+      cacheKey,
+      currentLang === "te"
+        ? "అధికారిక మండి ధరలు తాత్కాలికంగా అందుబాటులో లేవు. దయచేసి మళ్ళీ ప్రయత్నించండి."
+        : "Official mandi prices are temporarily unavailable. Please try again shortly.",
+      cleanCrop,
+      []
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2862,13 +3457,19 @@ async function loadMandiForecast(cropOverride = null) {
   const metricsEl = document.getElementById("forecastMetricsRow");
 
   const selectedCommodity = commodityEl && commodityEl.value !== "All" ? commodityEl.value : null;
-  const crop = cropOverride || selectedCommodity || (registeredFarmer ? registeredFarmer.crop_type : "Rice") || "Rice";
-  const market = marketEl && marketEl.value !== "All" ? marketEl.value : "";
+  const crop = (cropOverride && cropOverride !== "All" ? cropOverride : null) || selectedCommodity || (registeredFarmer ? registeredFarmer.crop_type : "") || "Rice";
+  const market = marketEl && marketEl.value !== "All" ? marketEl.value : (registeredFarmer?.district || "");
   const days = horizonEl ? parseInt(horizonEl.value, 10) || 14 : 14;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
 
   try {
     const params = new URLSearchParams({ crop, market, days, lang: currentLang });
-    const res = await fetch(`${BACKEND_URL}/api/mandi-forecast?${params}`);
+    const res = await fetch(`${BACKEND_URL}/api/mandi-forecast?${params}`, {
+      headers: getFarmerAuthHeaders(),
+      signal: controller.signal
+    });
     if (!res.ok) throw new Error("Forecast request failed");
     const data = await res.json();
 
@@ -2877,12 +3478,15 @@ async function loadMandiForecast(cropOverride = null) {
       if (data.data_mode === "trained_model") {
         badgeEl.style.background = "#dcfce7";
         badgeEl.style.color = "#166534";
-      } else if (data.data_mode === "historical_csv_baseline") {
+      } else if (data.data_mode === "historical_csv_baseline" || data.data_mode === "historical_db_baseline") {
         badgeEl.style.background = "#dbeafe";
         badgeEl.style.color = "#1e40af";
-      } else {
+      } else if (data.data_mode === "demo_fallback" || data.is_demo) {
         badgeEl.style.background = "#fef3c7";
         badgeEl.style.color = "#92400e";
+      } else {
+        badgeEl.style.background = "#f1f5f9";
+        badgeEl.style.color = "#475569";
       }
     }
 
@@ -2902,21 +3506,32 @@ async function loadMandiForecast(cropOverride = null) {
           <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${data.model_type}:</strong> MAE ₹${m.mae} | MAPE ${m.mape_pct}%</span>
           <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${currentLang === "te" ? "నైవ్ బేస్‌లైన్" : "Naive Baseline"}:</strong> MAE ₹${n.mae} | MAPE ${n.mape_pct}%</span>
         `;
-      } else {
+      } else if (data.data_mode === "demo_fallback" || data.is_demo) {
         metricsEl.textContent = currentLang === "te"
-          ? "DEMO DATA: వాస్తవ AGMARKNET కటాఫ్ తేదీ మరియు MAE/MAPE ఇంకా లేవు (collect_mandi_history.py + train_mandi_forecast.py నడపండి)."
-          : "DEMO DATA: No real AGMARKNET history cutoff or MAE/MAPE exists yet (set DATA_GOV_API_KEY and run collect_mandi_history.py + train_mandi_forecast.py).";
+          ? "DEMO DATA: వాస్తవ AGMARKNET కటాఫ్ తేదీ మరియు MAE/MAPE ఇంకా లేవు."
+          : "DEMO DATA: No real AGMARKNET history cutoff or MAE/MAPE exists yet (DEMO_MODE=true).";
+      } else {
+        const histCount = Array.isArray(data.history) ? data.history.length : 0;
+        metricsEl.textContent = currentLang === "te"
+          ? `తగినంత చారిత్రక డేటా ఇంకా లేదు (${histCount}/10 రోజులు). కనీసం 10 రోజుల వాస్తవ AGMARKNET డేటా అవసరం.`
+          : `Not enough history yet (${histCount}/10 real days stored). At least 10 days of real AGMARKNET records are required for forecasting.`;
       }
     }
 
     renderMandiForecastChart(data);
   } catch (err) {
-    console.log("Mandi forecast load failed:", err);
+    console.warn("Mandi forecast load failed:", err);
+    if (mandiForecastChartInstance) {
+      mandiForecastChartInstance.destroy();
+      mandiForecastChartInstance = null;
+    }
     if (sellTextEl) {
       sellTextEl.textContent = currentLang === "te"
         ? "ధరల అంచనా తాత్కాలికంగా అందుబాటులో లేదు."
         : "Price forecast temporarily unavailable.";
     }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2926,61 +3541,75 @@ function renderMandiForecastChart(data) {
   const ctx = canvas.getContext("2d");
   if (mandiForecastChartInstance) {
     mandiForecastChartInstance.destroy();
+    mandiForecastChartInstance = null;
   }
 
   const history = Array.isArray(data.history) ? data.history : [];
   const forecast = Array.isArray(data.forecast) ? data.forecast : [];
+
+  // Never draw a synthetic chart when no real history & no forecast exist
+  if (history.length < 2 && forecast.length === 0) {
+    return;
+  }
+
   const labels = [...history.map(h => h.date), ...forecast.map(f => f.date)];
   const histSeries = [...history.map(h => h.price), ...forecast.map(() => null)];
-  const bridge = history.length ? [history[history.length - 1].price] : [];
-  const fcPad = history.length > 1 ? Array(history.length - 1).fill(null) : [];
-  const fcSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat)];
-  const upperSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_upper)];
-  const lowerSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_lower)];
+  const datasets = [
+    {
+      label: currentLang === "te" ? "చారిత్రక ధర (₹/క్వింటాల్)" : "Historical Price (₹/Qtl)",
+      data: histSeries,
+      borderColor: "#10b981",
+      backgroundColor: "rgba(16, 185, 129, 0.08)",
+      fill: false,
+      tension: 0.25,
+      pointRadius: 2
+    }
+  ];
+
+  if (forecast.length > 0) {
+    const bridge = history.length ? [history[history.length - 1].price] : [];
+    const fcPad = history.length > 1 ? Array(history.length - 1).fill(null) : [];
+    const fcSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat)];
+    const upperSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_upper)];
+    const lowerSeries = [...fcPad, ...bridge, ...forecast.map(f => f.yhat_lower)];
+
+    datasets.push(
+      {
+        label: data.data_mode === "demo_fallback"
+          ? (currentLang === "te" ? "డెమో సూచన వక్రరేఖ (అంచనా కాదు, ₹/క్వింటాల్)" : "DEMO Reference Curve (NOT a forecast, ₹/Qtl)")
+          : (currentLang === "te" ? "అంచనా ధర (₹/క్వింటాల్)" : "Forecast Price (Estimate, ₹/Qtl)"),
+        data: fcSeries,
+        borderColor: "#0ea5e9",
+        borderDash: [6, 4],
+        fill: false,
+        tension: 0.25,
+        pointRadius: 2
+      },
+      {
+        label: currentLang === "te" ? "గరిష్ట పరిధి" : "Upper Bound",
+        data: upperSeries,
+        borderColor: "rgba(14, 165, 233, 0.25)",
+        borderDash: [2, 2],
+        pointRadius: 0,
+        fill: false
+      },
+      {
+        label: currentLang === "te" ? "కనిష్ట పరిధి" : "Lower Bound",
+        data: lowerSeries,
+        borderColor: "rgba(14, 165, 233, 0.25)",
+        borderDash: [2, 2],
+        pointRadius: 0,
+        fill: "-1",
+        backgroundColor: "rgba(14, 165, 233, 0.08)"
+      }
+    );
+  }
 
   mandiForecastChartInstance = new Chart(ctx, {
     type: "line",
     data: {
       labels,
-      datasets: [
-        {
-          label: currentLang === "te" ? "చారిత్రక ధర (₹/క్వింటాల్)" : "Historical Price (₹/Qtl)",
-          data: histSeries,
-          borderColor: "#10b981",
-          backgroundColor: "rgba(16, 185, 129, 0.08)",
-          fill: false,
-          tension: 0.25,
-          pointRadius: 2
-        },
-        {
-          label: data.data_mode === "demo_fallback"
-            ? (currentLang === "te" ? "డెమో సూచన వక్రరేఖ (అంచనా కాదు, ₹/క్వింటాల్)" : "DEMO Reference Curve (NOT a forecast, ₹/Qtl)")
-            : (currentLang === "te" ? "అంచనా ధర (₹/క్వింటాల్)" : "Forecast Price (Estimate, ₹/Qtl)"),
-          data: fcSeries,
-          borderColor: "#0ea5e9",
-          borderDash: [6, 4],
-          fill: false,
-          tension: 0.25,
-          pointRadius: 2
-        },
-        {
-          label: currentLang === "te" ? "గరిష్ట పరిధి" : "Upper Bound",
-          data: upperSeries,
-          borderColor: "rgba(14, 165, 233, 0.25)",
-          borderDash: [2, 2],
-          pointRadius: 0,
-          fill: false
-        },
-        {
-          label: currentLang === "te" ? "కనిష్ట పరిధి" : "Lower Bound",
-          data: lowerSeries,
-          borderColor: "rgba(14, 165, 233, 0.25)",
-          borderDash: [2, 2],
-          pointRadius: 0,
-          fill: "-1",
-          backgroundColor: "rgba(14, 165, 233, 0.08)"
-        }
-      ]
+      datasets
     },
     options: {
       responsive: true,
@@ -2997,14 +3626,18 @@ if (forecastHorizonSelect) {
 const mandiCommoditySelect = document.getElementById("filter-mandi-commodity");
 if (mandiCommoditySelect) {
   mandiCommoditySelect.addEventListener("change", () => {
-    filterMandiData();
+    const selCrop = mandiCommoditySelect.value;
+    const selMarket = document.getElementById("filter-mandi-market")?.value || "All";
+    fetchMandiForFilter(selCrop, selMarket === "All" ? "" : selMarket);
     loadMandiForecast();
   });
 }
 const mandiMarketSelect = document.getElementById("filter-mandi-market");
 if (mandiMarketSelect) {
   mandiMarketSelect.addEventListener("change", () => {
-    filterMandiData();
+    const selCrop = document.getElementById("filter-mandi-commodity")?.value || "All";
+    const selMarket = mandiMarketSelect.value;
+    fetchMandiForFilter(selCrop, selMarket === "All" ? "" : selMarket);
     loadMandiForecast();
   });
 }
@@ -3015,14 +3648,12 @@ function getMandiCacheKey(crop, location) {
 
 function saveMandiCache(cacheKey, data) {
   try {
+    if (!data || data.is_demo || data.data_mode !== "live") return { history: [] };
     const now = new Date();
     const previous = JSON.parse(localStorage.getItem(cacheKey) || "null") || {};
-    const history = Array.isArray(previous.history) ? previous.history : [];
-    const day = now.toISOString().slice(0, 10);
-    const price = Number(data.modal_price);
-    if (Number.isFinite(price) && !history.some(item => item.date === day)) {
-      history.push({ date: day, price });
-    }
+    const history = Array.isArray(data.price_trend_30d) && data.price_trend_30d.length
+      ? data.price_trend_30d
+      : (Array.isArray(previous.history) ? previous.history : []);
     const record = { data, verifiedAt: now.toISOString(), history: history.slice(-30) };
     localStorage.setItem(cacheKey, JSON.stringify(record));
     return record;
@@ -3032,33 +3663,101 @@ function saveMandiCache(cacheKey, data) {
   }
 }
 
-function renderCachedMandiOrUnavailable(cacheKey, message, crop) {
+function renderCachedMandiOrUnavailable(cacheKey, message, crop, backendHistory = []) {
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
     const cacheAge = cached && Date.now() - new Date(cached.verifiedAt).getTime();
-    if (cached && cached.data && cacheAge >= 0 && cacheAge <= 7 * 24 * 60 * 60 * 1000) {
-      renderMandiPrices(cached.data, cached.verifiedAt, cached.history || []);
+    if (cached && cached.data && !cached.data.is_demo && cacheAge >= 0 && cacheAge <= 7 * 24 * 60 * 60 * 1000) {
+      renderMandiPrices(
+        {
+          ...cached.data,
+          data_mode: "cached",
+          last_updated_label: `last updated ${String(cached.verifiedAt).slice(0, 10)}`
+        },
+        cached.verifiedAt,
+        backendHistory.length ? backendHistory : (cached.history || [])
+      );
       return;
     }
   } catch (err) {
     console.log("Could not read cached mandi prices:", err);
   }
-  showMandiFallbackDemoData(crop);
+  showMandiUnavailableState(crop, message, backendHistory);
+}
+
+function showMandiUnavailableState(crop, message, history = []) {
+  const isTe = currentLang === "te";
+  const safeMsg = getSafeMandiMessage(message);
+
+  activeMandiData = {
+    crop: crop || "All",
+    source: "Unavailable",
+    isDemo: false,
+    data_mode: "unavailable",
+    message: safeMsg,
+    nearest_markets: [],
+    history: Array.isArray(history) ? history : []
+  };
+
+  setMandiStatus("unavailable");
+
+  const warningBanner = document.getElementById("mandiWarningBanner");
+  if (warningBanner) warningBanner.style.display = "none";
+
+  const retryButton = document.getElementById("retryMandiPricesBtn");
+  if (retryButton) retryButton.style.display = "inline-flex";
+
+  const sourceEl = document.getElementById("marketDataSource");
+  if (sourceEl) sourceEl.textContent = safeMsg;
+
+  const marketBody = document.getElementById("market-prices-body");
+  if (marketBody) {
+    marketBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">${safeMsg}</td></tr>`;
+  }
+
+  const dashBody = document.getElementById("dash-prices-body");
+  if (dashBody) {
+    dashBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${safeMsg}</td></tr>`;
+  }
+
+  const insightsBox = document.querySelector(".price-insights-card");
+  if (insightsBox) {
+    insightsBox.innerHTML = `
+      <h3>${isTe ? "మండి మార్కెట్ విశ్లేషణ" : "Mandi Market Insights"}</h3>
+      <div class="insight-row">
+        <div class="icon"><i class="fa-solid fa-circle-exclamation" style="color:#ef4444;"></i></div>
+        <div class="info">
+          <strong>${isTe ? "అధికారిక మండి ధరలు అందుబాటులో లేవు" : "Official Mandi Prices Unavailable"}</strong>
+          <span>${safeMsg}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderRealOrInsufficientTrendChart(crop, history, []);
 }
 
 function renderMandiPrices(data, cachedAt = null, history = []) {
   const warningBanner = document.getElementById("mandiWarningBanner");
   if (warningBanner) warningBanner.style.display = "none";
 
+  const dateLabel = data.last_updated_label || (cachedAt ? `last updated ${String(cachedAt).slice(0, 10)}` : "");
+  const isCached = data.data_mode === "cached" || data.data_mode === "historical" || Boolean(cachedAt);
+
   activeMandiData = {
     ...data,
     isDemo: false,
-    history: history
+    last_updated_label: dateLabel,
+    history: Array.isArray(history) ? history : (Array.isArray(data.price_trend_30d) ? data.price_trend_30d : [])
   };
 
-  const freshness = cachedAt
-    ? `Live update delayed. Showing last verified official data from ${new Date(cachedAt).toLocaleString()}.`
-    : data.data_mode === "historical" ? "Live feed temporarily unavailable. Showing real historical market records." : "Live Government Data — latest official daily prices.";
+  const freshness = isCached
+    ? (currentLang === "te"
+        ? `లైవ్ ఫీడ్ తాత్కాలికంగా అందుబాటులో లేదు. నిల్వ చేసిన వాస్తవ డేటా (${dateLabel}) చూపబడుతోంది.`
+        : `Live feed temporarily unavailable. Showing cached real data (${dateLabel}).`)
+    : (currentLang === "te"
+        ? "ప్రత్యక్ష ప్రభుత్వ డేటా — తాజా అధికారిక రోజువారీ ధరలు."
+        : "Live Government Data — latest official daily prices.");
 
   const body = document.getElementById("dash-prices-body");
   if (body) {
@@ -3068,7 +3767,7 @@ function renderMandiPrices(data, cachedAt = null, history = []) {
       const tr = document.createElement("tr");
       const area = [m.district, m.state].filter(Boolean).join(", ");
       const price = Number(m.price ?? m.modal_price);
-      tr.innerHTML = `<td>${translateMandiTerm(data.crop)}</td><td>₹${price.toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>${data.data_mode === "historical" ? "Latest available" : "Official daily price"}</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
+      tr.innerHTML = `<td>${translateMandiTerm(m.commodity || data.crop)}</td><td>₹${price.toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>${isCached ? (dateLabel || "Cached real price") : "Official daily price"}</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
       body.appendChild(tr);
     });
   }
@@ -3076,66 +3775,67 @@ function renderMandiPrices(data, cachedAt = null, history = []) {
   const source = document.getElementById("marketDataSource");
   if (source) source.textContent = `${freshness} Source: ${data.source || "AGMARKNET official data"}`;
 
-  setMandiStatus(data.data_mode === "historical" || Boolean(cachedAt) ? "historical" : "live");
+  setMandiStatus(isCached ? "cached" : "live", dateLabel);
 
   const retryButton = document.getElementById("retryMandiPricesBtn");
-  if (retryButton) retryButton.style.display = data.data_mode === "historical" || Boolean(cachedAt) ? "inline-flex" : "none";
+  if (retryButton) retryButton.style.display = isCached ? "inline-flex" : "none";
 
   const insightsBox = document.querySelector(".price-insights-card");
   if (insightsBox) {
-    insightsBox.innerHTML = `<h3>${currentLang === "te" ? "మండి మార్కెట్ విశ్లేషణ" : "Mandi Market Insights"}</h3><div class="insight-row"><div class="icon"><i class="fa-solid fa-circle-check"></i></div><div class="info"><strong>${cachedAt ? "Last verified official prices" : "Official daily prices loaded"}</strong><span>${freshness}</span></div></div>`;
+    insightsBox.innerHTML = `<h3>${currentLang === "te" ? "మండి మార్కెట్ విశ్లేషణ" : "Mandi Market Insights"}</h3><div class="insight-row"><div class="icon"><i class="fa-solid fa-circle-check"></i></div><div class="info"><strong>${isCached ? `Cached real official prices (${dateLabel})` : "Official daily prices loaded"}</strong><span>${freshness}</span></div></div>`;
   }
 
   filterMandiData();
 }
 
-function showMandiFallbackDemoData(crop) {
+function showMandiFallbackDemoData(crop, backendPayload = null) {
   const warningBanner = document.getElementById("mandiWarningBanner");
   if (warningBanner) {
     warningBanner.style.display = "block";
     warningBanner.textContent = currentLang === "te"
-      ? "అధికారిక మండి ధరలు తాత్కాలికంగా అందుబాటులో లేవు. దిగువ విలువలు డెమో సమాచారం మరియు ప్రత్యక్ష ధరలు కావు."
-      : "Live official mandi prices are temporarily unavailable. The values below are demonstration data and are not live prices.";
+      ? "DEMO MODE (DEMO_MODE=true): దిగువ విలువలు డెమో సమాచారం మరియు ప్రత్యక్ష ధరలు కావు."
+      : "DEMO MODE (DEMO_MODE=true): The values below are demonstration data and are not live prices.";
   }
+
+  const demoRows = backendPayload && Array.isArray(backendPayload.nearest_markets) && backendPayload.nearest_markets.length
+    ? backendPayload.nearest_markets
+    : MOCK_MANDI_DATA.map(m => ({
+        market: m.market,
+        commodity: m.commodity,
+        min_price: m.min_price,
+        max_price: m.max_price,
+        modal_price: m.modal_price,
+        district: m.district,
+        state: m.state,
+        reported_date: "DEMO",
+        source: "DEMO data"
+      }));
 
   activeMandiData = {
     crop: crop,
-    source: "Demo data",
+    source: "DEMO data (DEMO_MODE=true)",
     isDemo: true,
-    nearest_markets: MOCK_MANDI_DATA.map(m => ({
-      market: m.market,
-      commodity: m.commodity,
-      min_price: m.min_price,
-      max_price: m.max_price,
-      modal_price: m.modal_price,
-      district: m.district,
-      state: m.state,
-      reported_date: "Demo",
-      source: "Demo data"
-    }))
+    nearest_markets: demoRows
   };
 
   const body = document.getElementById("dash-prices-body");
   if (body) {
     body.innerHTML = "";
-    const relevantDemo = MOCK_MANDI_DATA.filter(m => m.commodity.toLowerCase() === crop.toLowerCase());
-    if (relevantDemo.length === 0) {
-      body.innerHTML = `<tr><td colspan="4" style="text-align:center;">${currentLang === "te" ? "మండి సమాచారం అందుబాటులో లేదు" : "No market records available."}</td></tr>`;
-    } else {
-      relevantDemo.forEach(m => {
-        const tr = document.createElement("tr");
-        const area = [m.district, m.state].filter(Boolean).join(", ");
-        tr.innerHTML = `<td>${translateMandiTerm(m.commodity)}</td><td>₹${m.modal_price.toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>Demo price</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
-        body.appendChild(tr);
-      });
-    }
+    const relevantDemo = demoRows.filter(m => String(m.commodity || "").toLowerCase().includes(String(crop || "").toLowerCase()));
+    const rows = relevantDemo.length ? relevantDemo : demoRows;
+    rows.forEach(m => {
+      const tr = document.createElement("tr");
+      const area = [m.district, m.state].filter(Boolean).join(", ");
+      tr.innerHTML = `<td>${translateMandiTerm(m.commodity)}</td><td>₹${Number(m.modal_price).toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>DEMO price</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
+      body.appendChild(tr);
+    });
   }
 
   const source = document.getElementById("marketDataSource");
   if (source) {
     source.textContent = currentLang === "te"
-      ? "లైవ్ ప్రభుత్వ సమాచారం అందుబాటులో లేదు. ప్రదర్శన డేటా చూపబడుతోంది."
-      : "Live official mandi prices are temporarily unavailable. Showing demonstration market data.";
+      ? "DEMO MODE సక్రియంగా ఉంది (DEMO_MODE=true). నిజమైన ప్రభుత్వ ధరలు కావు."
+      : "DEMO MODE active (DEMO_MODE=true). Showing labeled demonstration market data.";
   }
 
   setMandiStatus("demo");
@@ -3143,40 +3843,27 @@ function showMandiFallbackDemoData(crop) {
   const retryButton = document.getElementById("retryMandiPricesBtn");
   if (retryButton) retryButton.style.display = "inline-flex";
 
-  const insightsBox = document.querySelector(".price-insights-card");
-  if (insightsBox) {
-    insightsBox.innerHTML = `
-      <h3>${currentLang === "te" ? "మండి మార్కెట్ విశ్లేషణ" : "Mandi Market Insights"}</h3>
-      <div class="insight-row">
-        <div class="icon"><i class="fa-solid fa-circle-info" style="color:#eab308;"></i></div>
-        <div class="info">
-          <strong>${currentLang === "te" ? "ప్రదర్శన మార్కెట్ డేటా చూపబడుతోంది" : "Showing Demonstration Market Data"}</strong>
-          <span>${currentLang === "te" ? "అధికారిక ప్రభుత్వ మండి సర్వర్ కనెక్టివిటీ సమస్యలను ఎదుర్కొంటోంది." : "The official government mandi server is experiencing connectivity issues."}</span>
-        </div>
-      </div>
-    `;
-  }
-
   filterMandiData();
 }
 
-function setMandiStatus(status) {
+function setMandiStatus(status, dateLabel = "") {
   const badge = document.getElementById("marketDataStatus");
   if (!badge) return;
   if (status === "live") {
     badge.textContent = currentLang === "te" ? "🟢 ప్రత్యక్ష ప్రభుత్వ డేటా" : "🟢 Live Government Data";
     badge.style.background = "#dcfce7";
     badge.style.color = "#166534";
-  } else if (status === "historical") {
-    badge.textContent = currentLang === "te" ? "🟡 సూచన మార్కెట్ డేటా · లైవ్ ఫీడ్ అందుబాటులో లేదు" : "🟡 Reference Market Data · Live feed unavailable";
+  } else if (status === "cached" || status === "historical") {
+    const suffix = dateLabel ? ` · ${dateLabel}` : "";
+    badge.textContent = currentLang === "te" ? `🟡 నిల్వ చేసిన వాస్తవ డేటా${suffix}` : `🟡 Cached Real Data${suffix}`;
     badge.style.background = "#fef3c7";
     badge.style.color = "#92400e";
   } else if (status === "demo") {
-    badge.textContent = currentLang === "te" ? "🟡 ప్రదర్శన డేటా (Demo)" : "🟡 Demo Market Data";
+    badge.textContent = currentLang === "te" ? "🟡 DEMO డేటా (DEMO_MODE=true)" : "🟡 DEMO Market Data (DEMO_MODE=true)";
     badge.style.background = "rgba(100, 116, 139, 0.1)";
     badge.style.color = "#64748b";
   } else {
-    badge.textContent = currentLang === "te" ? "🔴 మండి సమాచారం అందుబాటులో లేదు" : "🔴 Mandi Data Temporarily Unavailable";
+    badge.textContent = currentLang === "te" ? "🔴 మండి సమాచారం అందుబాటులో లేదు" : "🔴 Mandi Data Unavailable";
     badge.style.background = "#fee2e2";
     badge.style.color = "#991b1b";
   }
@@ -3191,14 +3878,19 @@ function getSafeMandiMessage(message) {
 const retryMandiPricesBtn = document.getElementById("retryMandiPricesBtn");
 if (retryMandiPricesBtn) {
   retryMandiPricesBtn.addEventListener("click", () => {
-    if (!registeredFarmer) return;
+    const marketSel = document.getElementById("filter-mandi-market");
+    const commSel = document.getElementById("filter-mandi-commodity");
+    const cropVal = (commSel && commSel.value !== "All" ? commSel.value : "") || (registeredFarmer?.crop_type) || "All";
+    const mktVal = marketSel && marketSel.value !== "All" ? marketSel.value : "";
     retryMandiPricesBtn.disabled = true;
     retryMandiPricesBtn.textContent = currentLang === "te" ? "ధరలను రిఫ్రెష్ చేస్తోంది..." : "Refreshing official prices...";
     loadMandiMarketData(
-      registeredFarmer.crop_type || "Rice",
-      registeredFarmer.latitude || detectedLat || 14.4426,
-      registeredFarmer.longitude || detectedLon || 79.9865,
-      registeredFarmer.location || ""
+      cropVal,
+      registeredFarmer?.latitude || detectedLat || 14.4426,
+      registeredFarmer?.longitude || detectedLon || 79.9865,
+      registeredFarmer?.location || "",
+      mktVal || (registeredFarmer?.district || ""),
+      mktVal
     ).finally(() => {
       retryMandiPricesBtn.disabled = false;
       retryMandiPricesBtn.innerHTML = currentLang === "te" ? '<i class="fa-solid fa-rotate"></i> మళ్ళీ ప్రయత్నించండి' : '<i class="fa-solid fa-rotate"></i> Retry official prices';
@@ -3206,115 +3898,269 @@ if (retryMandiPricesBtn) {
   });
 }
 
+const uploadMandiCsvBtn = document.getElementById("uploadMandiCsvBtn");
+const mandiCsvFileInput = document.getElementById("mandiCsvFileInput");
+if (uploadMandiCsvBtn && mandiCsvFileInput) {
+  uploadMandiCsvBtn.addEventListener("click", () => mandiCsvFileInput.click());
+  mandiCsvFileInput.addEventListener("change", async () => {
+    const file = mandiCsvFileInput.files?.[0];
+    if (!file) return;
+    uploadMandiCsvBtn.disabled = true;
+    const origHtml = uploadMandiCsvBtn.innerHTML;
+    uploadMandiCsvBtn.textContent = currentLang === "te" ? "CSV లోడ్ అవుతోంది..." : "Importing CSV...";
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${BACKEND_URL}/api/mandi/import-csv`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Failed to import CSV.");
+        return;
+      }
+      const marketSel = document.getElementById("filter-mandi-market");
+      const commSel = document.getElementById("filter-mandi-commodity");
+      const cropVal = (commSel && commSel.value !== "All" ? commSel.value : "") || (registeredFarmer?.crop_type) || "All";
+      const mktVal = marketSel && marketSel.value !== "All" ? marketSel.value : "";
+      await loadMandiMarketData(
+        cropVal,
+        registeredFarmer?.latitude || detectedLat || 14.4426,
+        registeredFarmer?.longitude || detectedLon || 79.9865,
+        registeredFarmer?.location || "",
+        mktVal || (registeredFarmer?.district || ""),
+        mktVal
+      );
+      loadMandiForecast(cropVal === "All" ? (registeredFarmer?.crop_type || "Rice") : cropVal);
+      alert(currentLang === "te"
+        ? `${data.imported_count} అధికారిక మండి రికార్డులు విజయవంతంగా లోడ్ అయ్యాయి!`
+        : `Imported ${data.imported_count} official mandi records cleanly!`);
+    } catch (err) {
+      alert("CSV import error: " + err.message);
+    } finally {
+      uploadMandiCsvBtn.disabled = false;
+      uploadMandiCsvBtn.innerHTML = origHtml;
+      mandiCsvFileInput.value = "";
+    }
+  });
+}
+
 // ---------- AI PROFIT CALCULATOR STATE ----------
-document.getElementById("calculateProfitBtn").addEventListener("click", () => {
-  const acres = parseFloat(document.getElementById("calc-acres").value) || 1;
-  const body = document.getElementById("calc-results-body");
-  if (!body) return;
+const calculateProfitBtn = document.getElementById("calculateProfitBtn");
+if (calculateProfitBtn) {
+  calculateProfitBtn.addEventListener("click", async () => {
+    const acresInputEl = document.getElementById("calc-acres");
+    const rawAcres = acresInputEl ? parseFloat(acresInputEl.value) : NaN;
+    const acres = Number.isFinite(rawAcres) && rawAcres > 0
+      ? rawAcres
+      : (parseFloat(registeredFarmer?.land_size_acres) || null);
+    const body = document.getElementById("calc-results-body");
+    const assumptionsBox = document.getElementById("profitAssumptionsBox");
+    if (!body) return;
 
-  const profile = registeredFarmer || {
-    location: detectedLocationName || "Andhra Pradesh",
-    land_size_acres: acres,
-    soil_type: "Loamy",
-    soil_ph: 6.5,
-    water_availability: "Medium",
-    irrigation_method: "borewell"
-  };
+    const isTe = currentLang === "te";
+    if (!acres || acres <= 0) {
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:#b45309;">${isTe ? "దయచేసి భూమి విస్తీర్ణం (ఎకరాలు) నమోదు చేయండి లేదా మీ ప్రొఫైల్ పూర్తి చేయండి." : "Please enter land size (acres) or save it in your profile to calculate total crop profit."}</td></tr>`;
+      if (assumptionsBox) assumptionsBox.style.display = "none";
+      return;
+    }
 
-  // Temporarily override land size in profile to match user input
-  profile.land_size_acres = acres;
+    const activeSeason = document.getElementById("calc-season")?.value || registeredFarmer?.season || "";
+    const customCostVal = parseFloat(document.getElementById("calc-custom-cost")?.value);
+    const customYieldVal = parseFloat(document.getElementById("calc-custom-yield")?.value);
+    const customPriceVal = parseFloat(document.getElementById("calc-custom-price")?.value);
+    body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">${isTe ? "డాక్యుమెంట్ చేసిన పట్టికల నుండి లెక్కిస్తోంది..." : "Evaluating documented crop_suitability.csv & crop_economics.csv..."}</td></tr>`;
 
-  const weather = latestWeatherState || {
-    temp: 28,
-    humidity: 75,
-    rainfall: 850,
-    status: "reference"
-  };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
 
-  const activeSeason = document.getElementById("calc-season")?.value || "kharif";
-  const activeSeasonNorm = activeSeason.charAt(0).toUpperCase() + activeSeason.slice(1).toLowerCase();
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/advisor/profit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getFarmerAuthHeaders()
+        },
+        body: JSON.stringify({
+          acres,
+          season: activeSeason,
+          location: registeredFarmer?.location || detectedLocationName || "",
+          district: registeredFarmer?.district || "",
+          soil_type: registeredFarmer?.soil_type || "",
+          soil_ph: registeredFarmer?.soil_ph ?? "",
+          water_availability: registeredFarmer?.water_availability || "",
+          custom_cost_per_acre: Number.isFinite(customCostVal) && customCostVal > 0 ? customCostVal : null,
+          custom_yield_qtl_per_acre: Number.isFinite(customYieldVal) && customYieldVal > 0 ? customYieldVal : null,
+          custom_price_per_qtl: Number.isFinite(customPriceVal) && customPriceVal > 0 ? customPriceVal : null,
+          lang: currentLang
+        }),
+        signal: controller.signal
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Profit evaluation failed");
 
-  // Evaluate all crops in the knowledge base
-  const evaluationList = [];
-  Object.keys(CROP_KNOWLEDGE_BASE).forEach(cropName => {
-    let price = getMandiPriceForCrop(cropName);
-    const evaluation = CropEngine.evaluateCrop(cropName, profile, weather, price, acres);
-    if (evaluation) {
-      evaluationList.push(evaluation);
+      const allCrops = Array.isArray(data.all_crops) ? data.all_crops : [];
+      const bestCrop = data.best_crop;
+
+      body.innerHTML = "";
+      if (allCrops.length === 0) {
+        body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">No crops returned.</td></tr>`;
+        return;
+      }
+
+      // Suitable crops ordered first by score, unsuitable listed honestly afterwards with reason
+      const ordered = [...(data.recommended_crops || []), ...(data.excluded_crops || [])];
+
+      ordered.forEach(item => {
+        const econ = item.economics || {};
+        const tr = document.createElement("tr");
+        const isBest = bestCrop && bestCrop.crop === item.crop && item.suitable;
+        if (isBest) {
+          tr.className = "best-performer";
+          tr.style.cssText = "background-color: var(--primary-glow); border-left: 4px solid var(--primary);";
+        } else if (!item.suitable) {
+          tr.style.opacity = "0.78";
+        }
+
+        const cropNameTranslated = isTe ? translateMandiTerm(item.crop) : item.crop;
+        const winnerSuffix = isBest ? (isTe ? " 🏆 (అనుకూల ఎంపిక)" : " 🏆 (Suitable choice)") : "";
+        const verTag = `<small style="display:inline-block; margin-left:4px; padding:1px 5px; border-radius:4px; background:#fef3c7; color:#92400e;">${item.verification_status || "UNVERIFIED"}</small>`;
+        const suitCell = item.suitable
+          ? `<span style="color:#15803d; font-weight:600;">✓ Suitable (${item.suitability_score}%)</span>`
+          : `<span style="color:#b91c1c; font-weight:600;">✕ Not Suitable</span><br><small>${item.reason}</small>`;
+
+        tr.innerHTML = `
+          <td><strong>${item.icon || "🌱"} ${cropNameTranslated}${winnerSuffix}</strong> ${verTag}</td>
+          <td style="font-size:11px;">${suitCell}</td>
+          <td>${econ.cost_display || "no cost data"}</td>
+          <td>${econ.yield_display || "no cost data"}</td>
+          <td>${econ.revenue_display || "no cost data"}</td>
+          <td class="net-profit-val" style="font-weight:600;">${econ.profit_display || "no cost data"}</td>
+          <td style="font-weight:600; color: var(--primary);">${econ.profit_range_display || "no cost data"}</td>
+          <td>${econ.margin_display || "no cost data"}</td>
+        `;
+        body.appendChild(tr);
+      });
+
+      const bEcon = bestCrop?.economics || {};
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt("breakdown-land", `${acres} ${isTe ? "ఎకరాలు" : "acres"}`);
+      setTxt("breakdown-season", activeSeason || "—");
+      setTxt("breakdown-crop", bestCrop ? `${isTe ? translateMandiTerm(bestCrop.crop) : bestCrop.crop} (${bestCrop.verification_status})` : "No suitable crop");
+      setTxt("breakdown-yield", bEcon.yield_display || "no cost data");
+      setTxt("breakdown-price", bEcon.price_display || "Mandi price unavailable");
+      setTxt("breakdown-cost", bEcon.cost_display || "no cost data");
+      setTxt("breakdown-revenue", bEcon.revenue_display || "no cost data");
+      setTxt("breakdown-profit", bEcon.profit_display || "no cost data");
+      setTxt("breakdown-range", bEcon.profit_range_display || "no cost data");
+      setTxt(
+        "breakdown-source",
+        bEcon.source
+          ? `${bEcon.source} (${bEcon.year || "n/a"}) + ${bEcon.price_source || "AGMARKNET"}`
+          : "data/crop_suitability.csv (UNVERIFIED) & data/crop_economics.csv (no cost data)"
+      );
+    } catch (err) {
+      console.error("Profit evaluation error:", err);
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">Failed to evaluate crop profit. Please retry.</td></tr>`;
+    } finally {
+      clearTimeout(timer);
     }
   });
+}
 
-  // Sort by suitability descending
-  evaluationList.sort((a, b) => b.suitability - a.suitability);
+const useRefEstimatesBtn = document.getElementById("useRefEstimatesBtn");
+if (useRefEstimatesBtn) {
+  useRefEstimatesBtn.addEventListener("click", () => {
+    const isTe = currentLang === "te";
+    const acresInputEl = document.getElementById("calc-acres");
+    const rawAcres = acresInputEl ? parseFloat(acresInputEl.value) : NaN;
+    const acres = Number.isFinite(rawAcres) && rawAcres > 0
+      ? rawAcres
+      : (parseFloat(registeredFarmer?.land_size_acres) || 1.0);
+    if (acresInputEl && !acresInputEl.value) acresInputEl.value = acres;
+    const activeSeasonRaw = document.getElementById("calc-season")?.value || registeredFarmer?.season || "kharif";
+    const activeSeason = activeSeasonRaw.charAt(0).toUpperCase() + activeSeasonRaw.slice(1).toLowerCase();
+    const customCostVal = parseFloat(document.getElementById("calc-custom-cost")?.value);
+    const customYieldVal = parseFloat(document.getElementById("calc-custom-yield")?.value);
+    const customPriceVal = parseFloat(document.getElementById("calc-custom-price")?.value);
+    const body = document.getElementById("calc-results-body");
+    const assumptionsBox = document.getElementById("profitAssumptionsBox");
+    if (!body) return;
 
-  if (evaluationList.length === 0) return;
+    const weather = latestWeatherState || { temp: 28, humidity: 70, rainfall: 800 };
+    const profile = { ...(registeredFarmer || {}), season: activeSeason, land_size_acres: acres };
+    const evals = Object.keys(CROP_SEASONAL_DATA)
+      .map(crop => {
+        const mPrice = Number.isFinite(customPriceVal) && customPriceVal > 0 ? customPriceVal : getMandiPriceForCrop(crop);
+        const ev = CropEngine.evaluateCrop(crop, profile, weather, mPrice, acres);
+        if (Number.isFinite(customCostVal) && customCostVal > 0 && Number.isFinite(customYieldVal) && customYieldVal > 0) {
+          const yMin = Math.round(customYieldVal * 0.9 * acres * 10) / 10;
+          const yMax = Math.round(customYieldVal * 1.1 * acres * 10) / 10;
+          const tCost = Math.round(customCostVal * acres);
+          const rMin = Math.round(yMin * mPrice);
+          const rMax = Math.round(yMax * mPrice);
+          const pMin = rMin - tCost;
+          const pMax = rMax - tCost;
+          ev.yieldRange = { expectedYieldMin: yMin, expectedYieldMax: yMax };
+          ev.financials = {
+            costPerAcre: customCostVal,
+            totalCost: tCost,
+            revenueMin: rMin,
+            revenueMax: rMax,
+            profitMin: pMin,
+            profitMax: pMax,
+            profitMarginMin: rMin > 0 ? Number(((pMin / rMin) * 100).toFixed(1)) : 0,
+            profitMarginMax: rMax > 0 ? Number(((pMax / rMax) * 100).toFixed(1)) : 0,
+            profitRangeMin: Math.round(rMin * 0.95 * 0.9 - tCost * 1.05),
+            profitRangeMax: Math.round(rMax * 1.05 * 1.1 - tCost * 0.95),
+          };
+        }
+        return ev;
+      })
+      .sort((a, b) => b.financials.profitMax - a.financials.profitMax);
 
-  const isTe = currentLang === "te";
-  const winnerCrop = evaluationList[0];
+    body.innerHTML = "";
+    evals.forEach((ev, idx) => {
+      const fin = ev.financials;
+      const tr = document.createElement("tr");
+      const isBest = idx === 0;
+      if (isBest) {
+        tr.className = "best-performer";
+        tr.style.cssText = "background-color: var(--primary-glow); border-left: 4px solid var(--primary);";
+      }
+      tr.innerHTML = `
+        <td><strong>${ev.icon || "🌱"} ${isTe ? translateMandiTerm(ev.crop) : ev.crop}${isBest ? " 🏆" : ""}</strong> <small style="display:inline-block; margin-left:4px; padding:1px 5px; border-radius:4px; background:#fef3c7; color:#92400e;">UNVERIFIED ESTIMATE</small></td>
+        <td style="font-size:11px;"><span style="color:#15803d; font-weight:600;">${ev.suitability}% Match</span></td>
+        <td>₹${fin.totalCost.toLocaleString()}</td>
+        <td>${ev.yieldRange.expectedYieldMin}–${ev.yieldRange.expectedYieldMax} Qtl</td>
+        <td>₹${fin.revenueMin.toLocaleString()}–₹${fin.revenueMax.toLocaleString()}</td>
+        <td class="net-profit-val" style="font-weight:600;">₹${fin.profitMin.toLocaleString()}–₹${fin.profitMax.toLocaleString()}</td>
+        <td style="font-weight:600; color:var(--primary);">₹${fin.profitRangeMin.toLocaleString()} – ₹${fin.profitRangeMax.toLocaleString()}</td>
+        <td>${fin.profitMarginMin}%–${fin.profitMarginMax}%</td>
+      `;
+      body.appendChild(tr);
+    });
 
-  body.innerHTML = "";
-  evaluationList.forEach((e, idx) => {
-    const tr = document.createElement("tr");
-    
-    // Highlight the best crop
-    if (idx === 0) {
-      tr.className = "best-performer";
-      tr.style.cssText = "background-color: var(--primary-glow); border-left: 4px solid var(--primary);";
+    if (assumptionsBox) {
+      assumptionsBox.innerHTML = `<strong>Regional Baseline Estimate (Unverified):</strong> Computed for <strong>${acres} acre(s)</strong> (${activeSeason}) using baseline agronomic planning cost/yield figures and reference mandi prices. Supply verified DES/ANGRAU figures in <code>data/crop_economics.csv</code> or enter custom Cost/Yield/Price on the left.`;
+      assumptionsBox.style.display = "block";
     }
 
-    const cropNameTranslated = isTe ? translateMandiTerm(e.crop) : e.crop;
-    const winnerSuffix = isTe ? " 🏆 (ఉత్తమ ఎంపిక)" : " 🏆 (Best choice)";
-    const cropLabel = `${e.icon} ${cropNameTranslated}${idx === 0 ? winnerSuffix : ""}`;
-    
-    const costText = `₹${e.financials.totalCost.toLocaleString()}`;
-    const yieldText = `${e.yieldRange.expectedYieldMin}–${e.yieldRange.expectedYieldMax} ${isTe ? "క్వింటాళ్ళు" : "Quintals"}`;
-    const revenueText = `₹${e.financials.revenueMin.toLocaleString()}–₹${e.financials.revenueMax.toLocaleString()}`;
-    const profitText = `₹${e.financials.profitMin.toLocaleString()}–₹${e.financials.profitMax.toLocaleString()}`;
-    const rangeText = `₹${e.financials.profitRangeMin.toLocaleString()} – ₹${e.financials.profitRangeMax.toLocaleString()}`;
-    const marginText = `${e.financials.profitMarginMin}%–${e.financials.profitMarginMax}%`;
-
-    tr.innerHTML = `
-      <td><strong>${cropLabel}</strong></td>
-      <td>${costText}</td>
-      <td>${yieldText}</td>
-      <td>${revenueText}</td>
-      <td class="net-profit-val" style="font-weight:600;">${profitText}</td>
-      <td style="font-weight:600; color: var(--primary);">${rangeText}</td>
-      <td>${marginText}</td>
-    `;
-    body.appendChild(tr);
+    const best = evals[0];
+    if (best) {
+      const fin = best.financials;
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt("breakdown-land", `${acres} acres`);
+      setTxt("breakdown-season", activeSeason);
+      setTxt("breakdown-crop", `${isTe ? translateMandiTerm(best.crop) : best.crop} (Unverified Baseline)`);
+      setTxt("breakdown-yield", `${best.yieldRange.expectedYieldMin}–${best.yieldRange.expectedYieldMax} Quintals`);
+      setTxt("breakdown-price", `₹${best.mandiPrice.toLocaleString()}/Qtl (Reference)`);
+      setTxt("breakdown-cost", `₹${fin.totalCost.toLocaleString()}`);
+      setTxt("breakdown-revenue", `₹${fin.revenueMin.toLocaleString()}–₹${fin.revenueMax.toLocaleString()}`);
+      setTxt("breakdown-profit", `₹${fin.profitMin.toLocaleString()}–₹${fin.profitMax.toLocaleString()}`);
+      setTxt("breakdown-range", `₹${fin.profitRangeMin.toLocaleString()} – ₹${fin.profitRangeMax.toLocaleString()}`);
+      setTxt("breakdown-source", "Regional Agronomic Baseline (Unverified Reference)");
+    }
   });
-
-  // Populate "How was this estimate calculated?" details dynamically for the best crop choice
-  const breakdownLand = document.getElementById("breakdown-land");
-  const breakdownSeason = document.getElementById("breakdown-season");
-  const breakdownCrop = document.getElementById("breakdown-crop");
-  const breakdownYield = document.getElementById("breakdown-yield");
-  const breakdownPrice = document.getElementById("breakdown-price");
-  const breakdownCost = document.getElementById("breakdown-cost");
-  const breakdownRevenue = document.getElementById("breakdown-revenue");
-  const breakdownProfit = document.getElementById("breakdown-profit");
-  const breakdownRange = document.getElementById("breakdown-range");
-  const breakdownSource = document.getElementById("breakdown-source");
-
-  if (breakdownLand) breakdownLand.textContent = `${acres} ${isTe ? "ఎకరాలు" : "acres"}`;
-  if (breakdownSeason) breakdownSeason.textContent = activeSeasonNorm;
-  if (breakdownCrop) breakdownCrop.textContent = isTe ? translateMandiTerm(winnerCrop.crop) : winnerCrop.crop;
-  if (breakdownYield) breakdownYield.textContent = `${winnerCrop.yieldRange.yieldPerAcreMin}–${winnerCrop.yieldRange.yieldPerAcreMax} Qtl/acre`;
-  if (breakdownPrice) breakdownPrice.textContent = `₹${winnerCrop.mandiPrice.toLocaleString()} / Qtl`;
-  if (breakdownCost) breakdownCost.textContent = `₹${winnerCrop.financials.costPerAcre.toLocaleString()} / acre (Total: ₹${winnerCrop.financials.totalCost.toLocaleString()})`;
-  if (breakdownRevenue) breakdownRevenue.textContent = `₹${winnerCrop.financials.revenueMin.toLocaleString()} – ₹${winnerCrop.financials.revenueMax.toLocaleString()}`;
-  if (breakdownProfit) breakdownProfit.textContent = `₹${winnerCrop.financials.profitMin.toLocaleString()} – ₹${winnerCrop.financials.profitMax.toLocaleString()}`;
-  if (breakdownRange) breakdownRange.textContent = `₹${winnerCrop.financials.profitRangeMin.toLocaleString()} – ₹${winnerCrop.financials.profitRangeMax.toLocaleString()}`;
-  
-  if (breakdownSource) {
-    if (activeMandiData && !activeMandiData.isDemo) {
-      breakdownSource.textContent = "AGMARKNET / Gov India Daily Mandi Prices";
-    } else {
-      breakdownSource.textContent = "Reference Agricultural Data (Historical/Demo)";
-    }
-  }
-});
+}
 
 // ---------- DOCTOR CROP & MULTIMODAL REMEDIES ----------
 let doctorRecorder = null;
@@ -3940,12 +4786,16 @@ async function runLocalDiseaseDiagnosis(imageFile) {
   }
 
   // Validate crop compatibility against active filter (if strict/supported)
+  const hintForChilli = `${activeCropFilter} ${registeredCrop}`.toLowerCase();
+  const isChilliLeafCurlCnn = maxIdx === 35 && (hintForChilli.includes("chilli") || hintForChilli.includes("chili") || hintForChilli.includes("pepper") || hintForChilli.includes("capsicum"));
   let isCropMatch = true;
-  if (activeCropFilter && activeCropFilter.trim().toLowerCase() !== "other") {
+  if (isChilliLeafCurlCnn) {
+    isCropMatch = true;
+  } else if (activeCropFilter && activeCropFilter.trim().toLowerCase() !== "other") {
     isCropMatch = isCropCompatible(activeCropFilter, predictedCropName);
   }
 
-  const confidenceThreshold = 0.65;
+  const confidenceThreshold = 0.45;
   const isLowConfidence = maxVal < confidenceThreshold;
 
   // Handle low-confidence or crop mismatch cases
@@ -3957,15 +4807,16 @@ async function runLocalDiseaseDiagnosis(imageFile) {
       msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf, expected ${activeCropFilter}).`;
       msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ ఎంచుకున్న పంట ${translateMandiTerm(activeCropFilter)}).`;
     } else {
-      msgEn = "Unable to confidently identify disease (low model confidence score).";
-      msgTe = "వ్యాధిని గుర్తించలేకపోయాము (అల్ప నమ్మక స్థాయి).";
+      msgEn = "Low model confidence score — please upload a clearer close-up of the affected leaf.";
+      msgTe = "నమ్మక స్థాయి తక్కువగా ఉంది — దయచేసి వ్యాధి సోకిన ఆకు స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.";
     }
 
     return {
+      model_ready: true,
       diagnosis_state: "uncertain",
       crop_name: null,
       disease_label: null,
-      confidence: null,
+      confidence: maxVal,
       symptoms: isTe ? "లక్షణాలు అందుబాటులో లేవు." : "Symptoms unavailable.",
       causes: "—",
       treatment: "—",
@@ -3980,12 +4831,19 @@ async function runLocalDiseaseDiagnosis(imageFile) {
 
   const confidenceLevel = maxVal >= 0.85 ? "high" : "moderate";
   const noteSuffix = unsupportedProfileNotice ? ` ${unsupportedProfileNotice}` : "";
+  const finalCropName = isChilliLeafCurlCnn
+    ? (isTe ? "మిరప (Chilli / Pepper)" : "Chilli / Pepper")
+    : (isTe ? classData.crop.te : classData.crop.en);
+  const finalDiseaseLabel = isChilliLeafCurlCnn
+    ? (isTe ? "మిరప — ఆకు ముడత తెగులు (Chilli Leaf Curl Disease)" : "Chilli — Leaf Curl Disease (Begomovirus)")
+    : (isTe ? classData.disease.te : classData.disease.en);
 
   return {
+    model_ready: true,
     diagnosis_state: confidenceLevel,
     model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
-    crop_name: isTe ? classData.crop.te : classData.crop.en,
-    disease_label: isTe ? classData.disease.te : classData.disease.en,
+    crop_name: finalCropName,
+    disease_label: finalDiseaseLabel,
     confidence: maxVal,
     symptoms: isTe ? classData.symptoms.te : classData.symptoms.en,
     causes: isTe ? classData.causes.te : classData.causes.en,
@@ -4005,12 +4863,26 @@ const modelToggleCnnBtn = document.getElementById("modelToggleCnnBtn");
 
 async function refreshVitAvailabilityBanner() {
   const banner = document.getElementById("vitAvailabilityBanner");
-  if (!banner) return;
+  const vitLoadedEl = document.getElementById("doctorVitLoadedText");
+  const vitMetaEl = document.getElementById("doctorVitMetaText");
+  const activeModelEl = document.getElementById("doctorActiveModelText");
   const isTe = currentLang === "te";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+
   try {
-    const res = await fetch(`${BACKEND_URL}/api/vit-status`);
-    if (!res.ok) return;
+    const res = await fetch(`${BACKEND_URL}/api/vit-status`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const status = await res.json();
+
+    const onnxPath = status.onnx_path || "models/vit_plant_disease.onnx";
+    const metaPath = status.metadata_path || "models/vit_metadata.json";
+    const metaTag = status.metadata_exists
+      ? (isTe
+          ? `${metaPath} (లోడ్ అయింది ✅${status.conformal_calibrated ? ", Conformal" : ""}${status.ood_calibrated ? ", OOD" : ""})`
+          : `${metaPath} (Loaded ✅${status.conformal_calibrated ? ", Conformal calibrated" : ""}${status.ood_calibrated ? ", OOD calibrated" : ""})`)
+      : (isTe ? `${metaPath} (లభ్యం కాలేదు ❌)` : `${metaPath} (Not present ❌)`);
+
     if (!status.model_ready) {
       if (!doctorUserPickedModel && selectedDoctorModel === "vit") {
         selectedDoctorModel = "cnn";
@@ -4019,15 +4891,54 @@ async function refreshVitAvailabilityBanner() {
           modelToggleCnnBtn.className = "btn primary-btn";
         }
       }
-      banner.style.display = "block";
-      banner.textContent = isTe
-        ? "గమనిక: ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా లేదు కాబట్టి స్వయంచాలకంగా CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది."
-        : "Note: ViT ONNX file (models/vit_plant_disease.onnx) is not present yet — using CNN Baseline (Browser TF.js) automatically.";
+      if (vitLoadedEl) {
+        vitLoadedEl.textContent = isTe
+          ? `లోడ్ కాలేదు ❌ (${onnxPath})`
+          : `Not loaded ❌ (${onnxPath})`;
+      }
+      if (vitMetaEl) vitMetaEl.textContent = metaTag;
+      if (activeModelEl) {
+        activeModelEl.textContent = isTe
+          ? "CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది"
+          : "Using CNN Baseline (Browser TF.js — ViT ONNX not loaded)";
+      }
+      if (banner) {
+        banner.style.display = "block";
+        banner.textContent = isTe
+          ? `గమనిక: ViT ONNX మోడల్ ఫైల్ (${onnxPath}) ఇంకా లేదు కాబట్టి CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది.`
+          : `Note: ViT ONNX file (${onnxPath}) is not loaded — using CNN Baseline (Browser TF.js). Train & export via Colab (see README).`;
+      }
     } else {
-      banner.style.display = selectedDoctorModel === "vit" ? "none" : "none";
+      if (vitLoadedEl) {
+        vitLoadedEl.textContent = isTe
+          ? `లోడ్ అయింది ✅ (${onnxPath})`
+          : `Loaded ✅ (${onnxPath} · ${status.architecture || "ViT ONNX"})`;
+      }
+      if (vitMetaEl) vitMetaEl.textContent = metaTag;
+      if (activeModelEl) {
+        activeModelEl.textContent = selectedDoctorModel === "vit"
+          ? (isTe ? "ViT (ONNX + అటెన్షన్)" : "Using ViT (ONNX + Attention)")
+          : (isTe ? "CNN బేస్‌లైన్ (Browser TF.js)" : "Using CNN Baseline (Browser TF.js)");
+      }
+      if (banner) banner.style.display = "none";
     }
   } catch (err) {
     console.warn("ViT status check failed:", err);
+    if (vitLoadedEl) vitLoadedEl.textContent = isTe ? "స్థితి తనిఖీ విఫలమైంది" : "Status check failed";
+    if (vitMetaEl) vitMetaEl.textContent = "models/vit_metadata.json (Unavailable)";
+    if (activeModelEl) {
+      activeModelEl.textContent = isTe
+        ? "CNN బేస్‌లైన్ (Browser TF.js) — ఫాల్‌బ్యాక్"
+        : "Using CNN Baseline (Browser TF.js) fallback";
+    }
+    if (banner) {
+      banner.style.display = "block";
+      banner.textContent = isTe
+        ? "ViT స్థితిని తనిఖీ చేయలేకపోయాము; CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది."
+        : "Could not verify ViT ONNX status; using CNN Baseline (Browser TF.js).";
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -4098,9 +5009,24 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
 
     if (imageFile) {
       if (selectedDoctorModel === "vit") {
+        const vitTargetMode = document.getElementById("doctorTargetCrop")?.value || "auto";
+        const vitCropFilter = vitTargetMode === "auto"
+          ? ""
+          : (vitTargetMode === "profile" ? (registeredFarmer?.crop_type || "") : vitTargetMode);
         formData.append("image", imageFile);
-        formData.append("registered_crop", registeredFarmer ? (registeredFarmer.crop_type || "") : "");
-        response = await fetch(`${BACKEND_URL}/api/vit-diagnose`, { method: "POST", body: formData });
+        formData.append("target_mode", vitTargetMode);
+        formData.append("registered_crop", vitCropFilter);
+        const diagCtrl = new AbortController();
+        const diagTimer = setTimeout(() => diagCtrl.abort(), 15000);
+        try {
+          response = await fetch(`${BACKEND_URL}/api/vit-diagnose`, {
+            method: "POST",
+            body: formData,
+            signal: diagCtrl.signal
+          });
+        } finally {
+          clearTimeout(diagTimer);
+        }
         const responseType = response.headers.get("content-type") || "";
         if (responseType.includes("application/json")) {
           data = await response.json();
@@ -4113,7 +5039,17 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
       }
     } else {
       formData.append("audio", audioBlob, "voice.webm");
-      response = await fetch(`${BACKEND_URL}/api/voice-query`, { method: "POST", body: formData });
+      const voiceCtrl = new AbortController();
+      const voiceTimer = setTimeout(() => voiceCtrl.abort(), 15000);
+      try {
+        response = await fetch(`${BACKEND_URL}/api/voice-query`, {
+          method: "POST",
+          body: formData,
+          signal: voiceCtrl.signal
+        });
+      } finally {
+        clearTimeout(voiceTimer);
+      }
       const responseType = response.headers.get("content-type") || "";
       if (responseType.includes("application/json")) {
         data = await response.json();
@@ -4315,7 +5251,7 @@ function speakIVRResponse(response, onFinished = null) {
 
   latestIVRResponse = { ...response, language };
   if (repeatIVRReplyBtn) repeatIVRReplyBtn.style.display = "inline-flex";
-  document.getElementById("phone-call-status").textContent = "KrishakaSeva Assistant Speaking";
+  document.getElementById("phone-call-status").textContent = "Crop Decision Support Assistant Speaking";
   simulatorAudioPlayer.pause();
   simulatorAudioPlayer.onended = complete;
   simulatorAudioPlayer.onerror = speakInBrowser;
@@ -4352,7 +5288,7 @@ dialCallBtn.addEventListener("click", async () => {
   dialerKeypad.style.display = "grid";
   document.getElementById("phoneCallTimer").style.display = "block";
   document.getElementById("phone-call-status").textContent = "Ringing Helpline...";
-  simTranscriptBox.innerHTML = `<div class="ai-msg">Call established. Connected to KrishakaSeva Helpdesk...</div>`;
+  simTranscriptBox.innerHTML = `<div class="ai-msg">Call established. Connected to Crop Decision Support Helpdesk...</div>`;
   if (proactiveQuestionBarEl) proactiveQuestionBarEl.style.display = "none";
   
   resetChecklist();
@@ -4633,7 +5569,7 @@ async function sendMessageChat() {
   try {
     const res = await fetch(`${BACKEND_URL}/api/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getFarmerAuthHeaders(),
       body: JSON.stringify({
         message: text,
         history: chatHistory.slice(0, -1),
@@ -4652,6 +5588,10 @@ async function sendMessageChat() {
     
     if (res.ok) {
       const data = await res.json();
+      const chatStatusEl = document.querySelector("#chatWindow [data-translate-key='chat_status']");
+      if (chatStatusEl && data.rag_status_text) {
+        chatStatusEl.textContent = `Online · ${data.rag_status_text}`;
+      }
       const replyText = data.reply || (currentLang === "en" ? "Unable to generate a response right now. Please try again." : "సమాధానం పొందడంలో సమస్య ఏర్పడింది. దయచేసి మళ్లీ ప్రయత్నించండి.");
       const replySpan = document.createElement("div");
       replySpan.style.whiteSpace = "pre-line";
@@ -5461,7 +6401,7 @@ function renderDynamicDashboard() {
     data: {
       labels: seasonLabels,
       datasets: [{
-        label: currentLang === "te" ? 'दिगुबडी (क्विंटाళ్ళు/ఎకరం)' : 'Yield (quintals/acre)',
+        label: currentLang === "te" ? 'దిగుబడి (క్వింటాళ్లు/ఎకరం)' : 'Yield (quintals/acre)',
         data: yields,
         backgroundColor: '#f59e0b'
       }]
@@ -5949,7 +6889,7 @@ document.getElementById("triggerEmergencyBtn").addEventListener("click", () => {
 document.getElementById("signOutBtn").addEventListener("click", () => {
   const confirmMsg = currentLang === "te" 
     ? "మీరు ఖచ్చితంగా నిష్క్రమించాలనుకుంటున్నారా?" 
-    : "Are you sure you want to sign out from KṛṣakaSevā?";
+    : "Are you sure you want to sign out from A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity?";
   if (confirm(confirmMsg)) {
     localStorage.removeItem("krushakseva_phone");
     localStorage.removeItem("krushakseva_profile");
@@ -6055,39 +6995,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   toggleAnalyticsState();
   loadPublicConfig();
   refreshVitAvailabilityBanner();
-  
-  // Immediately request GPS permission on page land!
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      detectedLat = position.coords.latitude;
-      detectedLon = position.coords.longitude;
-      const geoResult = await reverseGeocode(detectedLat, detectedLon);
-      if (geoResult) {
-        detectedLocationName = geoResult.district || geoResult.village || geoResult.state;
-        document.getElementById("reg-state").value = geoResult.state;
-        document.getElementById("reg-district").value = geoResult.district;
-        document.getElementById("reg-mandal").value = geoResult.mandal;
-        document.getElementById("reg-village").value = geoResult.village;
-        document.getElementById("reg-pin").value = geoResult.pin;
-      }
-      
-      if (registeredFarmer) {
-        registeredFarmer.latitude = detectedLat;
-        registeredFarmer.longitude = detectedLon;
-        if (geoResult) {
-          registeredFarmer.location = `${geoResult.district}, ${geoResult.state}`;
-        }
-        updateDashboardWithProfile(registeredFarmer);
-      } else {
-        fetchWeatherForCoordinates(detectedLat, detectedLon);
-      }
-    }, error => {
-      console.log("Initial GPS request declined/failed. Fallback to button triggers.");
-    });
-  }
-  
-  // Restore the active session from localStorage.  Profiles are intentionally
-  // not fetched from the server because Vercel has no persistent filesystem.
+
+  // 1. Restore active session & authoritative SQLite profile/token first
   try {
     const savedPhone = localStorage.getItem("krushakseva_phone");
     const savedProfile = localStorage.getItem("krushakseva_profile");
@@ -6095,23 +7004,27 @@ window.addEventListener("DOMContentLoaded", async () => {
       registeredFarmer = JSON.parse(savedProfile);
       document.getElementById("auth-portal-box").style.display = "none";
       document.getElementById("farmerRegistrationForm").style.display = "none";
-      if (!farmerSessionToken) {
-        try {
-          const refreshRes = await fetch(`${BACKEND_URL}/api/farmer-profile/${normalizePhone(savedPhone)}`);
-          if (refreshRes.ok) {
-            const refreshed = await refreshRes.json();
-            saveLocalProfile(refreshed);
-          }
-        } catch (refreshErr) {
-          console.warn("Session token refresh skipped:", refreshErr);
+      try {
+        const refreshRes = await fetch(`${BACKEND_URL}/api/farmer-profile/${normalizePhone(savedPhone)}`);
+        if (refreshRes.ok) {
+          const refreshed = await refreshRes.json();
+          saveLocalProfile(refreshed);
         }
+      } catch (refreshErr) {
+        console.warn("Profile refresh skipped:", refreshErr);
       }
       updateDashboardWithProfile(registeredFarmer);
+      await loadAuthoritativeFarmerContext();
       switchTab("dashboard");
+    } else {
+      loadAuthoritativeFarmerContext();
     }
   } catch (e) {
     console.log("Auto-login error on reload:", e);
   }
+
+  // 2. Auto-detect GPS after profile restore so missing/unknown location persists cleanly to SQLite
+  autoDetectGpsLocation({ target: "both", persistIfLoggedIn: true });
 
   // Bind Extension Services search inputs
   const schemeSearchInput = document.getElementById("scheme-search-input");
@@ -6330,13 +7243,47 @@ function renderExtensionServices() {
     schemesList.appendChild(schemeDiv);
   });
 }
-// Open settings modal and pre-populate with current saved values
-document.getElementById("editProfileBtn").addEventListener("click", () => {
+// Open settings modal and pre-populate with current saved values (auto-detect GPS if location missing)
+function openEditProfileModal() {
   const profile = registeredFarmer || {};
-  document.getElementById("editCropType").value = profile.crop_type || "Tomato";
-  document.getElementById("editSoilType").value = profile.soil_type || "Alluvial";
-  document.getElementById("editSoilPH").value = profile.soil_ph ?? profile.soil_pH ?? 6.5;
-  document.getElementById("editWaterAvailability").value = profile.water_availability || "Medium";
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  };
+  const setSelectValCI = (id, val) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const target = String(val || "").trim().toLowerCase();
+    if (!target) {
+      el.value = "";
+      return;
+    }
+    const match = Array.from(el.options).find(o => String(o.value).trim().toLowerCase() === target);
+    el.value = match ? match.value : val;
+  };
+  const cleanLoc = (profile.location && !["unknown", "not provided", "unspecified"].includes(String(profile.location).trim().toLowerCase()))
+    ? profile.location
+    : "";
+  setVal("editFarmerName", profile.name || "");
+  setVal("editLocation", cleanLoc);
+  setVal("editLatitude", profile.latitude ?? "");
+  setVal("editLongitude", profile.longitude ?? "");
+  setVal("editDistrict", profile.district || "");
+  setVal("editMandal", profile.mandal || "");
+  setVal("editLandSize", profile.land_size_acres ?? "");
+  setSelectValCI("editSeason", profile.season || "");
+  setSelectValCI("editIrrigationMethod", profile.irrigation_method || "");
+  setSelectValCI("editCropType", profile.crop_type || "");
+  setSelectValCI("editSoilType", profile.soil_type || "");
+  setVal("editSoilPH", profile.soil_ph ?? profile.soil_pH ?? "");
+  setSelectValCI("editWaterAvailability", profile.water_availability || "");
+  const gpsStatusEl = document.getElementById("editGpsStatus");
+  if (gpsStatusEl) {
+    gpsStatusEl.textContent = cleanLoc && profile.latitude != null
+      ? `Saved coordinates: ${Number(profile.latitude).toFixed(4)}, ${Number(profile.longitude).toFixed(4)}`
+      : "";
+    gpsStatusEl.style.color = "#475569";
+  }
   const editConsent = document.getElementById("editConsentCheckbox");
   const editOptIn = document.getElementById("editOptInCheckbox");
   const tsBox = document.getElementById("editConsentTimestamps");
@@ -6348,24 +7295,79 @@ document.getElementById("editProfileBtn").addEventListener("click", () => {
     tsBox.textContent = [cTs, oTs].filter(Boolean).join(" | ");
   }
   document.getElementById("editProfileModal").style.display = "block";
+  if (!cleanLoc || profile.latitude == null || profile.longitude == null) {
+    autoDetectGpsLocation({ target: "edit", persistIfLoggedIn: false });
+  }
+}
+
+document.getElementById("editProfileBtn").addEventListener("click", openEditProfileModal);
+document.getElementById("openCompleteProfileLink")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  openEditProfileModal();
+});
+document.getElementById("advisorCompleteProfileLink")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  openEditProfileModal();
+});
+document.getElementById("retryAdvisorEnvBtn")?.addEventListener("click", () => {
+  loadAuthoritativeFarmerContext({ forceRefresh: true });
 });
 
 // Close settings modal
-document.getElementById("closeEditProfileModal").addEventListener("click", () => {
-  document.getElementById("editProfileModal").style.display = "none";
+document.getElementById("closeEditProfileModal")?.addEventListener("click", () => {
+  const modal = document.getElementById("editProfileModal");
+  if (modal) modal.style.display = "none";
 });
 
 // Save settings updates cleanly to storage/backend and recalculate dashboard scores
-document.getElementById("editProfileForm").addEventListener("submit", async (e) => {
+document.getElementById("editProfileForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   
   if (!registeredFarmer) registeredFarmer = {};
-  
-  registeredFarmer.crop_type = document.getElementById("editCropType").value;
-  registeredFarmer.soil_type = document.getElementById("editSoilType").value;
-  registeredFarmer.soil_ph = parseFloat(document.getElementById("editSoilPH").value) || 6.5;
+  if (!registeredFarmer.phone) {
+    const savedPhone = localStorage.getItem("krushakseva_phone");
+    if (savedPhone) registeredFarmer.phone = normalizePhone(savedPhone);
+  }
+
+  const getVal = (id) => (document.getElementById(id)?.value || "").trim();
+  const prevLoc = String(registeredFarmer.location || "").trim();
+  const newLoc = getVal("editLocation");
+  const editLatVal = parseFloat(getVal("editLatitude"));
+  const editLonVal = parseFloat(getVal("editLongitude"));
+  const gpsChangedLoc = Number.isFinite(editLatVal) && Number.isFinite(editLonVal) && newLoc;
+
+  if (gpsChangedLoc) {
+    registeredFarmer.latitude = editLatVal;
+    registeredFarmer.longitude = editLonVal;
+  } else if (newLoc !== prevLoc) {
+    delete registeredFarmer.latitude;
+    delete registeredFarmer.longitude;
+    delete registeredFarmer.lat;
+    delete registeredFarmer.lon;
+  }
+
+  registeredFarmer.name = getVal("editFarmerName");
+  registeredFarmer.location = newLoc;
+  const distVal = getVal("editDistrict");
+  const mandalVal = getVal("editMandal");
+  if (distVal) {
+    registeredFarmer.district = distVal;
+  } else if (newLoc && newLoc !== prevLoc) {
+    const locParts = newLoc.split(",").map(s => s.trim()).filter(Boolean);
+    registeredFarmer.district = locParts.length >= 2 ? locParts[locParts.length - 2] : (locParts[0] || "");
+  }
+  if (mandalVal) registeredFarmer.mandal = mandalVal;
+
+  const acresNum = parseFloat(getVal("editLandSize"));
+  registeredFarmer.land_size_acres = Number.isFinite(acresNum) && acresNum > 0 ? acresNum : null;
+  registeredFarmer.season = getVal("editSeason");
+  registeredFarmer.irrigation_method = getVal("editIrrigationMethod");
+  registeredFarmer.crop_type = getVal("editCropType");
+  registeredFarmer.soil_type = getVal("editSoilType");
+  const phNum = parseFloat(getVal("editSoilPH"));
+  registeredFarmer.soil_ph = Number.isFinite(phNum) ? phNum : null;
   delete registeredFarmer.soil_pH;
-  registeredFarmer.water_availability = document.getElementById("editWaterAvailability").value;
+  registeredFarmer.water_availability = getVal("editWaterAvailability");
   const editConsentEl = document.getElementById("editConsentCheckbox");
   const editOptInEl = document.getElementById("editOptInCheckbox");
   if (editConsentEl) registeredFarmer.consent = Boolean(editConsentEl.checked);
@@ -6377,21 +7379,26 @@ document.getElementById("editProfileForm").addEventListener("submit", async (e) 
     try {
       const res = await fetch(`${BACKEND_URL}/api/farmer-profile`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getFarmerAuthHeaders(),
         body: JSON.stringify(registeredFarmer)
       });
-      if (res.ok) {
-        const updated = await res.json();
-        saveLocalProfile(updated);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        alert(errBody.error || "Could not save profile to server.");
+        return;
       }
+      const updated = await res.json();
+      saveLocalProfile(updated);
     } catch (syncErr) {
-      console.warn("Profile edit saved locally; backend sync failed:", syncErr);
+      alert("Connection error saving profile: " + syncErr.message);
+      return;
     }
   }
   
-  // Close modal and recalculate all dynamic scores cleanly
+  // Close modal and synchronously refresh authoritative SQLite context & completeness banner
   document.getElementById("editProfileModal").style.display = "none";
   updateDashboardWithProfile(registeredFarmer);
+  await loadAuthoritativeFarmerContext({ forceRefresh: true });
   
   alert(currentLang === "te" ? "ప్రొఫైల్ విజయవంతంగా నవీకరించబడింది!" : "Profile updated successfully!");
 });

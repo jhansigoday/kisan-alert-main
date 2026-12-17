@@ -5,38 +5,43 @@ Uses REAL soil data from ISRIC SoilGrids (free, no API key).
 
 import os
 import json
-import requests
-import random
+import logging
 from groq import Groq
 
+import http_client
+
+logger = logging.getLogger(__name__)
 SOILGRIDS_URL = "https://rest.isric.org/soilgrids/v2.0/properties/query"
 
 
 def _get_real_soil_ph(latitude: float, longitude: float) -> float:
-    """Fetch real topsoil pH from ISRIC SoilGrids (free API)."""
-    try:
-        params = {
-            "lon": longitude,
-            "lat": latitude,
-            "property": "phh2o",
-            "depth": "0-5cm",
-            "value": "mean",
-        }
-        response = requests.get(SOILGRIDS_URL, params=params, timeout=12)
-        response.raise_for_status()
-        data = response.json()
-
+    """Fetch real topsoil pH from ISRIC SoilGrids (free API) with retries and structured logging."""
+    params = {
+        "lon": longitude,
+        "lat": latitude,
+        "property": "phh2o",
+        "depth": "0-5cm",
+        "value": "mean",
+    }
+    data, err = http_client.get_json_with_retry(
+        SOILGRIDS_URL,
+        params=params,
+        timeout=8.0,
+        retries=1,
+        backoff_base=0.3,
+        log_label="isric-soilgrids",
+    )
+    if data and isinstance(data, dict):
         layers = data.get("properties", {}).get("layers", [])
         for layer in layers:
             if layer.get("name") == "phh2o":
-                depths = layer.get("depths", [])
-                for d in depths:
+                for d in layer.get("depths", []):
                     if d.get("label") == "0-5cm":
-                        raw_value = d["values"].get("mean")
+                        raw_value = (d.get("values") or {}).get("mean")
                         if raw_value is not None:
                             return raw_value / 10.0  # SoilGrids returns pH*10
-    except Exception as e:
-        print("SoilGrids API error, defaulting to neutral pH:", e)
+    elif err:
+        logger.warning("SoilGrids API error (%s); defaulting to neutral pH 6.5.", err)
     return 6.5  # fallback neutral pH
 
 
@@ -128,70 +133,28 @@ def recommend_crops(latitude: float, longitude: float, top_n: int = 3, soil_type
     except Exception as e:
         print("Groq Crop Recommendation LLM query failed, using static fallback:", e)
 
-    # High fidelity rule fallback if Groq query errors or is throttled
+    # Documented CSV fallback via crop_advisor_service (zero fabricated yields/costs)
     if not recommended_crops:
-        if soil_ph < 6.0:
-            recommended_crops = [
-                {
-                    "crop": "Rice (Paddy)" if language == "en" else "వరి (ప్యాడీ)",
-                    "suitability_score": 9.4,
-                    "investment_per_acre": 19500,
-                    "expected_yield_tons": 2.5,
-                    "expected_revenue_per_acre": 58000,
-                    "expected_profit_per_acre": 38500,
-                    "water_requirement": "High (Standing water)" if language == "en" else "ఎక్కువ (నిల్వ నీరు)",
-                    "fertilizer_requirement": "Urea, DAP, MOP (120:60:40 kg/ha)" if language == "en" else "యూరియా, డిఎపి, ఎంఓపి (120:60:40 కిలోలు/హెక్టారు)",
-                    "disease_risk": "Blast, Stem Borer" if language == "en" else "అగ్గి తెగులు, కాండం తొలిచే పురుగు",
-                    "harvest_duration_days": 125,
-                    "current_market_demand": "High" if language == "en" else "ఎక్కువ",
-                    "price_trend": "Rising" if language == "en" else "పెరుగుతోంది"
-                },
-                {
-                    "crop": "Maize (Corn)" if language == "en" else "మొక్కజొన్న (కార్న్)",
-                    "suitability_score": 8.2,
-                    "investment_per_acre": 13000,
-                    "expected_yield_tons": 3.2,
-                    "expected_revenue_per_acre": 46000,
-                    "expected_profit_per_acre": 33000,
-                    "water_requirement": "Medium" if language == "en" else "మధ్యస్థం",
-                    "fertilizer_requirement": "Nitrogen, Zinc (100:50:30 kg/ha)" if language == "en" else "నత్రజని, జింక్ (100:50:30 కిలోలు/హెక్టారు)",
-                    "disease_risk": "Fall Armyworm" if language == "en" else "కత్తెర పురుగు",
-                    "harvest_duration_days": 110,
-                    "current_market_demand": "Medium" if language == "en" else "మధ్యస్థం",
-                    "price_trend": "Stable" if language == "en" else "స్థిరంగా ఉంది"
-                }
-            ]
-        else:
-            recommended_crops = [
-                {
-                    "crop": "Groundnut" if language == "en" else "వేరుశనగ",
-                    "suitability_score": 9.1,
-                    "investment_per_acre": 14500,
-                    "expected_yield_tons": 0.9,
-                    "expected_revenue_per_acre": 59000,
-                    "expected_profit_per_acre": 44500,
-                    "water_requirement": "Low" if language == "en" else "తక్కువ",
-                    "fertilizer_requirement": "Gypsum, SSP" if language == "en" else "జిప్సం, సింగిల్ సూపర్ ఫాస్ఫేట్",
-                    "disease_risk": "Tikka Leaf Spot" if language == "en" else "టిక్కా ఆకుమచ్చ తెగులు",
-                    "harvest_duration_days": 105,
-                    "current_market_demand": "Very High" if language == "en" else "చాలా ఎక్కువ",
-                    "price_trend": "Rising" if language == "en" else "పెరుగుతోంది"
-                },
-                {
-                    "crop": "Cotton" if language == "en" else "పత్తి",
-                    "suitability_score": 8.0,
-                    "investment_per_acre": 21000,
-                    "expected_yield_tons": 1.1,
-                    "expected_revenue_per_acre": 71000,
-                    "expected_profit_per_acre": 50000,
-                    "water_requirement": "Medium" if language == "en" else "మధ్యస్థం",
-                    "fertilizer_requirement": "DAP, Potash, Urea" if language == "en" else "డిఎపి, పొటాష్, యూరియా",
-                    "disease_risk": "Whitefly, Bollworm" if language == "en" else "తెల్లదోమ, కాయతొలిచే పురుగు",
-                    "harvest_duration_days": 160,
-                    "current_market_demand": "High" if language == "en" else "ఎక్కువ",
-                    "price_trend": "Rising" if language == "en" else "పెరుగుతోంది"
-                }
-            ]
+        import crop_advisor_service
+        report = crop_advisor_service.evaluate_advisor_crops(
+            soil=soil_type or "",
+            water=water_availability or "",
+            soil_ph=soil_ph,
+            acres=1.0,
+        )
+        for item in report["recommended_crops"][:top_n]:
+            econ = item["economics"]
+            recommended_crops.append({
+                "crop": item["crop"],
+                "suitability_score": round(item["suitability_score"] / 10.0, 1),
+                "verification_status": item["verification_status"],
+                "investment_per_acre": econ["cost_per_acre"] if econ["has_cost_data"] else "no cost data",
+                "expected_yield": econ["yield_display"],
+                "expected_revenue": econ["revenue_display"],
+                "expected_profit": econ["profit_display"],
+                "water_requirement": item.get("water_requirement") or "—",
+                "reason": item["reason"],
+            })
 
     return {
         "location": {"latitude": latitude, "longitude": longitude},

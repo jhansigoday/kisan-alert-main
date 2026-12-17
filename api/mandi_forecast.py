@@ -5,12 +5,18 @@ falling back transparently to labeled demo reference series when offline.
 """
 
 import json
+import logging
 import os
 import re
 from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
+
+import market_price
+import storage
+
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MODELS_DIR = os.path.join(REPO_ROOT, "models")
@@ -154,7 +160,15 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
             "best_sell_estimate": sell,
         }
 
-    # 2. Check data/mandi_history.csv if >=10 historical dates exist for this crop
+    # 2. Check real stored history in SQLite mandi_history + optional data/mandi_history.csv
+    db_series = storage.get_mandi_history_series(
+        commodity=crop_clean,
+        market=market,
+        days=90,
+    )
+    by_date = {row["date"]: float(row["price"]) for row in db_series if row.get("date")}
+    history_origin = "sqlite" if by_date else ""
+
     if os.path.exists(HISTORY_CSV):
         try:
             df = pd.read_csv(HISTORY_CSV)
@@ -164,90 +178,157 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
                 sub["ds"] = pd.to_datetime(sub["arrival_date"], errors="coerce")
                 sub["y"] = pd.to_numeric(sub["modal_price"], errors="coerce")
                 daily = sub.dropna(subset=["ds", "y"]).groupby("ds", as_index=False)["y"].mean().sort_values("ds")
-                if len(daily) >= 10:
-                    dates = daily["ds"].dt.strftime("%Y-%m-%d").tolist()
-                    prices = daily["y"].to_numpy(dtype=np.float64)
-                    res = _linear_trend_backtest(dates, prices, horizon)
-                    hist_rows = [{"date": d, "price": round(float(p), 2)} for d, p in zip(dates[-30:], prices[-30:])]
-                    sell = _build_sell_suggestion(crop_clean, res["forecast"], float(prices[-1]), True, lang)
-                    return {
-                        "crop": crop_clean,
-                        "market": market or "AGMARKNET CSV",
-                        "data_mode": "historical_csv_baseline",
-                        "model_type": "Linear Trend Baseline (run train_mandi_forecast.py for Prophet/LSTM)",
-                        "source_label": (
-                            "AGMARKNET చారిత్రక CSV (సరళ ధోరణి బేస్‌లైన్)"
-                            if lang == "te" else
-                            "AGMARKNET Historical CSV (Linear Trend Baseline)"
-                        ),
-                        "cutoff_date": dates[-1] if dates else None,
-                        "metrics_available": True,
-                        "metrics": res["metrics"],
-                        "history": hist_rows,
-                        "forecast": res["forecast"],
-                        "best_sell_estimate": sell,
-                    }
-        except Exception as e:
-            print("Error reading mandi_history.csv for forecast:", e)
+                for _, row in daily.iterrows():
+                    dt_str = row["ds"].strftime("%Y-%m-%d")
+                    by_date.setdefault(dt_str, float(row["y"]))
+                if not history_origin and not daily.empty:
+                    history_origin = "csv"
+        except Exception as exc:
+            logger.warning("Error reading mandi_history.csv for forecast: %s", exc)
 
-    # 3. Demo/Reference fallback (clearly marked, zero invented evaluation metrics)
-    base_prices = {
-        "rice": 2250.0,
-        "paddy": 2250.0,
-        "wheat": 2350.0,
-        "maize": 2050.0,
-        "groundnut": 6200.0,
-        "cotton": 7000.0,
-        "chilli": 15000.0,
-        "tomato": 1100.0,
-        "potato": 1200.0,
-        "chickpea": 5200.0,
-        "mustard": 5450.0,
-    }
-    base = next((v for k, v in base_prices.items() if k in crop_clean.lower()), 2300.0)
-    today = datetime.utcnow().date()
+    if by_date:
+        dates = sorted(by_date.keys())
+        prices = np.array([by_date[d] for d in dates], dtype=np.float64)
+        hist_rows = [{"date": d, "price": round(float(p), 2)} for d, p in zip(dates[-30:], prices[-30:])]
+        if len(dates) >= 10:
+            res = _linear_trend_backtest(dates, prices, horizon)
+            sell = _build_sell_suggestion(crop_clean, res["forecast"], float(prices[-1]), True, lang)
+            is_db = history_origin == "sqlite"
+            return {
+                "crop": crop_clean,
+                "market": market or ("SQLite Mandi History" if is_db else "AGMARKNET CSV"),
+                "data_mode": "historical_db_baseline" if is_db else "historical_csv_baseline",
+                "is_demo": False,
+                "model_type": "Linear Trend Baseline (run train_mandi_forecast.py for Prophet/LSTM)",
+                "source_label": (
+                    "నిల్వ చేసిన AGMARKNET చారిత్రక డేటా (సరళ ధోరణి బేస్‌లైన్)"
+                    if lang == "te" else
+                    "Stored AGMARKNET History (Linear Trend Baseline)"
+                ),
+                "cutoff_date": dates[-1],
+                "metrics_available": True,
+                "metrics": res["metrics"],
+                "history": hist_rows,
+                "forecast": res["forecast"],
+                "best_sell_estimate": sell,
+            }
 
-    history_rows = []
-    for i in range(14, 0, -1):
-        d = (today - timedelta(days=i)).strftime("%Y-%m-%d")
-        val = round(base * (1.0 + 0.015 * np.sin(i * 0.6)), 2)
-        history_rows.append({"date": d, "price": val})
+        # Real data exists, but fewer than 10 days -> never invent forecast points
+        return {
+            "crop": crop_clean,
+            "market": market or "SQLite Mandi History",
+            "data_mode": "insufficient_history",
+            "is_demo": False,
+            "model_type": "Not enough history yet",
+            "source_label": (
+                f"తగినంత చారిత్రక డేటా ఇంకా లేదు ({len(dates)}/10 రోజులు నిల్వ చేయబడ్డాయి)"
+                if lang == "te" else
+                f"Not enough history yet ({len(dates)}/10 real days stored)"
+            ),
+            "cutoff_date": dates[-1],
+            "metrics_available": False,
+            "metrics": None,
+            "history": hist_rows,
+            "forecast": [],
+            "best_sell_estimate": {
+                "is_estimate": False,
+                "available": False,
+                "message": (
+                    f"{crop_clean} కోసం {len(dates)}/10 రోజుల వాస్తవ మండి డేటా మాత్రమే ఉంది — అంచనా కోసం కనీసం 10 రోజులు అవసరం."
+                    if lang == "te" else
+                    f"Not enough history yet for {crop_clean} ({len(dates)}/10 real days stored). Daily official fetches will unlock forecasting automatically."
+                ),
+            },
+        }
 
-    latest_p = history_rows[-1]["price"]
-    forecast_rows = []
-    for k in range(1, horizon + 1):
-        d = (today + timedelta(days=k)).strftime("%Y-%m-%d")
-        yh = round(latest_p * (1.0 + 0.002 * k + 0.012 * np.sin(k * 0.5)), 2)
-        forecast_rows.append({
-            "date": d,
-            "yhat": yh,
-            "yhat_lower": round(yh * 0.95, 2),
-            "yhat_upper": round(yh * 1.05, 2),
-        })
+    # 3. Demo/Reference fallback ONLY when DEMO_MODE=true
+    if market_price.is_demo_mode():
+        base_prices = {
+            "rice": 2250.0,
+            "paddy": 2250.0,
+            "wheat": 2350.0,
+            "maize": 2050.0,
+            "groundnut": 6200.0,
+            "cotton": 7000.0,
+            "chilli": 15000.0,
+            "tomato": 1100.0,
+            "potato": 1200.0,
+            "chickpea": 5200.0,
+            "mustard": 5450.0,
+        }
+        base = next((v for k, v in base_prices.items() if k in crop_clean.lower()), 2300.0)
+        today = datetime.utcnow().date()
 
-    sell = {
-        "is_estimate": True,
-        "is_demo": True,
-        "message": (
-            f"డెమో డేటా మాత్రమే (అంచనా కాదు): {crop_clean} కు నిజమైన చారిత్రక AGMARKNET డేటా లేదు. ముందు collect_mandi_history.py + train_mandi_forecast.py నడపండి."
-            if lang == "te" else
-            f"DEMO DATA ONLY (not a forecast): No real AGMARKNET price history available for {crop_clean}. Set DATA_GOV_API_KEY and run collect_mandi_history.py + train_mandi_forecast.py."
-        ),
-    }
+        history_rows = []
+        for i in range(14, 0, -1):
+            d = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+            val = round(base * (1.0 + 0.015 * np.sin(i * 0.6)), 2)
+            history_rows.append({"date": d, "price": val})
+
+        latest_p = history_rows[-1]["price"]
+        forecast_rows = []
+        for k in range(1, horizon + 1):
+            d = (today + timedelta(days=k)).strftime("%Y-%m-%d")
+            yh = round(latest_p * (1.0 + 0.002 * k + 0.012 * np.sin(k * 0.5)), 2)
+            forecast_rows.append({
+                "date": d,
+                "yhat": yh,
+                "yhat_lower": round(yh * 0.95, 2),
+                "yhat_upper": round(yh * 1.05, 2),
+            })
+
+        sell = {
+            "is_estimate": True,
+            "is_demo": True,
+            "message": (
+                f"డెమో డేటా మాత్రమే (అంచనా కాదు): {crop_clean} కు నిజమైన చారిత్రక AGMARKNET డేటా లేదు. ముందు collect_mandi_history.py + train_mandi_forecast.py నడపండి."
+                if lang == "te" else
+                f"DEMO DATA ONLY (not a forecast): No real AGMARKNET price history available for {crop_clean}. Set DATA_GOV_API_KEY and run collect_mandi_history.py + train_mandi_forecast.py."
+            ),
+        }
+        return {
+            "crop": crop_clean,
+            "market": market or "Demo Reference",
+            "data_mode": "demo_fallback",
+            "is_demo": True,
+            "model_type": "DEMO DATA (Not a forecast)",
+            "source_label": (
+                "డెమో డేటా — ఇది అసలు అంచనా కాదు (collect_mandi_history.py + train_mandi_forecast.py నడపండి)"
+                if lang == "te" else
+                "DEMO DATA — Not an actual forecast (run collect_mandi_history.py + train_mandi_forecast.py)"
+            ),
+            "cutoff_date": None,
+            "metrics_available": False,
+            "metrics": None,
+            "history": history_rows,
+            "forecast": forecast_rows,
+            "best_sell_estimate": sell,
+        }
+
+    # 4. Honest production unavailable response — zero fabricated numbers
     return {
         "crop": crop_clean,
-        "market": market or "Demo Reference",
-        "data_mode": "demo_fallback",
-        "model_type": "DEMO DATA (Not a forecast)",
+        "market": market or "",
+        "data_mode": "unavailable",
+        "is_demo": False,
+        "model_type": "Not enough history yet",
         "source_label": (
-            "డెమో డేటా — ఇది అసలు అంచనా కాదు (collect_mandi_history.py + train_mandi_forecast.py నడపండి)"
+            "తగినంత చారిత్రక డేటా ఇంకా లేదు — వాస్తవ AGMARKNET డేటా అవసరం"
             if lang == "te" else
-            "DEMO DATA — Not an actual forecast (run collect_mandi_history.py + train_mandi_forecast.py)"
+            "Not enough history yet — real AGMARKNET history required"
         ),
         "cutoff_date": None,
         "metrics_available": False,
         "metrics": None,
-        "history": history_rows,
-        "forecast": forecast_rows,
-        "best_sell_estimate": sell,
+        "history": [],
+        "forecast": [],
+        "best_sell_estimate": {
+            "is_estimate": False,
+            "available": False,
+            "message": (
+                f"{crop_clean} కు నిజమైన చారిత్రక మండి ధరలు ఇంకా లేవు. ధరల అంచనా చూపడానికి DATA_GOV_API_KEY సెటప్ చేసి రోజువారీ డేటా సేకరించండి."
+                if lang == "te" else
+                f"Not enough history yet for {crop_clean}. Configure DATA_GOV_API_KEY and collect daily AGMARKNET prices to view real trends and forecasts."
+            ),
+        },
     }

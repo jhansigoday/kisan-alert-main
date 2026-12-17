@@ -4,9 +4,12 @@ Uses Open-Meteo (free, no API key required): https://open-meteo.com
 Supports English and Telugu translations for weather metrics.
 """
 
-import requests
+import logging
 from datetime import datetime
 
+import http_client
+
+logger = logging.getLogger(__name__)
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 _COND_TRANSLATIONS = {
@@ -28,7 +31,7 @@ _SUGGESTION_TRANSLATIONS = {
         "Moderate rain expected tomorrow. You can delay irrigation scheduling.": "రేపు సాధారణ వర్షం వచ్చే అవకాశం ఉంది. నీటి తడులు వేయడం వాయిదా వేసుకోవచ్చు.",
         "Water crops in early morning cycles to prevent soil cracking and heat shock.": "నేల పగుళ్లు మరియు వేడి దెబ్బను నివారించడానికి పంటలకు తెల్లవారుజామున నీరు పెట్టండి.",
         "Drip irrigation cycles are recommended today to conserve groundwater.": "భూగర్భ జలాలను పొదుపు చేయడానికి డ్రిప్ పద్ధతిలో నీరు పెట్టడం మంచిది.",
-        "Weather conditions are favorable. Maintain normal weeding and field protection.": "వాతావరణ परिस्थितियों అనుకూలంగా ఉన్నాయి. సాధారణ కలుపు తీత మరియు పంట రక్షణ చర్యలు కొనసాగించండి.",
+        "Weather conditions are favorable. Maintain normal weeding and field protection.": "వాతావరణ పరిస్థితులు అనుకూలంగా ఉన్నాయి. సాధారణ కలుపు తీత మరియు పంట రక్షణ చర్యలు కొనసాగించండి.",
         "Verify internet connectivity to reload current weather forecast alerts.": "ప్రస్తుత వాతావరణ హెచ్చరికలను లోడ్ చేయడానికి ఇంటర్నెట్ కనెక్షన్‌ను సరిచూసుకోండి."
     }
 }
@@ -66,35 +69,27 @@ def get_weather_alert(latitude: float, longitude: float, lang: str = "en") -> di
         "timezone": "auto",
     }
 
-    try:
-        response = requests.get(OPEN_METEO_URL, params=params, timeout=12)
-        response.raise_for_status()
-        data = response.json()
-    except Exception as e:
-        print("Error fetching Open-Meteo weather:", e)
+    data, err = http_client.get_json_with_retry(
+        OPEN_METEO_URL,
+        params=params,
+        timeout=8.0,
+        retries=2,
+        backoff_base=0.3,
+        log_label="open-meteo-forecast",
+    )
+    if err or not isinstance(data, dict):
+        logger.warning("Open-Meteo weather fetch unavailable (%s)", err)
         fallback_msg = "Verify internet connectivity to reload current weather forecast alerts."
         if lang == "te":
             fallback_msg = _SUGGESTION_TRANSLATIONS["te"].get(fallback_msg, fallback_msg)
         return {
-            "error": f"Weather service offline: {str(e)}",
-            "weather": {
-                "temp_c": 29,
-                "feels_like": 31,
-                "humidity": 65,
-                "wind_speed": 12,
-                "wind_direction": 180,
-                "pressure": 1010,
-                "visibility": 10000,
-                "condition": "ఎండగా ఉంది" if lang == "te" else "Sunny",
-                "icon": "fa-cloud-sun",
-                "uv_index": 5,
-                "sunrise": "05:40",
-                "sunset": "18:35",
-                "rain_prob": 10
-            },
+            "unavailable": True,
+            "weather_mode": "unavailable",
+            "error": err or "Weather service offline",
+            "weather": None,
             "forecast": [],
             "alerts": [],
-            "suggestions": [fallback_msg]
+            "suggestions": [fallback_msg],
         }
 
     # 1. Parse Current Weather
