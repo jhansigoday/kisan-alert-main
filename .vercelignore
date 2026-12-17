@@ -6,6 +6,15 @@ __pycache__/
 .pytest_cache/
 tests/
 notebooks/
+results/
+knowledge/
+scripts/
+evaluate*.py
+train_*.py
+collect_mandi_history.py
+ingest_knowledge.py
+migrate_profiles_to_sqlite.py
+models/cnn_baseline/README.md
 api/uploads/
 api/temp_audio/
 api/static/audio_replies/*.mp3

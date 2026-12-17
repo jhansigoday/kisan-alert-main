@@ -14,7 +14,6 @@ import os
 from io import BytesIO
 from typing import Dict, List, Optional
 
-import cv2
 import numpy as np
 from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 
@@ -226,6 +225,31 @@ def _preprocess_image(
     return batched, orig_rgb
 
 
+def _apply_jet_colormap(norm_map: np.ndarray) -> np.ndarray:
+    """Map [0, 1] float values to JET RGB uint8 colors using NumPy (avoids 138MB OpenCV dependency)."""
+    x = np.clip(np.asarray(norm_map, dtype=np.float32), 0.0, 1.0)
+    r = np.clip(1.5 - np.abs(4.0 * x - 3.0), 0.0, 1.0)
+    g = np.clip(1.5 - np.abs(4.0 * x - 2.0), 0.0, 1.0)
+    b = np.clip(1.5 - np.abs(4.0 * x - 1.0), 0.0, 1.0)
+    return np.stack([r, g, b], axis=-1)
+
+
+def _render_heatmap_overlay(norm_map: np.ndarray, orig_rgb: np.ndarray) -> str:
+    """Resize normalized attention/sensitivity map and blend as a base64 PNG overlay."""
+    h, w = orig_rgb.shape[:2]
+    map_uint8 = np.clip(np.asarray(norm_map, dtype=np.float32) * 255.0, 0, 255).astype(np.uint8)
+    resized_pil = Image.fromarray(map_uint8, mode="L").resize((w, h), Image.Resampling.BICUBIC)
+    resized_norm = np.asarray(resized_pil, dtype=np.float32) / 255.0
+    colored_rgb = _apply_jet_colormap(resized_norm) * 255.0
+
+    blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
+    out_pil = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
+    buf = BytesIO()
+    out_pil.save(buf, format="PNG")
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
 def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Optional[str]:
     """Convert transformer attention tensor into a blended heatmap overlay data URL."""
     if attentions is None:
@@ -256,20 +280,7 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     else:
         norm_map = np.zeros_like(patch_att)
 
-    h, w = orig_rgb.shape[:2]
-    heatmap_resized = cv2.resize(norm_map, (w, h), interpolation=cv2.INTER_CUBIC)
-    heatmap_uint8 = np.clip(heatmap_resized * 255.0, 0, 255).astype(np.uint8)
-    colored_bgr = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
-    colored_rgb = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
-
-    blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
-    blended_uint8 = np.clip(blended, 0, 255).astype(np.uint8)
-
-    out_pil = Image.fromarray(blended_uint8)
-    buf = BytesIO()
-    out_pil.save(buf, format="PNG")
-    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
+    return _render_heatmap_overlay(norm_map, orig_rgb)
 
 
 def _build_occlusion_overlay(
@@ -300,16 +311,7 @@ def _build_occlusion_overlay(
         max_s = float(sens.max())
         min_s = float(sens.min())
         norm_map = (sens - min_s) / (max_s - min_s) if (max_s - min_s) > 1e-8 else np.zeros_like(sens)
-        h, w = orig_rgb.shape[:2]
-        heatmap_resized = cv2.resize(norm_map, (w, h), interpolation=cv2.INTER_CUBIC)
-        heatmap_uint8 = np.clip(heatmap_resized * 255.0, 0, 255).astype(np.uint8)
-        colored_bgr = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
-        colored_rgb = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
-        blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
-        out_pil = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
-        buf = BytesIO()
-        out_pil.save(buf, format="PNG")
-        return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+        return _render_heatmap_overlay(norm_map, orig_rgb)
     except Exception as exc:
         logger.debug("Occlusion overlay skipped: %s", exc)
         return None

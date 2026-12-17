@@ -8,8 +8,4 @@ groq
 twilio
 PyYAML
 numpy
-pandas
 onnxruntime
-opencv-python-headless
-chromadb
-pymupdf

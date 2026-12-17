@@ -4,6 +4,7 @@ vs. naive baseline) when available, or live/historical AGMARKNET trend estimatio
 falling back transparently to labeled demo reference series when offline.
 """
 
+import csv
 import json
 import logging
 import os
@@ -11,7 +12,6 @@ import re
 from datetime import datetime, timedelta
 
 import numpy as np
-import pandas as pd
 
 import market_price
 import storage
@@ -171,18 +171,35 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
 
     if os.path.exists(HISTORY_CSV):
         try:
-            df = pd.read_csv(HISTORY_CSV)
-            sub = df[df["commodity"].astype(str).str.lower().str.contains(crop_clean.lower(), regex=False)]
-            if not sub.empty:
-                sub = sub.copy()
-                sub["ds"] = pd.to_datetime(sub["arrival_date"], errors="coerce")
-                sub["y"] = pd.to_numeric(sub["modal_price"], errors="coerce")
-                daily = sub.dropna(subset=["ds", "y"]).groupby("ds", as_index=False)["y"].mean().sort_values("ds")
-                for _, row in daily.iterrows():
-                    dt_str = row["ds"].strftime("%Y-%m-%d")
-                    by_date.setdefault(dt_str, float(row["y"]))
-                if not history_origin and not daily.empty:
-                    history_origin = "csv"
+            grouped_prices = {}
+            with open(HISTORY_CSV, "r", encoding="utf-8-sig", newline="") as f:
+                for row in csv.DictReader(f):
+                    comm = str(row.get("commodity") or "").lower()
+                    if crop_clean.lower() not in comm:
+                        continue
+                    raw_dt = str(row.get("arrival_date") or "").strip()
+                    raw_price = row.get("modal_price")
+                    if not raw_dt or raw_price is None or str(raw_price).strip() == "":
+                        continue
+                    parsed_dt = None
+                    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+                        try:
+                            parsed_dt = datetime.strptime(raw_dt[:10], fmt)
+                            break
+                        except ValueError:
+                            continue
+                    if parsed_dt is None:
+                        continue
+                    try:
+                        price_val = float(raw_price)
+                    except (TypeError, ValueError):
+                        continue
+                    dt_str = parsed_dt.strftime("%Y-%m-%d")
+                    grouped_prices.setdefault(dt_str, []).append(price_val)
+            for dt_str in sorted(grouped_prices.keys()):
+                by_date.setdefault(dt_str, float(sum(grouped_prices[dt_str]) / len(grouped_prices[dt_str])))
+            if not history_origin and grouped_prices:
+                history_origin = "csv"
         except Exception as exc:
             logger.warning("Error reading mandi_history.csv for forecast: %s", exc)
 
