@@ -3913,14 +3913,8 @@ async function runLocalDiseaseDiagnosis(imageFile) {
   }
 
   const predictedCropName = classData.crop.en;
-  
-  // Validate crop compatibility
-  let isCropMatch = true;
-  if (registeredCrop && registeredCrop.trim().toLowerCase() !== "other") {
-    isCropMatch = isCropCompatible(registeredCrop, predictedCropName);
-  }
-
-  // Verify if the crop is supported by the model at all
+  const targetSel = document.getElementById("doctorTargetCrop");
+  const targetMode = targetSel ? targetSel.value : "profile";
   const modelSupportedCrops = [
     "apple", "blueberry", "cherry", "corn", "grape", "orange", 
     "peach", "pepper", "potato", "raspberry", "soybean", "squash", 
@@ -3928,20 +3922,40 @@ async function runLocalDiseaseDiagnosis(imageFile) {
   ];
   const isRegisteredCropSupported = registeredCrop ? modelSupportedCrops.some(c => registeredCrop.toLowerCase().includes(c) || (registeredCrop.toLowerCase().includes("maize") && c === "corn") || (registeredCrop.toLowerCase().includes("chilli") && c === "pepper")) : true;
 
+  let activeCropFilter = "";
+  let unsupportedProfileNotice = "";
+  if (targetMode === "auto") {
+    activeCropFilter = "";
+  } else if (targetMode === "profile") {
+    if (registeredCrop && isRegisteredCropSupported) {
+      activeCropFilter = registeredCrop;
+    } else if (registeredCrop) {
+      activeCropFilter = "";
+      unsupportedProfileNotice = isTe
+        ? `గమనిక: మీ ప్రొఫైల్ పంట (${translateMandiTerm(registeredCrop)}) PlantVillage లో లేదు కాబట్టి ఆకు ఆధారంగా అంచనా వేయబడింది.`
+        : `Note: Your registered crop (${registeredCrop}) is not in PlantVillage, so this diagnosis matched the uploaded leaf directly.`;
+    }
+  } else {
+    activeCropFilter = targetMode;
+  }
+
+  // Validate crop compatibility against active filter (if strict/supported)
+  let isCropMatch = true;
+  if (activeCropFilter && activeCropFilter.trim().toLowerCase() !== "other") {
+    isCropMatch = isCropCompatible(activeCropFilter, predictedCropName);
+  }
+
   const confidenceThreshold = 0.65;
   const isLowConfidence = maxVal < confidenceThreshold;
 
-  // Handle low-confidence, mismatch, or unsupported crop cases
-  if (isLowConfidence || !isCropMatch || !isRegisteredCropSupported) {
+  // Handle low-confidence or crop mismatch cases
+  if (isLowConfidence || !isCropMatch) {
     let msgEn = "Unable to confidently identify disease.";
     let msgTe = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము.";
     
-    if (!isRegisteredCropSupported && registeredCrop) {
-      msgEn = `Crop Doctor supports Apple, Corn/Maize, Grape, Chilli/Pepper, Potato, Tomato (14 PlantVillage crops), so your registered crop (${registeredCrop}) is not supported yet. Update your crop in Edit Farm Profile to test a supported leaf.`;
-      msgTe = `మీరు నమోదు చేసిన పంట (${translateMandiTerm(registeredCrop)}) ప్రయోగశాల పరిధిలో లేదు (Tomato, Potato, Maize, Apple, Grape, Chilli మొదలైనవి మాత్రమే ఉన్నాయి).`;
-    } else if (!isCropMatch && registeredCrop) {
-      msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf but your registered crop is ${registeredCrop}).`;
-      msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ మీ పంట ${translateMandiTerm(registeredCrop)}).`;
+    if (!isCropMatch && activeCropFilter) {
+      msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf, expected ${activeCropFilter}).`;
+      msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ ఎంచుకున్న పంట ${translateMandiTerm(activeCropFilter)}).`;
     } else {
       msgEn = "Unable to confidently identify disease (low model confidence score).";
       msgTe = "వ్యాధిని గుర్తించలేకపోయాము (అల్ప నమ్మక స్థాయి).";
@@ -3958,13 +3972,14 @@ async function runLocalDiseaseDiagnosis(imageFile) {
       organic_solution: "—",
       chemical_solution: "—",
       preventive_measures: "—",
-      advisory_text: (isTe ? msgTe : msgEn) + (isTe ? " దయచేసి స్పష్టమైన వ్యాధి సోకిన ఆకు చిత్రాన్ని మంచి వెలుతురులో అప్‌లోడ్ చేయండి." : " Please ensure the leaf image is clear, well-lit, and matches your registered crop."),
+      advisory_text: (isTe ? msgTe : msgEn) + (isTe ? " దయచేసి స్పష్టమైన వ్యాధి సోకిన ఆకు చిత్రాన్ని మంచి వెలుతురులో అప్‌లోడ్ చేయండి." : " Please ensure the leaf image is clear, well-lit, and matches the selected crop."),
       model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
       audio_reply_url: null
     };
   }
 
   const confidenceLevel = maxVal >= 0.85 ? "high" : "moderate";
+  const noteSuffix = unsupportedProfileNotice ? ` ${unsupportedProfileNotice}` : "";
 
   return {
     diagnosis_state: confidenceLevel,
@@ -3978,12 +3993,13 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     organic_solution: isTe ? classData.organic_solution.te : classData.organic_solution.en,
     chemical_solution: isTe ? classData.chemical_solution.te : classData.chemical_solution.en,
     preventive_measures: isTe ? classData.preventive_measures.te : classData.preventive_measures.en,
-    advisory_text: isTe ? classData.advisory_text.te : classData.advisory_text.en,
+    advisory_text: (isTe ? classData.advisory_text.te : classData.advisory_text.en) + noteSuffix,
     audio_reply_url: null
   };
 }
 
 let selectedDoctorModel = "vit";
+let doctorUserPickedModel = false;
 const modelToggleVitBtn = document.getElementById("modelToggleVitBtn");
 const modelToggleCnnBtn = document.getElementById("modelToggleCnnBtn");
 
@@ -3991,21 +4007,24 @@ async function refreshVitAvailabilityBanner() {
   const banner = document.getElementById("vitAvailabilityBanner");
   if (!banner) return;
   const isTe = currentLang === "te";
-  if (selectedDoctorModel !== "vit") {
-    banner.style.display = "none";
-    return;
-  }
   try {
     const res = await fetch(`${BACKEND_URL}/api/vit-status`);
     if (!res.ok) return;
     const status = await res.json();
     if (!status.model_ready) {
+      if (!doctorUserPickedModel && selectedDoctorModel === "vit") {
+        selectedDoctorModel = "cnn";
+        if (modelToggleVitBtn && modelToggleCnnBtn) {
+          modelToggleVitBtn.className = "btn secondary-btn";
+          modelToggleCnnBtn.className = "btn primary-btn";
+        }
+      }
       banner.style.display = "block";
       banner.textContent = isTe
-        ? "గమనిక: ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా లోడ్ కాలేదు. దయచేసి Colab నోట్‌బుక్‌ను రన్ చేయండి లేదా CNN బేస్‌లైన్‌కు మారండి."
-        : "Note: ViT ONNX file (models/vit_plant_disease.onnx) is not present yet. Run the Colab notebook / train_vit.py to generate it, or switch to CNN Baseline.";
+        ? "గమనిక: ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా లేదు కాబట్టి స్వయంచాలకంగా CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది."
+        : "Note: ViT ONNX file (models/vit_plant_disease.onnx) is not present yet — using CNN Baseline (Browser TF.js) automatically.";
     } else {
-      banner.style.display = "none";
+      banner.style.display = selectedDoctorModel === "vit" ? "none" : "none";
     }
   } catch (err) {
     console.warn("ViT status check failed:", err);
@@ -4020,10 +4039,12 @@ if (modelToggleVitBtn && modelToggleCnnBtn) {
     refreshVitAvailabilityBanner();
   };
   modelToggleVitBtn.addEventListener("click", () => {
+    doctorUserPickedModel = true;
     selectedDoctorModel = "vit";
     syncModelToggleUI();
   });
   modelToggleCnnBtn.addEventListener("click", () => {
+    doctorUserPickedModel = true;
     selectedDoctorModel = "cnn";
     syncModelToggleUI();
   });
@@ -5996,13 +6017,26 @@ document.getElementById("callMyNumberBtn").addEventListener("click", async () =>
       if (data.status === "triggered") {
         statusDiv.style.color = "#16a34a";
         statusDiv.innerHTML = `<i class="fa-solid fa-circle-check"></i> Your call has been initiated. Please answer your phone.`;
+      } else if (data.status === "demo") {
+        statusDiv.style.color = "#0ea5e9";
+        statusDiv.innerHTML = `<i class="fa-solid fa-phone-volume"></i> Twilio offline — opening Interactive Call Simulator.`;
+        if (typeof switchTab === "function") switchTab("ivr");
+        const ivrSel = document.getElementById("ivrModeSelect");
+        if (ivrSel) {
+          ivrSel.value = "proactive_alert";
+          ivrSel.dispatchEvent(new Event("change"));
+        }
+        setTimeout(() => {
+          document.getElementById("dialCallBtn")?.click();
+        }, 300);
       } else {
         statusDiv.style.color = "#ef4444";
-        statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Unable to initiate the call. Please try again.`;
+        statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${data.message || "Unable to initiate the call. Please try again."}`;
       }
     } else {
+      const errData = await res.json().catch(() => ({}));
       statusDiv.style.color = "#ef4444";
-      statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Unable to initiate the call. Please try again.`;
+      statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${errData.error || "Unable to initiate the call. Please sign out and log back in."}`;
     }
   } catch (err) {
     statusDiv.style.color = "#ef4444";

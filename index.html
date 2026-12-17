@@ -779,6 +779,19 @@
               </div>
               <small id="doctorModelHint" data-translate-key="doctor_model_hint" style="font-size:11px; color:var(--text-muted);">ViT runs on Flask (ONNX) and generates an attention map. CNN Baseline runs locally in your browser.</small>
               <div id="vitAvailabilityBanner" style="display:none; padding:8px 10px; border-radius:6px; font-size:11px; background:rgba(245,158,11,0.12); color:var(--text-main); border:1px solid rgba(245,158,11,0.35);"></div>
+              <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+                <label for="doctorTargetCrop" style="font-size:11px; font-weight:600; color:var(--text-muted);">Leaf Crop Validation:</label>
+                <select id="doctorTargetCrop" style="flex:1; min-width:180px; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
+                  <option value="profile">Match Profile Crop (auto-fallback if crop unsupported)</option>
+                  <option value="auto">Auto-detect Any Supported Leaf (Tomato, Potato, Maize, Apple, Grape, Chilli...)</option>
+                  <option value="Tomato">Strict: Tomato</option>
+                  <option value="Potato">Strict: Potato</option>
+                  <option value="Maize">Strict: Maize / Corn</option>
+                  <option value="Apple">Strict: Apple</option>
+                  <option value="Grape">Strict: Grape</option>
+                  <option value="Pepper">Strict: Chilli / Pepper</option>
+                </select>
+              </div>
             </div>
             
             <!-- File Upload -->

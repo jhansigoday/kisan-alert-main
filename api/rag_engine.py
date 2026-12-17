@@ -414,8 +414,10 @@ def enforce_pesticide_guardrails(
 def is_live_weather_or_profile_query(message: str) -> bool:
     """Identify queries answered directly from Open-Meteo weather, farmer profile, or greetings."""
     msg = (message or "").lower().strip()
-    words = set(msg.split())
-    greetings = {"hello", "hi", "hey", "helo", "namaskaram", "నమస్కారం", "హాయ్"}
+    if re.match(r"^(h+i+|h+e+l+o+|h+e+y+|namaste+|namaskaram+|good\s+(morning|afternoon|evening)|thanks?|thank\s+you)[\s!.,?]*$", msg):
+        return True
+    words = set(re.findall(r"[\w\u0c00-\u0c7f]+", msg))
+    greetings = {"hello", "hi", "hii", "hiii", "hey", "helo", "namaskaram", "namaste", "నమస్కారం", "హాయ్"}
     if words & greetings and len(words) <= 4:
         return True
 
@@ -423,7 +425,11 @@ def is_live_weather_or_profile_query(message: str) -> bool:
     if any(t in msg for t in weather_terms):
         return True
 
-    profile_terms = ("my land", "my soil", "my farm", "fits my land", "for my land", "నా భూమి", "నా పొలం")
+    profile_terms = (
+        "my land", "my soil", "my farm", "my crop", "fits my land", "for my land",
+        "recommend", "which crop", "market", "price", "mandi", "water", "irrigation", "soil ph",
+        "నా భూమి", "నా పొలం", "నా పంట", "ఏ పంట", "మార్కెట్", "ధర", "నీరు",
+    )
     if any(t in msg for t in profile_terms):
         return True
 
