@@ -3,9 +3,11 @@ ivr_flow.py — Keypad-driven (DTMF) voice conversation for farmers.
 Minimizes the survey to exactly 6 necessary inputs: Language, Crop, Land Size, Soil, Water, and Problem.
 """
 
+import logging
 import os
 import json
 import re
+import time
 import uuid
 from groq import Groq
 from twilio.twiml.voice_response import VoiceResponse, Gather
@@ -15,17 +17,52 @@ from dotenv import load_dotenv
 from farmer_profile import create_or_update_profile, get_profile
 from flask import request
 from tts import synthesize_speech
+import storage
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 # Groq Client setup
 _groq_key = os.environ.get("GROQ_API_KEY", "")
 _client = Groq(api_key=_groq_key) if _groq_key else None
 
-# In-memory store of each caller's dynamic session, keyed by CallSid or Web session ID
-_call_sessions = {}
+_CROP_LABELS_TE = {
+    "Tomato": "టొమాటో",
+    "Potato": "బంగాళదుంప",
+    "Corn": "మొక్కజొన్న",
+    "Grape": "ద్రాక్ష",
+    "Apple": "ఆపిల్",
+    "Paddy": "వరి",
+    "Groundnut": "వేరుశనగ",
+    "Cotton": "పత్తి",
+    "Chilli": "మిరప",
+}
 
-# DTMF Choices Mappings
+
+def get_adaptive_crop_menu() -> dict:
+    """Build keypad mapping strictly from crops that have enabled rows in symptom_table.csv."""
+    from adaptive_diagnosis import get_available_crops
+
+    crops = get_available_crops()[:9]
+    return {str(i + 1): cname for i, cname in enumerate(crops)}
+
+
+def get_adaptive_crop_prompt(lang: str = "en") -> str:
+    menu = get_adaptive_crop_menu()
+    if lang == "te":
+        parts = [f"{_CROP_LABELS_TE.get(c, c)} కోసం {k}" for k, c in menu.items()]
+        return "వ్యాధి పరిశీలన కోసం మీ పంటను ఎంచుకోండి. " + ", ".join(parts) + " నొక్కండి."
+    parts = [f"{k} for {'Corn or Maize' if c == 'Corn' else c}" for k, c in menu.items()]
+    return "Select your crop for symptom check. Press " + ", ".join(parts) + "."
+
+
+def get_default_ivr_mode() -> str:
+    val = os.environ.get("IVR_MODE", "adaptive").strip().lower()
+    return "fixed_baseline" if val in {"fixed", "fixed_baseline", "baseline"} else "adaptive"
+
+
+# DTMF Choices Mappings (fixed baseline survey)
 _CROP_CHOICES = {
     "1": "Rice",
     "2": "Wheat",
@@ -89,7 +126,7 @@ def start_call():
         audio_url_path = synthesize_speech(text, "en")
         public_audio_url = f"{request.host_url.rstrip('/')}{audio_url_path}"
     except Exception as e:
-        print("start_call TTS synthesis failed, falling back to Twilio Say:", e)
+        logger.warning("start_call TTS synthesis failed, falling back to Twilio Say: %s", e)
         public_audio_url = None
 
     response = VoiceResponse()
@@ -102,9 +139,12 @@ def start_call():
     response.say("We did not receive your selection. Goodbye.", voice="alice", language="en-IN")
     return str(response)
 
-def handle_language_selection(call_sid: str, digit: str, phone: str = None, location: str = None, lat: float = None, lon: float = None) -> str:
+def handle_language_selection(call_sid: str, digit: str, phone: str = None, location: str = None, lat: float = None, lon: float = None, mode: str = None) -> str:
     """Initialize session and generate the first crop selection keypad prompt."""
     lang = "te" if str(digit).strip() == "2" else "en"
+    selected_mode = (mode or get_default_ivr_mode()).strip().lower()
+    if selected_mode not in {"adaptive", "fixed_baseline"}:
+        selected_mode = "adaptive"
 
     # Fetch latitude and longitude from DB if not passed directly
     if phone and (not lat or not lon):
@@ -116,42 +156,60 @@ def handle_language_selection(call_sid: str, digit: str, phone: str = None, loca
         except Exception:
             pass
 
-    _call_sessions[call_sid] = {
-        "language": lang,
-        "phone": phone,
-        "location": location or "unknown",
-        "latitude": lat,
-        "longitude": lon,
-        "current_step": "crop_type",
-        "answers": {
-            "crop_type": None,
-            "land_size": None,
-            "soil_type": None,
-            "water_availability": None,
-            "problem": None
+    storage.save_call_session(
+        call_sid,
+        {
+            "mode": selected_mode,
+            "language": lang,
+            "phone": phone,
+            "location": location or "unknown",
+            "latitude": lat,
+            "longitude": lon,
+            "current_step": "crop_type",
+            "answers": {
+                "crop_type": None,
+                "land_size": None,
+                "soil_type": None,
+                "water_availability": None,
+                "problem": None
+            },
+            "adaptive": None,
+            "completed": False,
+            "started_at": time.time(),
         },
-        "completed": False
-    }
+        session_type="ivr",
+    )
 
     welcome_prefix = (
         "నా పేరు కృషక్‌సేవ. నేను మీకు సహాయం చేయడానికి ఇక్కడ ఉన్నాను. "
         if lang == "te" else
         "Hello, I am KrishakaSeva. I am here to help you. "
     )
-    first_question = welcome_prefix + _PROMPTS[lang]["crop_type"]
-    return first_question
+    first_prompt = get_adaptive_crop_prompt(lang) if selected_mode == "adaptive" else _PROMPTS[lang]["crop_type"]
+    return welcome_prefix + first_prompt
 
-def handle_language_selection_twilio(call_sid: str, digit: str, phone: str = None, location: str = None) -> str:
+def handle_language_selection_twilio(call_sid: str, digit: str, phone: str = None, location: str = None, mode: str = None) -> str:
     """After language selection via Twilio keypad, return TwiML for first question."""
-    welcome_text = handle_language_selection(call_sid, digit, phone, location)
+    welcome_text = handle_language_selection(call_sid, digit, phone, location, mode=mode)
     return get_twilio_response(call_sid, welcome_text, is_finished=False)
+
+def _send_ivr_sms_summary(phone: str, summary_text: str) -> dict:
+    if not phone or not summary_text:
+        return {"status": "skipped_no_phone"}
+    try:
+        from sms_gateway import send_sms
+        return send_sms(phone, summary_text)
+    except Exception as exc:
+        logger.warning("IVR SMS summary send failed for phone=%s: %s", phone, exc)
+        return {"status": "failed", "error": str(exc)}
 
 def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
     """
     Processes one keypad press and returns (response_text, is_finished).
-    Serves as the core state machine for the simplified 6-step IVR flow.
+    Supports both adaptive Bayesian EIG disease interview (default) and
+    fixed-order baseline survey (IVR_MODE=fixed_baseline).
     """
-    session = _call_sessions.get(call_sid)
+    session = storage.get_call_session(call_sid, session_type="ivr")
     if not session:
         return "Session expired. Please start again.", True
 
@@ -160,7 +218,69 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
 
     lang = session["language"]
     step = session["current_step"]
+    mode = session.get("mode", get_default_ivr_mode())
     digit = str(digit).strip()
+
+    if mode == "adaptive":
+        from adaptive_diagnosis import start_adaptive_interview, step_adaptive_interview
+
+        if step == "crop_type":
+            crop = get_adaptive_crop_menu().get(digit)
+            if not crop:
+                return get_adaptive_crop_prompt(lang), False
+            adaptive_state, q_prompt = start_adaptive_interview(crop, lang=lang)
+            if not adaptive_state:
+                return get_adaptive_crop_prompt(lang), False
+            session["answers"]["crop_type"] = crop
+            session["adaptive"] = adaptive_state
+            session["current_step"] = "adaptive_q"
+            storage.save_call_session(call_sid, session, session_type="ivr")
+            return q_prompt, False
+
+        if step == "adaptive_q" and session.get("adaptive"):
+            adaptive_state, text, is_finished, outcome = step_adaptive_interview(
+                session["adaptive"],
+                digit,
+                lat=session.get("latitude"),
+                lon=session.get("longitude"),
+            )
+            session["adaptive"] = adaptive_state
+            if not is_finished:
+                storage.save_call_session(call_sid, session, session_type="ivr")
+                return text, False
+
+            session["current_step"] = "completed"
+            session["completed"] = True
+            session["answers"]["problem"] = outcome.get("predicted_disease", "")
+            session["outcome"] = outcome
+
+            sms_res = _send_ivr_sms_summary(session.get("phone"), outcome.get("sms_summary", ""))
+            session["sms_result"] = sms_res
+            storage.save_call_session(call_sid, session, session_type="ivr")
+
+            _save_profile_to_db(session)
+            duration_sec = max(0.0, round(time.time() - float(session.get("started_at", time.time())), 2))
+            storage.log_call(
+                farmer=session.get("phone") or "anonymous",
+                call_type="ivr_adaptive",
+                risk=outcome.get("status", "estimate"),
+                outcome=outcome.get("predicted_disease", "uncertain"),
+                duration=duration_sec,
+                language=lang,
+                meta={
+                    "crop": outcome.get("crop"),
+                    "questions_asked": outcome.get("questions_asked"),
+                    "refer_to_officer": outcome.get("refer_to_officer"),
+                    "advice_source": outcome.get("advice_source"),
+                    "sms_status": sms_res.get("status"),
+                },
+            )
+            goodbye_suffix = (
+                " కృషక్‌సేవా కాల్ చేసినందుకు ధన్యవాదాలు."
+                if lang == "te" else
+                " Thank you for calling KrishakaSeva."
+            )
+            return text + goodbye_suffix, True
 
     # Simplified 6-Step Keypad Transitions
     if step == "crop_type":
@@ -200,12 +320,24 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
         # End of questionnaire
         session["current_step"] = "completed"
         session["completed"] = True
+        storage.save_call_session(call_sid, session, session_type="ivr")
         
-        # Generate final custom remedy from Groq Llama
+        # Generate final custom remedy from Groq LLM
         remedy = _generate_ai_remedy(session)
         
-        # Save profile variables to Firestore
+        # Save profile variables to SQLite/DB
         _save_profile_to_db(session)
+
+        duration_sec = max(0.0, round(time.time() - float(session.get("started_at", time.time())), 2))
+        storage.log_call(
+            farmer=session.get("phone") or "anonymous",
+            call_type="ivr",
+            risk=str(val),
+            outcome="completed",
+            duration=duration_sec,
+            language=lang,
+            meta={"crop": session["answers"].get("crop_type")},
+        )
         
         goodbye_suffix = (
             " కృషక్‌సేవా కాల్ చేసినందుకు ధన్యవాదాలు. సెలవు!"
@@ -214,6 +346,7 @@ def handle_dtmf_input(call_sid: str, digit: str) -> tuple:
         )
         return remedy + goodbye_suffix, True
 
+    storage.save_call_session(call_sid, session, session_type="ivr")
     # Advance to prompt next question
     next_step = session["current_step"]
     return _PROMPTS[lang][next_step], False
@@ -225,15 +358,15 @@ def handle_answer_twilio(call_sid: str, digit: str) -> str:
 
 def get_twilio_response(call_sid: str, text_to_say: str, is_finished: bool = False) -> str:
     """Renders final TwiML responses with speech synthesis and keypad gather."""
-    session = _call_sessions.get(call_sid, {})
+    session = storage.get_call_session(call_sid, session_type="ivr") or {}
     lang = session.get("language", "en")
     
-    # Pre-synthesize text to high-quality natural MP3 using local Edge-TTS engine
+    # Pre-synthesize text to high-quality natural MP3 using local TTS engine
     try:
         audio_url_path = synthesize_speech(text_to_say, lang)
         public_audio_url = f"{request.host_url.rstrip('/')}{audio_url_path}"
     except Exception as e:
-        print("TTS synthesis failed, falling back to Twilio Say:", e)
+        logger.warning("TTS synthesis failed, falling back to Twilio Say: %s", e)
         public_audio_url = None
         
     response = VoiceResponse()
@@ -247,17 +380,22 @@ def get_twilio_response(call_sid: str, text_to_say: str, is_finished: bool = Fal
         response.hangup()
         end_session(call_sid)
     else:
-        # Gather keypad press
-        gather = Gather(num_digits=1, action="/api/ivr/answer-received", method="POST")
-        if public_audio_url:
-            gather.play(public_audio_url)
-        else:
-            voice, lang_code = ("alice", "te-IN") if lang == "te" else ("alice", "en-IN")
-            gather.say(text_to_say, voice=voice, language=lang_code)
-        response.append(gather)
+        voice, lang_code = ("alice", "te-IN") if lang == "te" else ("alice", "en-IN")
+        # Read question and options once; repeat once if no key is pressed
+        for _attempt in range(2):
+            gather = Gather(num_digits=1, timeout=6, action="/api/ivr/answer-received", method="POST")
+            if public_audio_url:
+                gather.play(public_audio_url)
+            else:
+                gather.say(text_to_say, voice=voice, language=lang_code)
+            response.append(gather)
         
-        # Safe timeout prompt
-        response.say("We did not receive any input. Goodbye.", voice="alice", language="en-IN")
+        # Safe timeout prompt after repeat
+        response.say(
+            "మేము ఎటువంటి ఇన్‌పుట్ స్వీకరించలేదు. ధన్యవాదాలు." if lang == "te" else "We did not receive any input. Goodbye.",
+            voice="alice",
+            language=lang_code,
+        )
         
     return str(response)
 
@@ -290,12 +428,18 @@ def _generate_ai_remedy(session: dict) -> str:
         from market_price import get_market_price
         mandi_res = get_market_price(answers.get("crop_type", "Rice"), lat, lon)
         if mandi_res and mandi_res.get("available"):
+            markets = mandi_res.get("nearest_markets") or []
+            top_market_name = "reported local mandi"
+            if markets:
+                best_m = max(markets, key=lambda m: float(m.get("price") or 0.0))
+                top_market_name = best_m.get("market") or top_market_name
+            mode_tag = " (demo data)" if mandi_res.get("data_mode") != "live" else ""
             mandi_context = (
-                f"Crop Modal Price: Rs {mandi_res.get('modal_price')} per quintal. "
-                f"Highest price paying mandi: {mandi_res.get('highest_paying_market')}."
+                f"Crop Modal Price: Rs {mandi_res.get('modal_price')} per quintal{mode_tag}. "
+                f"Highest paying mandi: {top_market_name}."
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("IVR mandi price lookup failed: %s", exc)
 
     system_prompt = (
         "You are an expert agricultural scientist advising Indian farmers via an interactive voice system. "
@@ -333,11 +477,12 @@ def _generate_ai_remedy(session: dict) -> str:
                     {"role": "user", "content": user_prompt}
                 ],
                 max_tokens=400,
-                temperature=0.3
+                temperature=0.3,
+                timeout=8.0,
             )
             return res.choices[0].message.content.strip()
     except Exception as e:
-        print("Groq simplified remedy generator failed:", e)
+        logger.warning("Groq simplified remedy generator failed: %s", e)
         
     crop = answers["crop_type"]
     prob = answers["problem"]
@@ -354,32 +499,39 @@ def _generate_ai_remedy(session: dict) -> str:
             return f"For your {crop} crop, apply nitrogen fertilizer to boost growth. Since rain is expected in the forecast, delay irrigation and clean drainage channels to protect roots."
 
 def _save_profile_to_db(session: dict):
-    """Saves the DTMF gathered details into the database/Firestore."""
-    answers = session["answers"]
-    phone = session.get("phone") or f"ivr_{session.get('language')}_{hash(str(session.get('location')))}"[-10:]
+    """Saves the DTMF gathered details into SQLite storage."""
+    answers = session.get("answers", {})
+    raw_phone = session.get("phone")
+    if not raw_phone:
+        logger.info("Skipping IVR profile save: no phone attached to session.")
+        return
     try:
-        land_size_str = answers.get("land_size", "2-5 acres")
+        land_size_str = answers.get("land_size", "2-5 acres") or "2-5 acres"
         land_size_val = 1.0
         if "2-5" in land_size_str:
             land_size_val = 3.0
         elif "More than 5" in land_size_str:
             land_size_val = 6.0
-            
+
         create_or_update_profile(
-            phone=phone,
-            location=session.get("location", "unknown"),
-            land_size_acres=land_size_val,
-            crop_type=answers.get("crop_type", ""),
-            soil_type=answers.get("soil_type", ""),
-            irrigation_method="",
-            latitude=session.get("latitude"),
-            longitude=session.get("longitude")
+            raw_phone,
+            {
+                "phone": raw_phone,
+                "location": session.get("location", "unknown"),
+                "land_size_acres": land_size_val,
+                "crop_type": answers.get("crop_type", ""),
+                "soil_type": answers.get("soil_type", ""),
+                "water_availability": answers.get("water_availability", ""),
+                "preferred_language": session.get("language", "en"),
+                "latitude": session.get("latitude"),
+                "longitude": session.get("longitude"),
+            },
         )
     except Exception as e:
-        print("Error saving farmer profile from IVR:", e)
+        logger.error("Error saving farmer profile from IVR: %s", e)
 
 def get_session(call_sid: str) -> dict:
-    return _call_sessions.get(call_sid, {})
+    return storage.get_call_session(call_sid, session_type="ivr") or {}
 
 def end_session(call_sid: str):
-    _call_sessions.pop(call_sid, None)
+    storage.delete_call_session(call_sid, session_type="ivr")

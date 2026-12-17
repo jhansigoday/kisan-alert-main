@@ -1,0 +1,15 @@
+.env
+.git
+.qodo
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+notebooks/
+api/uploads/
+api/temp_audio/
+api/static/audio_replies/*.mp3
+api/farmer_profiles.json
+*.db
+*.sqlite
+*.sqlite3

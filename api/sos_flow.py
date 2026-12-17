@@ -1,15 +1,19 @@
+import logging
 import os
-import json
+import time
 from twilio.twiml.voice_response import VoiceResponse, Gather
 from farmer_profile import get_profile
 from weather_alert import get_weather_alert
 from advisory import _client
 from tts import synthesize_speech
+import storage
 
-_SOS_SESSIONS = {}
+logger = logging.getLogger(__name__)
+
 
 def get_sos_session(session_id):
-    return _SOS_SESSIONS.get(session_id)
+    return storage.get_call_session(session_id, session_type="sos")
+
 
 def start_sos_call(session_id) -> str:
     """Initiates the SOS call and asks for language selection."""
@@ -22,16 +26,22 @@ def start_sos_call(session_id) -> str:
     response.redirect("/api/sos/language-selected")
     return str(response)
 
+
 def handle_sos_language_selection(session_id: str, digit: str, phone: str = None, location: str = None) -> str:
     """Saves language choice and plays the disaster selection keypad prompt."""
     lang = "te" if str(digit).strip() == "2" else "en"
     
-    _SOS_SESSIONS[session_id] = {
-        "language": lang,
-        "phone": phone,
-        "location": location,
-        "step": 1
-    }
+    storage.save_call_session(
+        session_id,
+        {
+            "language": lang,
+            "phone": phone,
+            "location": location,
+            "step": 1,
+            "started_at": time.time(),
+        },
+        session_type="sos",
+    )
     
     response = VoiceResponse()
     gather = Gather(num_digits=1, action="/api/sos/disaster-selected")
@@ -45,20 +55,22 @@ def handle_sos_language_selection(session_id: str, digit: str, phone: str = None
     response.redirect("/api/sos/disaster-selected")
     return str(response)
 
+
 def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) -> str:
-    """Processes the selected disaster, queries Llama 3.1 for localized guidance, and plays the advisory in full."""
-    session = _SOS_SESSIONS.get(session_id)
+    """Processes the selected disaster, queries LLM for localized guidance, and plays the advisory in full."""
+    session = storage.get_call_session(session_id, session_type="sos")
     if not session:
         session = {
             "language": "en",
-            "phone": "+918247543026",
-            "location": "Nellore",
-            "step": 1
+            "phone": os.environ.get("SOS_FALLBACK_PHONE", ""),
+            "location": "Andhra Pradesh",
+            "step": 1,
+            "started_at": time.time(),
         }
-        _SOS_SESSIONS[session_id] = session
+        storage.save_call_session(session_id, session, session_type="sos")
 
     lang = session.get("language", "en")
-    phone = session.get("phone")
+    phone = session.get("phone") or os.environ.get("SOS_FALLBACK_PHONE", "")
     
     disasters_en = {
         "1": "Flood",
@@ -92,9 +104,13 @@ def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) ->
         
     weather_info = {}
     try:
-        weather_info = get_weather_alert(lat, lon, lang)
-    except Exception:
-        pass
+        weather_info = get_weather_alert(lat, lon, lang) or {}
+    except Exception as exc:
+        logger.warning("SOS weather lookup failed: %s", exc)
+
+    current_weather = weather_info.get("weather", {}) if isinstance(weather_info, dict) else {}
+    weather_condition = current_weather.get("condition", "unknown")
+    weather_temp = current_weather.get("temp_c", "unknown")
         
     lang_name = "Telugu" if lang == "te" else "English"
     
@@ -105,7 +121,7 @@ def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) ->
         f"Selected Disaster: {disaster_choice}, "
         f"Crop: {crop}, "
         f"Location coordinates: {lat}, {lon}. "
-        f"Weather details: {weather_info.get('condition', 'unknown')}, Temp {weather_info.get('current_temp_c', 'unknown')}C. "
+        f"Weather details: {weather_condition}, Temp {weather_temp}C. "
         f"Write your response ONLY in {lang_name} using simple, direct terms. Do NOT exceed 120 words so the voice audio doesn't cut off."
     )
     
@@ -119,11 +135,12 @@ def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) ->
                     {"role": "user", "content": "Generate emergency response instructions."}
                 ],
                 max_tokens=250,
-                temperature=0.3
+                temperature=0.3,
+                timeout=8.0,
             )
             advisory_text = res.choices[0].message.content.strip()
     except Exception as e:
-        print("Llama Emergency IVR generation failed:", e)
+        logger.warning("Emergency IVR LLM generation failed: %s", e)
         
     if not advisory_text:
         if lang == "te":
@@ -131,11 +148,30 @@ def handle_sos_disaster_selection(session_id: str, digit: str, host_url: str) ->
         else:
             advisory_text = f"Hello. Emergency {disaster_choice} has been selected. Please move to a safe location on your farm and contact Rythu Seva Kendra immediately."
 
-    audio_path = synthesize_speech(advisory_text, lang)
-    full_audio_url = f"{host_url.rstrip('/')}{audio_path}"
+    audio_path = None
+    full_audio_url = None
+    try:
+        audio_path = synthesize_speech(advisory_text, lang)
+        full_audio_url = f"{host_url.rstrip('/')}{audio_path}"
+    except Exception as tts_exc:
+        logger.warning("SOS TTS generation failed, falling back to Twilio Say: %s", tts_exc)
+
+    duration_sec = max(0.0, round(time.time() - float(session.get("started_at", time.time())), 2))
+    storage.log_call(
+        farmer=phone or "anonymous",
+        call_type="sos",
+        risk=disaster_choice,
+        outcome="advisory_played",
+        duration=duration_sec,
+        language=lang,
+    )
+    storage.delete_call_session(session_id, session_type="sos")
     
     response = VoiceResponse()
-    response.play(full_audio_url)
+    if full_audio_url:
+        response.play(full_audio_url)
+    else:
+        response.say(advisory_text, voice="alice", language="te-IN" if lang == "te" else "en-IN")
     response.pause(length=3)
     response.hangup()
     

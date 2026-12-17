@@ -2,15 +2,18 @@
 sms_gateway.py — SMS and Outbound Call alerts layer using Twilio
 """
 
+import logging
 import os
 from twilio.rest import Client
 from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 _ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 _AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
-_FROM_NUMBER = os.environ.get("TWILIO_PHONE_NUMBER", "")
+_FROM_NUMBER = os.environ.get("TWILIO_PHONE_NUMBER", "") or os.environ.get("TWILIO_FROM_NUMBER", "")
 
 _client = Client(_ACCOUNT_SID, _AUTH_TOKEN) if (_ACCOUNT_SID and _AUTH_TOKEN) else None
 
@@ -20,6 +23,14 @@ def send_sms(to_number: str, message: str) -> dict:
     Sends an SMS via Twilio. On a trial account, 'to_number' must be a
     phone number verified in the Twilio console.
     """
+    if not _client or not _FROM_NUMBER:
+        logger.info("Twilio SMS skipped (credentials not configured) for target=%s", to_number)
+        return {
+            "status": "demo_skipped",
+            "to": to_number,
+            "body": message,
+            "error": "Twilio credentials missing",
+        }
     try:
         sms = _client.messages.create(
             body=message,
@@ -33,7 +44,7 @@ def send_sms(to_number: str, message: str) -> dict:
             "body": message,
         }
     except Exception as e:
-        print("Twilio SMS send failed:", e)
+        logger.warning("Twilio SMS send failed for target=%s: %s", to_number, e)
         return {
             "error": str(e),
             "status": "failed",
@@ -47,6 +58,13 @@ def make_voice_call_alert(to_number: str, message_text: str) -> dict:
     Triggers an outbound Twilio voice call and reads aloud the 
     personalized severe weather warning using Text-to-Speech.
     """
+    if not _client or not _FROM_NUMBER:
+        logger.info("Twilio outbound call skipped (credentials not configured) for target=%s", to_number)
+        return {
+            "status": "demo_skipped",
+            "to": to_number,
+            "error": "Twilio credentials missing",
+        }
     try:
         from twilio.twiml.voice_response import VoiceResponse
         response = VoiceResponse()
@@ -64,7 +82,7 @@ def make_voice_call_alert(to_number: str, message_text: str) -> dict:
             "to": to_number
         }
     except Exception as e:
-        print("Twilio Outbound Call trigger failed:", e)
+        logger.warning("Twilio Outbound Call trigger failed for target=%s: %s", to_number, e)
         return {
             "error": str(e),
             "status": "failed",

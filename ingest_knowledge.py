@@ -1,14 +1,18 @@
 """
 ingest_knowledge.py — Ingest ICAR / ANGRAU agricultural PDFs from /knowledge
-into a persistent local ChromaDB vector store with page-level metadata.
+and optional Kisan Call Centre (data.gov.in) CSVs from /knowledge/kcc into a
+persistent local ChromaDB vector store with source + page metadata.
 
 Usage:
     python ingest_knowledge.py
-    python ingest_knowledge.py --knowledge_dir ./knowledge --chunk_size 500 --overlap 80
+    python ingest_knowledge.py --knowledge_dir ./knowledge --kcc_dir ./knowledge/kcc --chunk_size 500 --overlap 80
 """
+
+from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 
@@ -17,11 +21,17 @@ import fitz  # PyMuPDF
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "api"))
 from rag_engine import (  # noqa: E402
     COLLECTION_NAME,
+    KCC_DIR,
     KNOWLEDGE_DIR,
     VECTOR_STORE_DIR,
+    get_active_embedding_info,
     get_embedding_function,
     reset_rag_cache,
 )
+from kcc_loader import ingest_kcc_directory  # noqa: E402
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
 
 
 def chunk_text(text: str, chunk_size: int = 500, overlap: int = 80) -> list:
@@ -57,10 +67,19 @@ def ingest_pdfs(
             if fn.lower().endswith(".pdf"):
                 pdf_paths.append(os.path.join(root, fn))
 
+    emb_info = get_active_embedding_info(vector_dir=vector_dir)
     if not pdf_paths:
-        return {"status": "empty", "pdfs_ingested": 0, "chunks_indexed": 0, "message": f"No PDF files found in {knowledge_dir}."}
+        return {
+            "status": "empty",
+            "pdfs_ingested": 0,
+            "chunks_indexed": 0,
+            "embedding_model": emb_info["embedding_backend"],
+            "is_fallback_embedding": emb_info["is_fallback_embedding"],
+            "warning": emb_info["warning"],
+            "message": f"No PDF files found in {knowledge_dir}.",
+        }
 
-    embed_fn, embed_label = get_embedding_function()
+    embed_fn, embed_label = get_embedding_function(vector_dir=vector_dir)
     if embed_label.startswith("local_multilingual_hash"):
         embed_type = "local_hash"
     elif embed_label.startswith("chroma_default"):
@@ -94,9 +113,14 @@ def ingest_pdfs(
         doc.close()
 
     if not all_docs:
-        return {"status": "no_text", "pdfs_ingested": len(pdf_paths), "chunks_indexed": 0, "message": "PDFs contained no extractable text."}
+        return {
+            "status": "no_text",
+            "pdfs_ingested": len(pdf_paths),
+            "chunks_indexed": 0,
+            "embedding_model": embed_label,
+            "message": "PDFs contained no extractable text.",
+        }
 
-    # Upsert in batches to stay safe on memory
     batch_size = 100
     for i in range(0, len(all_docs), batch_size):
         collection.add(
@@ -111,6 +135,8 @@ def ingest_pdfs(
             {
                 "embedding_type": embed_type,
                 "embedding_model": embed_label,
+                "is_fallback_embedding": emb_info["is_fallback_embedding"],
+                "warning": emb_info["warning"],
                 "pdfs_ingested": len(pdf_paths),
                 "chunks_indexed": len(all_docs),
                 "chunk_size": chunk_size,
@@ -126,25 +152,32 @@ def ingest_pdfs(
         "pdfs_ingested": len(pdf_paths),
         "chunks_indexed": len(all_docs),
         "embedding_model": embed_label,
+        "is_fallback_embedding": emb_info["is_fallback_embedding"],
+        "warning": emb_info["warning"],
         "vector_store_dir": vector_dir,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Ingest ICAR/ANGRAU PDFs from /knowledge into ChromaDB.")
-    parser.add_argument("--knowledge_dir", default=KNOWLEDGE_DIR, help="Folder containing PDFs.")
+    parser = argparse.ArgumentParser(description="Ingest ICAR/ANGRAU PDFs and KCC CSVs into ChromaDB.")
+    parser.add_argument("--knowledge_dir", default=KNOWLEDGE_DIR, help="Folder containing agricultural PDFs.")
+    parser.add_argument("--kcc_dir", default=KCC_DIR, help="Folder containing KCC CSV files.")
     parser.add_argument("--vector_dir", default=VECTOR_STORE_DIR, help="Output ChromaDB persistence folder.")
     parser.add_argument("--chunk_size", type=int, default=500, help="Characters per chunk.")
     parser.add_argument("--overlap", type=int, default=80, help="Character overlap between chunks.")
     args = parser.parse_args()
 
-    result = ingest_pdfs(
+    pdf_res = ingest_pdfs(
         knowledge_dir=args.knowledge_dir,
         vector_dir=args.vector_dir,
         chunk_size=args.chunk_size,
         overlap=args.overlap,
     )
-    print(json.dumps(result, indent=2))
+    kcc_res = ingest_kcc_directory(kcc_dir=args.kcc_dir, vector_dir=args.vector_dir)
+    out = {"pdfs": pdf_res, "kcc": kcc_res}
+    if pdf_res.get("warning") or kcc_res.get("warning"):
+        logger.warning(pdf_res.get("warning") or kcc_res.get("warning"))
+    print(json.dumps(out, indent=2))
 
 
 if __name__ == "__main__":

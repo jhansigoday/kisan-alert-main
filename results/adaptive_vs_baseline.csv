@@ -1,0 +1,8 @@
+# SIMULATED FARMERS ONLY — NOT LIVE FIELD DATA. Perturbed tables; expert verification of data/symptom_table.csv required.
+wrong_answer_rate,method,num_seeds,farmers_per_seed,top1_acc_mean,top1_acc_std,top3_acc_mean,top3_acc_std,avg_questions_mean,avg_questions_std,refer_officer_rate_mean,refer_officer_rate_std
+0%,adaptive_eig,5,550,0.7989,0.018,0.9738,0.0032,2.6465,0.0244,0.2611,0.0094
+0%,fixed_order_baseline,5,550,0.8007,0.0165,0.9782,0.0055,3.2727,0.0,0.3145,0.0211
+10%,adaptive_eig,5,550,0.7073,0.0259,0.9513,0.0117,2.7022,0.0248,0.3095,0.0238
+10%,fixed_order_baseline,5,550,0.6953,0.0213,0.952,0.0149,3.2727,0.0,0.3902,0.0109
+20%,adaptive_eig,5,550,0.608,0.0125,0.9091,0.0076,2.76,0.023,0.3796,0.0268
+20%,fixed_order_baseline,5,550,0.6291,0.0246,0.9258,0.0092,3.2727,0.0,0.44,0.0248

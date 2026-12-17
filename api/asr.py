@@ -6,10 +6,13 @@ otherwise relies on Groq's cloud-hosted Whisper API (perfect for Vercel)
 using the raw audio file directly.
 """
 
+import logging
 import os
 import uuid
 from groq import Groq
 from dotenv import load_dotenv
+
+logger = logging.getLogger(__name__)
 
 # Load env variables
 env_path = os.path.join(os.path.dirname(__file__), ".env")
@@ -53,7 +56,7 @@ _client = Groq(api_key=_groq_key) if _groq_key else None
 def _denoise_and_resample(input_path: str) -> str:
     """Load audio, apply spectral-gating noise reduction, resample to 16kHz mono, save WAV."""
     if not HAS_AUDIO_LIBS:
-        print("[ASR] Audio libraries (librosa, noisereduce) not available. Using original audio file.")
+        logger.info("Audio libraries (librosa, noisereduce) not available; using original audio file.")
         return input_path
 
     try:
@@ -74,7 +77,7 @@ def _denoise_and_resample(input_path: str) -> str:
         sf.write(out_path, reduced, 16000)
         return out_path
     except Exception as e:
-        print("[ASR] Denoising/resampling failed:", e)
+        logger.warning("Denoising/resampling failed: %s", e)
         return input_path
 
 def transcribe_audio(input_path: str) -> dict:
@@ -88,7 +91,7 @@ def transcribe_audio(input_path: str) -> dict:
     try:
         cleaned_path = _denoise_and_resample(input_path)
     except Exception as e:
-        print("Denoise and resample failed, using raw audio or fallback:", e)
+        logger.warning("Denoise and resample failed, using raw audio or fallback: %s", e)
         cleaned_path = input_path
 
     transcript = ""
@@ -105,33 +108,29 @@ def transcribe_audio(input_path: str) -> dict:
                 )
                 transcript = transcription.text.strip()
                 language = "te" if any(ord(c) > 3000 for c in transcript) else "en"
-                try:
-                    safe_print = transcript.encode("ascii", "ignore").decode("ascii")
-                    print(f"Groq Whisper ASR Transcript: {safe_print} (Language: {language})")
-                except Exception:
-                    pass
+                logger.info("Groq Whisper ASR transcript captured (language=%s, chars=%d)", language, len(transcript))
                 
                 if cleaned_path != input_path and os.path.exists(cleaned_path):
                     os.remove(cleaned_path)
                 return {"transcript": transcript, "language": language}
         except Exception as e:
-            print("Groq Whisper Cloud API failed, falling back to local model:", e)
+            logger.warning("Groq Whisper Cloud API failed, falling back to local model: %s", e)
 
     # Fallback to Local Whisper Model if installed
     if HAS_LOCAL_WHISPER:
         try:
             if _local_whisper_model is None:
-                print("Loading local Whisper base model...")
+                logger.info("Loading local Whisper base model...")
                 _local_whisper_model = whisper.load_model("base")
                 
             result = _local_whisper_model.transcribe(cleaned_path, task="transcribe")
             transcript = result.get("text", "").strip()
             language = result.get("language", "en")
         except Exception as e:
-            print("ASR local fallback failed completely:", e)
+            logger.error("ASR local fallback failed completely: %s", e)
             transcript = "[ASR Error: Local Whisper execution failed]"
     else:
-        print("ASR local Whisper library is not installed.")
+        logger.warning("ASR local Whisper library is not installed.")
         transcript = "[Demo Fallback] Groq API is offline and local Whisper is not installed."
         language = "en"
 

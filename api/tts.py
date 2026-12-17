@@ -4,11 +4,14 @@ Day 1/2 version: gTTS (free, simple). Swap for Google Cloud TTS later for better
 Supports writing to /tmp when executing inside Vercel's read-only environment.
 """
 
+import logging
 import os
 import uuid
 import base64
 from io import BytesIO
 from gtts import gTTS
+
+logger = logging.getLogger(__name__)
 
 # If running on Vercel (or read-only filesystem), write to /tmp/static/audio_replies
 try:

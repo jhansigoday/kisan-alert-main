@@ -2,10 +2,17 @@
 index.py — Flask app, route definitions (configured for Vercel)
 """
 
+import logging
 import os
 import json
 import sys
 import uuid
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 def normalize_phone(phone):
     phone = "".join(filter(str.isdigit, str(phone)))
@@ -17,7 +24,7 @@ def normalize_phone(phone):
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from flask import Flask, request, jsonify, send_from_directory
-from ivr_flow import start_call, handle_language_selection, handle_language_selection_twilio, handle_dtmf_input, handle_answer_twilio, get_session, end_session
+from ivr_flow import start_call, handle_language_selection, handle_language_selection_twilio, handle_dtmf_input, handle_answer_twilio, get_session, end_session, get_default_ivr_mode
 from flask_cors import CORS
 import requests
 from weather_alert import get_weather_alert
@@ -27,7 +34,6 @@ from crop_recommendation import recommend_crops
 from satellite_monitoring import get_field_health_report
 from extension_office import find_nearest_office
 # Deferring asr import to prevent cold start latency
-# Deferring image_diagnosis import to prevent cold start latency
 from advisory import generate_advisory
 from tts import synthesize_speech, synthesize_speech_data_url
 from market_price import get_market_price
@@ -40,17 +46,25 @@ except ImportError:
     pass
 from sms_gateway import send_sms
 from twilio.twiml.voice_response import VoiceResponse
+import storage
+from admin_auth import authorize_farmer_or_admin, issue_farmer_session_token, require_admin_token
+from admin_routes import admin_bp
+from proactive_routes import proactive_bp
+from twilio_security import require_twilio_signature
 
 app = Flask(__name__, static_folder="static")
 CORS(app)
+app.register_blueprint(admin_bp)
+app.register_blueprint(proactive_bp)
 
 def get_public_host_url():
+    configured = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("NGROK_PUBLIC_URL") or "").strip()
+    if configured:
+        return configured.rstrip("/")
     host = request.headers.get("Host", "")
     if "ngrok" in host:
         return f"https://{host}"
-    if "localhost" in host or "127.0.0.1" in host:
-        return "https://sagging-rewind-happiness.ngrok-free.dev"
-    return request.host_url
+    return request.host_url.rstrip("/")
 
 # Configure UPLOAD_DIR (with fallback to /tmp if filesystem is read-only)
 try:
@@ -91,160 +105,20 @@ def voice_query():
         advisory_result = generate_advisory(transcript=transcript, lang=lang)
         advisory_text = advisory_result["advisory_text"]
 
-        audio_reply_url = synthesize_speech_data_url(advisory_text, language=lang)
+        audio_reply_url = _safe_ivr_audio(advisory_text, lang)
 
         return jsonify({
             "transcript": transcript,
             "language": lang,
             "advisory_text": advisory_text,
+            "citations": advisory_result.get("citations", []),
+            "source_mode": advisory_result.get("source_mode"),
+            "embedding_backend": advisory_result.get("embedding_backend", ""),
+            "embedding_warning": advisory_result.get("embedding_warning", ""),
             "audio_reply_url": audio_reply_url,
         })
     finally:
         if os.path.exists(audio_path):
-            os.remove(audio_path)
-
-
-@app.route("/api/photo-query", methods=["POST"])
-def photo_query():
-    if "image" not in request.files:
-        return jsonify({"error": "No image file provided"}), 400
-
-    image_path = _save_upload(request.files["image"], subdir="images")
-    phone = request.form.get("phone", "")
-    profile_json = request.form.get("profile")
-    farmer_profile = {}
-    if profile_json:
-        try:
-            farmer_profile = json.loads(profile_json) or {}
-        except Exception:
-            pass
-    if not farmer_profile and phone:
-        farmer_profile = get_profile(phone) or {}
-
-    transcript = None
-    language = "en"
-    audio_path = None
-    if "audio" in request.files:
-        audio_path = _save_upload(request.files["audio"], subdir="audio")
-
-    try:
-        from image_diagnosis import diagnose_leaf
-        lang = request.form.get("lang", "en").strip()
-        diagnosis = diagnose_leaf(image_path, original_filename=request.files["image"].filename, lang=lang)
-        diagnosis_state = diagnosis.get("state", "unavailable")
-        disease_label = diagnosis.get("disease_label")
-        confidence = diagnosis.get("confidence")
-
-        crop_name = diagnosis.get("crop_name") or ""
-        price_info = get_market_price(crop_name) if crop_name else {"available": False}
-
-        if audio_path:
-            from asr import transcribe_audio
-            asr_result = transcribe_audio(audio_path)
-            transcript = asr_result["transcript"]
-            language = asr_result["language"]
-
-        if "report" in diagnosis:
-            report = diagnosis["report"]
-        elif diagnosis_state in {"high", "moderate"}:
-            from advisory import generate_crop_doctor_report
-            report = generate_crop_doctor_report(
-                disease_label=disease_label,
-                confidence=confidence,
-                lang=lang,
-                farmer_profile=farmer_profile,
-                crop_name=crop_name,
-                diagnosis_state=diagnosis_state,
-            )
-        else:
-            if lang == "te":
-                caution = diagnosis.get("message") or "⚠️ ఈ చిత్రాన్ని నమ్మకంగా నిర్ధారించలేము. దయచేసి ప్రభావితమైన మొక్క ఆకు యొక్క స్పష్టమైన చిత్రాన్ని అప్‌లోడ్ చేయండి."
-                report = {
-                    "crop_name": "",
-                    "disease_name": "ఈ చిత్రాన్ని నమ్మకంగా నిర్ధారించలేము",
-                    "symptoms": caution,
-                    "causes": "ఈ చిత్రం నుండి వ్యాధి-నిర్దిష్ట కారణాన్ని నిర్ధారించలేము.",
-                    "treatment": "ప్రభావిత ఆకు యొక్క స్పష్టమైన క్లోజ్-అప్‌ను అప్‌లోడ్ చేయండి మరియు లక్షణాలు వ్యాపిస్తుంటే స్థానిక వ్యవసాయ నిపుణుడిని సంప్రదించండి.",
-                    "organic_solution": "నిర్ధారణ నిర్ధారించబడే వరకు ఎటువంటి వ్యాధి-నిర్దిష్ట చికిత్స సిఫార్సు చేయబడదు.",
-                    "chemical_solution": "అనిశ్చిత నిర్ధారణ కోసం ఎటువంటి రసాయన సిఫార్సు అందించబడదు.",
-                    "preventive_measures": "మొక్కల మధ్య పరికరాలను శుభ్రం చేయండి మరియు మార్పుల కోసం సమీపంలోని ఆకులను పర్యవేక్షించండి.",
-                    "ai_recommendations": caution,
-                    "spoken_explanation": caution,
-                }
-            else:
-                caution = diagnosis.get("message") or "⚠️ Unable to reliably diagnose this image. Please upload a clear image of the affected plant leaf."
-                report = {
-                    "crop_name": "",
-                    "disease_name": "Unable to reliably diagnose this image",
-                    "symptoms": caution,
-                    "causes": "A disease-specific cause cannot be confirmed from this image.",
-                    "treatment": "Upload a clear close-up of the affected leaf and consult a local agricultural expert if symptoms are spreading.",
-                    "organic_solution": "No disease-specific treatment is recommended until the diagnosis is confirmed.",
-                    "chemical_solution": "No chemical recommendation is provided for an uncertain diagnosis.",
-                    "preventive_measures": "Clean tools between plants and monitor nearby leaves for changes.",
-                    "ai_recommendations": caution,
-                    "spoken_explanation": caution,
-                }
-        
-        # Merge properties into result dictionary
-        advisory_text = report.get("ai_recommendations", "")
-        disease_label = report.get("disease_name", disease_label)
-        crop_name = report.get("crop_name", diagnosis.get("crop_name", crop_name))
-
-        needs_escalation = diagnosis_state not in {"high", "moderate"} or (confidence is not None and confidence < 0.6)
-        nearest_office = None
-        if needs_escalation and farmer_profile.get("location"):
-            try:
-                lat = float(request.form.get("lat", 17.6868))
-                lon = float(request.form.get("lon", 83.2185))
-                nearest_office = find_nearest_office(lat, lon)
-            except (TypeError, ValueError):
-                pass
-
-        spoken_explanation = report.get("spoken_explanation", advisory_text)
-        try:
-            audio_reply_url = synthesize_speech_data_url(spoken_explanation, language=lang)
-        except Exception as error:
-            # A diagnosis must still be shown if the optional audio provider
-            # is unavailable.
-            print("Crop Doctor TTS generation failed:", error)
-            audio_reply_url = None
-
-        return jsonify({
-            "disease_label": disease_label,
-            "crop_name": crop_name,
-            "confidence": confidence,
-            "diagnosis_state": diagnosis_state,
-            "diagnosis_message": diagnosis.get("message", ""),
-            "confidence_level": diagnosis.get("confidence_level", "unavailable"),
-            "transcript": transcript,
-            "advisory_text": advisory_text,
-            "spoken_explanation": spoken_explanation,
-            "audio_reply_url": audio_reply_url,
-            "needs_escalation": needs_escalation,
-            "market_price": price_info,
-            "nearest_office": nearest_office,
-            "symptoms": report.get("symptoms", ""),
-            "causes": report.get("causes", ""),
-            "treatment": report.get("treatment", ""),
-            "organic_solution": report.get("organic_solution", ""),
-            "chemical_solution": report.get("chemical_solution", ""),
-            "preventive_measures": report.get("preventive_measures", "")
-        })
-    except Exception as error:
-        import traceback
-        error_details = traceback.format_exc()
-        # Avoid Vercel's HTML error page so the frontend always receives a
-        # usable JSON response, while retaining details in deployment logs.
-        print("Crop Doctor request failed:", error_details)
-        return jsonify({
-            "error": f"Crop Doctor is temporarily unavailable. Error: {repr(error)}",
-            "traceback": error_details
-        }), 503
-    finally:
-        if os.path.exists(image_path):
-            os.remove(image_path)
-        if audio_path and os.path.exists(audio_path):
             os.remove(audio_path)
 
 
@@ -280,7 +154,7 @@ def vit_diagnose():
         return jsonify(result)
     except Exception as error:
         import traceback
-        print("ViT diagnosis failed:", traceback.format_exc())
+        logger.error("ViT diagnosis failed: %s", traceback.format_exc())
         return jsonify({"error": f"ViT diagnosis error: {repr(error)}"}), 500
     finally:
         if os.path.exists(image_path):
@@ -385,15 +259,15 @@ def login_no_otp():
     profile = get_profile(phone)
     if not profile:
         return jsonify({"error": "Account not found. Please Sign Up first."}), 404
-        
+
+    farmer_token = issue_farmer_session_token(phone)
     return jsonify({
         "status": "success",
         "new_user": False,
-        "profile": profile
+        "profile": profile,
+        "farmer_token": farmer_token,
     })
 
-
-_active_otps = {}
 
 @app.route("/api/auth/send-otp", methods=["POST"])
 def send_otp():
@@ -402,19 +276,24 @@ def send_otp():
     if not phone:
         return jsonify({"error": "Missing 'phone' field"}), 400
         
-    import random
-    otp = str(random.randint(100000, 999999))
-    _active_otps[phone] = otp
+    import secrets
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    storage.save_otp(phone, otp, ttl_seconds=300)
     
     # Send actual SMS if twilio is set up
+    sms_res = {}
     try:
         from sms_gateway import send_sms
-        send_sms(phone, f"🌾 KṛṣakaSevā OTP: {otp}. Use this code to log in securely.")
+        sms_res = send_sms(phone, f"🌾 KṛṣakaSevā OTP: {otp}. Use this code to log in securely.")
     except Exception as e:
-        print("Twilio SMS send error:", e)
+        logger.warning("Twilio OTP SMS send error for phone=%s: %s", phone, e)
+        sms_res = {"status": "failed", "error": str(e)}
         
-    print(f"====================================\n[AUTH] Secure OTP generated for {phone}: {otp}\n====================================")
-    return jsonify({"status": "sent", "otp_demo": otp})
+    logger.info("OTP generated for phone=%s delivery_status=%s", phone, sms_res.get("status", "unknown"))
+    return jsonify({
+        "status": "sent" if sms_res.get("status") not in {"failed", "demo_skipped"} else "queued_demo",
+        "delivery": sms_res.get("status", "unknown"),
+    })
 
 @app.route("/api/auth/verify-otp", methods=["POST"])
 def verify_otp():
@@ -424,33 +303,45 @@ def verify_otp():
     if not phone or not otp:
         return jsonify({"error": "Missing 'phone' or 'otp' fields"}), 400
         
-    expected_otp = _active_otps.get(phone)
-    if expected_otp != otp:
-        return jsonify({"error": "Invalid OTP code"}), 400
-        
-    # Correct OTP, pop from memory
-    _active_otps.pop(phone, None)
+    if not storage.verify_and_consume_otp(phone, otp):
+        return jsonify({"error": "Invalid or expired OTP code"}), 400
     
     # Check if profile exists
     from farmer_profile import get_profile
     profile = get_profile(phone)
+    farmer_token = issue_farmer_session_token(phone)
     if profile:
         return jsonify({
             "status": "success",
             "new_user": False,
-            "profile": profile
+            "profile": profile,
+            "farmer_token": farmer_token,
         })
     else:
         return jsonify({
             "status": "success",
-            "new_user": True
+            "new_user": True,
+            "farmer_token": farmer_token,
         })
 
 
 @app.route("/api/sos/broadcast", methods=["POST"])
 def sos_broadcast():
     data = request.get_json(force=True) or {}
+    is_bulk = bool(data.get("all_farmers") or isinstance(data.get("phones"), list))
     phone = normalize_phone(data.get("phone", "").strip())
+
+    denied = authorize_farmer_or_admin(
+        request,
+        phone,
+        action_name="sos_broadcast",
+        is_bulk=is_bulk,
+        rate_limit=3,
+        window_seconds=300,
+    )
+    if denied:
+        return denied
+
     event_type = data.get("event_type", "General Emergency").strip()
     lat = data.get("latitude", "unknown")
     lon = data.get("longitude", "unknown")
@@ -468,24 +359,29 @@ def sos_broadcast():
         f"Status: Emergency assistance dispatched."
     )
     
-    # Send SMS alert to farmer and regional officer
+    # Send SMS alert to farmer and regional officer (configured via .env)
     sms_res = {}
+    officer_phone = (os.environ.get("OFFICER_PHONE") or os.environ.get("MEO_PHONE") or "").strip()
     try:
         from sms_gateway import send_sms
         sms_res = send_sms(phone, broadcast_msg)
-        # Send also to Mandal Extension Officer
-        send_sms("+919848012345", broadcast_msg)
+        if officer_phone:
+            send_sms(officer_phone, broadcast_msg)
     except Exception as e:
-        print("SOS Broadcast Twilio SMS failure:", e)
+        logger.warning("SOS Broadcast Twilio SMS failure: %s", e)
         sms_res = {"error": str(e)}
-        
-    try:
-        print("[SOS BROADCAST] Dispatched")
-    except Exception:
-        pass
+
+    storage.log_call(
+        farmer=phone,
+        call_type="sos_broadcast",
+        risk=event_type,
+        outcome=sms_res.get("status", "dispatched"),
+    )
+    logger.info("SOS BROADCAST dispatched for farmer=%s event=%s", phone, event_type)
     return jsonify({
         "status": "dispatched",
-        "message": "SOS broadcast successfully transmitted via Twilio.",
+        "message": "SOS broadcast successfully transmitted.",
+        "officer_notified": bool(officer_phone),
         "details": sms_res
     })
 
@@ -494,8 +390,17 @@ def sos_broadcast():
 def sos_call_farmer():
     data = request.get_json(force=True) or {}
     phone = normalize_phone(data.get("phone", "").strip())
-    if not phone:
-        return jsonify({"error": "Missing 'phone' field"}), 400
+
+    denied = authorize_farmer_or_admin(
+        request,
+        phone,
+        action_name="sos_call_farmer",
+        is_bulk=False,
+        rate_limit=3,
+        window_seconds=300,
+    )
+    if denied:
+        return denied
 
     account_sid = os.environ.get("TWILIO_ACCOUNT_SID")
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN")
@@ -505,6 +410,7 @@ def sos_call_farmer():
     send_sms(phone, "🚨 [KṛṣakaSevā Emergency Call Alert]\nAn emergency voice assistance call has been placed to your number. Please answer immediately.")
 
     if not account_sid or not auth_token or not from_number:
+        storage.log_call(farmer=phone, call_type="sos_call", risk="emergency", outcome="demo_simulator")
         return jsonify({
             "status": "demo",
             "message": "Twilio credentials missing. Running SOS simulator."
@@ -520,13 +426,14 @@ def sos_call_farmer():
             to=phone,
             from_=from_number
         )
+        storage.log_call(farmer=phone, call_type="sos_call", risk="emergency", outcome="triggered")
         return jsonify({
             "status": "triggered",
             "call_sid": call.sid,
             "message": "Outbound interactive SOS Emergency call placed successfully."
         })
     except Exception as e:
-        print("SOS Twilio Outbound Call trigger failed:", e)
+        logger.warning("SOS Twilio Outbound Call trigger failed: %s", e)
         return jsonify({"error": str(e)}), 500
 
 
@@ -561,12 +468,12 @@ def sos_disaster_selected():
 @app.route("/api/sos/web/start", methods=["POST"])
 def sos_web_start():
     from sos_flow import start_sos_call
-    session_id = request.json.get("session_id") or "web_sos_session"
-    twiml = start_sos_call(session_id)
+    data = request.get_json(silent=True) or {}
+    session_id = data.get("session_id") or "web_sos_session"
+    start_sos_call(session_id)
     
-    from tts import synthesize_speech_data_url
     welcome_text = "Welcome to KrushakSeva Emergency Assistance. Press 1 for English. తెలుగు కోసం 2 నొక్కండి."
-    audio_url = synthesize_speech_data_url(welcome_text, "en")
+    audio_url = _safe_ivr_audio(welcome_text, "en")
     
     return jsonify({
         "session_sid": session_id,
@@ -597,8 +504,7 @@ def sos_web_step():
             if lang == "te" else
             "Please select the emergency you are facing. Press 1 for Flood, Press 2 for Cyclone, Press 3 for Drought, Press 4 for Heavy Rain, Press 5 for Heat Wave, Press 6 for Pest Attack, Press 7 for Other Emergency."
         )
-        from tts import synthesize_speech_data_url
-        audio_url = synthesize_speech_data_url(prompt_text, lang)
+        audio_url = _safe_ivr_audio(prompt_text, lang)
         
         return jsonify({
             "session_sid": session_id,
@@ -623,15 +529,17 @@ def farmer_profile_create():
     if not phone:
         return jsonify({"error": "Missing 'phone' field"}), 400
     data["phone"] = phone
-    create_or_update_profile(phone, data)
-    return jsonify(data), 200
+    saved = create_or_update_profile(phone, data)
+    farmer_token = issue_farmer_session_token(phone)
+    return jsonify({**saved, "farmer_token": farmer_token}), 200
 
 @app.route("/api/farmer-profile/<phone>", methods=["GET"])
 def farmer_profile_get(phone):
     profile = get_profile(phone)
     if not profile:
         return jsonify({"error": "Profile not found"}), 404
-    return jsonify(profile)
+    farmer_token = issue_farmer_session_token(profile.get("phone") or phone)
+    return jsonify({**profile, "farmer_token": farmer_token})
 
 
 @app.route("/api/feedback", methods=["POST"])
@@ -745,7 +653,7 @@ def crop_recommendation_detailed():
             result = json.loads(content)
             return jsonify(result)
     except Exception as e:
-        print("Groq detailed comparison failed:", e)
+        logger.warning("Groq detailed comparison failed: %s", e)
 
     # Fallback to realistic comparative data
     comparison = []
@@ -1163,7 +1071,7 @@ def chat_query():
         else:
             raise Exception("Missing Groq API Key")
     except Exception as e:
-        print("Chatbot query failed, using fallback:", e)
+        logger.warning("Chatbot query failed, using fallback: %s", e)
         if chunks:
             top_c = chunks[0]
             reply = (
@@ -1181,18 +1089,53 @@ def chat_query():
     reply = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", reply)
     reply = reply.strip()
 
+    from rag_engine import enforce_pesticide_guardrails, get_active_embedding_info
+    guard_res = enforce_pesticide_guardrails(reply, chunks, lang=requested_language)
+    reply = guard_res["text"]
+    emb_info = get_active_embedding_info()
+
+    try:
+        storage.log_query(
+            farmer_phone=str((profile or {}).get("phone") or ""),
+            channel="chat",
+            question=message,
+            answer_preview=reply[:300],
+            language=requested_language,
+            sources=citations if chunks else [],
+        )
+    except Exception as log_exc:
+        logger.warning("Failed to log chat query: %s", log_exc)
+
     return jsonify({
         "reply": reply,
         "citations": citations if chunks else [],
         "rag_used": bool(chunks),
         "source_mode": source_mode,
+        "guardrail_triggered": guard_res["guardrail_triggered"],
+        "embedding_backend": emb_info["embedding_backend"],
+        "embedding_warning": emb_info["warning"],
     })
 
 
 @app.route("/api/trigger-alerts", methods=["POST"])
 def trigger_alerts():
     data = request.get_json(force=True) or {}
+    is_bulk = bool(data.get("all_farmers") or isinstance(data.get("phones"), list))
     phone = normalize_phone(data.get("phone", "").strip())
+
+    denied = authorize_farmer_or_admin(
+        request,
+        phone,
+        action_name="trigger_alerts",
+        is_bulk=is_bulk,
+        rate_limit=5,
+        window_seconds=300,
+    )
+    if denied:
+        return denied
+
+    if is_bulk:
+        return jsonify({"error": "Use /api/admin/trigger-alerts with ADMIN_TOKEN for bulk alerts."}), 400
     if not phone:
         return jsonify({"error": "Missing 'phone' parameter"}), 400
         
@@ -1215,11 +1158,21 @@ def trigger_alerts():
         location=profile.get("location", "farm"),
         weather_data=weather_data
     )
+    storage.log_call(
+        farmer=phone,
+        call_type="weather_alert",
+        risk=result.get("alert_type", ""),
+        outcome=result.get("status", ""),
+        language=lang,
+    )
     return jsonify(result)
 
 
 @app.route("/api/send-sms-advisory", methods=["POST"])
 def send_sms_advisory():
+    denied = require_admin_token(request)
+    if denied:
+        return denied
     data = request.get_json(force=True)
     phone = data.get("phone")
     message = data.get("message")
@@ -1229,6 +1182,7 @@ def send_sms_advisory():
         result = send_sms(phone, message)
         return jsonify(result)
     except Exception as e:
+        logger.warning("send-sms-advisory failed: %s", e)
         return jsonify({"error": str(e)}), 500
 @app.route("/api/voice-advisory", methods=["POST"])
 def voice_advisory():
@@ -1248,7 +1202,20 @@ def voice_advisory():
 @app.route("/api/ivr/trigger-outbound", methods=["POST"])
 def ivr_trigger_outbound():
     data = request.get_json(force=True) or {}
+    is_bulk = bool(data.get("all_farmers") or isinstance(data.get("phones"), list))
     phone = normalize_phone(data.get("phone", "").strip())
+
+    denied = authorize_farmer_or_admin(
+        request,
+        phone,
+        action_name="ivr_trigger_outbound",
+        is_bulk=is_bulk,
+        rate_limit=3,
+        window_seconds=300,
+    )
+    if denied:
+        return denied
+
     if not phone:
         return jsonify({"error": "Missing 'phone' field"}), 400
         
@@ -1259,6 +1226,7 @@ def ivr_trigger_outbound():
         from_number = os.environ.get("TWILIO_FROM_NUMBER") or os.environ.get("TWILIO_PHONE_NUMBER")
         
         if not account_sid or not auth_token or not from_number:
+            storage.log_call(farmer=phone, call_type="ivr_outbound", outcome="demo_simulator")
             return jsonify({"status": "demo", "message": "Twilio credentials missing. Running simulator."})
             
         client = Client(account_sid, auth_token)
@@ -1269,23 +1237,26 @@ def ivr_trigger_outbound():
             to=phone,
             from_=from_number
         )
+        storage.log_call(farmer=phone, call_type="ivr_outbound", outcome="triggered")
         return jsonify({
             "status": "triggered",
             "call_sid": call.sid,
             "message": "Outbound interactive IVR call queued successfully."
         })
     except Exception as e:
-        print("Outbound IVR trigger failed:", e)
+        logger.warning("Outbound IVR trigger failed: %s", e)
         return jsonify({"error": str(e)}), 500
 
 
 @app.route("/api/ivr/incoming-call", methods=["GET", "POST"])
+@require_twilio_signature
 def ivr_incoming_call():
     twiml = start_call()
     return twiml, 200, {"Content-Type": "text/xml"}
 
 
 @app.route("/api/ivr/language-selected", methods=["GET", "POST"])
+@require_twilio_signature
 def ivr_language_selected():
     call_sid = request.values.get("CallSid")
     digit = request.values.get("Digits", "1")
@@ -1296,6 +1267,7 @@ def ivr_language_selected():
 
 
 @app.route("/api/ivr/answer-received", methods=["GET", "POST"])
+@require_twilio_signature
 def ivr_answer_received():
     call_sid = request.values.get("CallSid")
     digit = request.values.get("Digits")
@@ -1309,7 +1281,7 @@ def _safe_ivr_audio(text, language):
     try:
         return synthesize_speech_data_url(text, language)
     except Exception as error:
-        print("IVR TTS generation failed:", error)
+        logger.warning("IVR TTS generation failed: %s", error)
         return None
 
 
@@ -1320,6 +1292,7 @@ def ivr_web_start():
     except Exception:
         data = {}
     session_id = data.get("session_id") or data.get("session_sid") or uuid.uuid4().hex
+    mode = data.get("mode") or get_default_ivr_mode()
     
     welcome_text = "Welcome to KrishakaSeva. For English, press 1. For Telugu, press 2."
     audio_url = _safe_ivr_audio(welcome_text, "en")
@@ -1327,6 +1300,7 @@ def ivr_web_start():
     return jsonify({
         "session_sid": session_id,
         "session_id": session_id,
+        "mode": mode,
         "text": welcome_text,
         "audio_url": audio_url,
         "language": "en",
@@ -1358,18 +1332,20 @@ def ivr_web_step():
         phone = data.get("phone") or request.form.get("phone")
         lat = data.get("lat") or request.form.get("lat")
         lon = data.get("lon") or request.form.get("lon")
+        mode = data.get("mode") or request.form.get("mode")
         try:
             lat = float(lat) if lat else None
             lon = float(lon) if lon else None
         except Exception:
             lat, lon = None, None
             
-        welcome_text = handle_language_selection(session_id, digit, phone=phone, lat=lat, lon=lon)
+        welcome_text = handle_language_selection(session_id, digit, phone=phone, lat=lat, lon=lon, mode=mode)
         session = get_session(session_id)
         audio_url = _safe_ivr_audio(welcome_text, session.get("language", "en"))
         return jsonify({
             "session_sid": session_id,
             "session_id": session_id,
+            "mode": session.get("mode", "adaptive"),
             "text": welcome_text,
             "audio_url": audio_url,
             "language": session.get("language", "en"),
@@ -1379,14 +1355,24 @@ def ivr_web_step():
         
     if digit:
         response_text, is_finished = handle_dtmf_input(session_id, digit)
+        session = get_session(session_id)
         audio_url = _safe_ivr_audio(response_text, session.get("language", "en"))
+        adaptive_state = session.get("adaptive") or {}
         return jsonify({
             "session_sid": session_id,
             "session_id": session_id,
+            "mode": session.get("mode", "adaptive"),
             "text": response_text,
             "audio_url": audio_url,
             "language": session.get("language", "en"),
             "profile": session.get("answers", {}),
+            "adaptive": {
+                "crop": adaptive_state.get("crop"),
+                "questions_asked": len(adaptive_state.get("asked_questions", [])),
+                "posteriors": adaptive_state.get("posteriors"),
+                "outcome": session.get("outcome"),
+            } if session.get("mode") == "adaptive" else None,
+            "sms_result": session.get("sms_result"),
             "is_finished": is_finished
         })
         

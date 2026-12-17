@@ -4,10 +4,14 @@ This script checks your Twilio credentials, auto-detects your active ngrok URL,
 and places a live outbound call to your keypad or smartphone!
 """
 
+import logging
 import os
 import sys
 from dotenv import load_dotenv
 import requests
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 # Load env variables from backend folder
 env_path = os.path.join(os.path.dirname(__file__), ".env")
@@ -18,24 +22,17 @@ def main():
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN")
     from_number = os.environ.get("TWILIO_PHONE_NUMBER")
 
-    print("==================================================")
-    print("🌾 AgriVaani Live Outbound Call Trigger 🌾")
-    print("==================================================")
+    logger.info("AgriVaani Live Outbound Call Trigger")
 
     # 1. Validation check
     if not account_sid or not auth_token or not from_number:
-        print("\n❌ Error: Twilio credentials not fully set in backend/.env!")
-        print("Please ensure these fields are configured:")
-        print(" - TWILIO_ACCOUNT_SID")
-        print(" - TWILIO_AUTH_TOKEN")
-        print(" - TWILIO_PHONE_NUMBER")
+        logger.error("Twilio credentials not fully set in .env (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER)")
         sys.exit(1)
 
     try:
         from twilio.rest import Client
     except ImportError:
-        print("\n❌ Error: Twilio library is not installed in the environment!")
-        print("Please run: pip install twilio")
+        logger.error("Twilio library is not installed in the environment. Run: pip install twilio")
         sys.exit(1)
 
     client = Client(account_sid, auth_token)
@@ -50,28 +47,24 @@ def main():
                 # Find the HTTPS forwarding tunnel pointing to port 5000
                 if tunnel.get("proto") == "https" and ":5000" in tunnel.get("config", {}).get("addr", ""):
                     ngrok_url = tunnel.get("public_url")
-                    print(f"✅ Auto-detected active ngrok tunnel URL: {ngrok_url}")
+                    logger.info("Auto-detected active ngrok tunnel URL: %s", ngrok_url)
                     break
             if not ngrok_url and tunnels:
                 # Fallback to the first HTTPS tunnel found if port 5000 not strictly matched
                 for tunnel in tunnels:
                     if tunnel.get("proto") == "https":
                         ngrok_url = tunnel.get("public_url")
-                        print(f"⚠️ Found ngrok tunnel (different port): {ngrok_url}")
+                        logger.warning("Found ngrok tunnel (different port): %s", ngrok_url)
                         break
     except Exception:
         # ngrok API not reachable
         pass
 
     if not ngrok_url:
-        print("\n🔎 Could not auto-detect running ngrok tunnel.")
-        print("💡 Please make sure ngrok is running in another terminal window:")
-        print("   command: ngrok http 5000")
-        print("--------------------------------------------------")
-        
+        logger.info("Could not auto-detect running ngrok tunnel. Make sure 'ngrok http 5000' is running.")
         ngrok_url = input("\nOr enter your active public URL manually (e.g. https://xxxx.ngrok-free.app): ").strip()
         if not ngrok_url.startswith("http"):
-            print("❌ Error: Active public URL must start with 'http://' or 'https://'")
+            logger.error("Active public URL must start with 'http://' or 'https://'")
             sys.exit(1)
 
     # Clean trailing slash if present
@@ -90,25 +83,25 @@ def main():
     
     to_number = ""
     if env_phone:
-        print(f"🎯 Auto-retrieved default test phone number from .env: {env_phone}")
+        logger.info("Auto-retrieved default test phone number from .env")
         to_number = env_phone
     elif db_phone:
-        ans = input(f"📞 Auto-retrieved latest registered farmer phone: {db_phone}. Call this number? (Y/n): ").strip().lower()
+        ans = input(f"Auto-retrieved latest registered farmer phone: {db_phone}. Call this number? (Y/n): ").strip().lower()
         if ans in ["", "y", "yes"]:
             to_number = db_phone
 
     if not to_number:
-        to_number = input("\nEnter your phone number with country code (e.g., +919876543210): ").strip()
+        to_number = input("\nEnter your phone number with country code (e.g., +91XXXXXXXXXX): ").strip()
         
     if not to_number.startswith("+"):
-        print("⚠️ Warning: Phone number should start with '+' and have a country code.")
+        logger.warning("Phone number should start with '+' and have a country code.")
         proceed = input("Do you want to proceed anyway? (y/n): ").strip().lower()
         if proceed != 'y':
-            print("Aborted.")
+            logger.info("Aborted by user.")
             sys.exit(0)
 
     webhook_url = f"{ngrok_url}/api/ivr/incoming-call"
-    print(f"\nWebhook target set to: {webhook_url}")
+    logger.info("Webhook target set to: %s", webhook_url)
     
     # Auto-update the Twilio console Incoming Phone Number webhook configuration
     try:
@@ -119,14 +112,13 @@ def main():
                 voice_url=webhook_url,
                 voice_method="POST"
             )
-            print(f"🎯 Successfully updated Twilio Console Phone Number ({from_number}) Webhook to active tunnel: {webhook_url}")
-            print("💡 You can now also call this Twilio number DIRECTLY from any phone (verified or unverified) to test the IVR!")
+            logger.info("Updated Twilio Console Phone Number (%s) Webhook to: %s", from_number, webhook_url)
         else:
-            print(f"⚠️ Could not find phone number {from_number} in your Twilio account to update its webhook automatically.")
+            logger.warning("Could not find phone number %s in your Twilio account.", from_number)
     except Exception as e:
-        print(f"⚠️ Note: Could not auto-update Twilio phone number webhook via API: {e}")
+        logger.warning("Could not auto-update Twilio phone number webhook via API: %s", e)
 
-    print("\nPlacing outbound call... please keep your phone nearby!")
+    logger.info("Placing outbound call...")
 
     try:
         call = client.calls.create(
@@ -134,14 +126,9 @@ def main():
             from_=from_number,
             url=webhook_url,
         )
-        print("\n✅ Call triggered successfully!")
-        print(f"Call SID: {call.sid}")
-        print(f"Current Status: {call.status}")
-        print("==================================================")
+        logger.info("Call triggered successfully. SID=%s Status=%s", call.sid, call.status)
     except Exception as e:
-        print(f"\n❌ Error placing call: {e}")
-        print("Make sure your Twilio credentials are valid, the from number is verified,")
-        print("and your public URL webhook endpoint is running.")
+        logger.error("Error placing call: %s", e)
 
 if __name__ == "__main__":
     main()

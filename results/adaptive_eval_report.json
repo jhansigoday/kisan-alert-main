@@ -1,0 +1,96 @@
+{
+  "simulated_farmers": true,
+  "disclaimer": "All farmer interviews below are SIMULATED from perturbed probability tables; an agriculture expert must verify data/symptom_table.csv.",
+  "wrong_rates": {
+    "0%": {
+      "adaptive_eig": {
+        "wrong_answer_rate": "0%",
+        "method": "adaptive_eig",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.7989,
+        "top1_acc_std": 0.018,
+        "top3_acc_mean": 0.9738,
+        "top3_acc_std": 0.0032,
+        "avg_questions_mean": 2.6465,
+        "avg_questions_std": 0.0244,
+        "refer_officer_rate_mean": 0.2611,
+        "refer_officer_rate_std": 0.0094
+      },
+      "fixed_order_baseline": {
+        "wrong_answer_rate": "0%",
+        "method": "fixed_order_baseline",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.8007,
+        "top1_acc_std": 0.0165,
+        "top3_acc_mean": 0.9782,
+        "top3_acc_std": 0.0055,
+        "avg_questions_mean": 3.2727,
+        "avg_questions_std": 0.0,
+        "refer_officer_rate_mean": 0.3145,
+        "refer_officer_rate_std": 0.0211
+      }
+    },
+    "10%": {
+      "adaptive_eig": {
+        "wrong_answer_rate": "10%",
+        "method": "adaptive_eig",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.7073,
+        "top1_acc_std": 0.0259,
+        "top3_acc_mean": 0.9513,
+        "top3_acc_std": 0.0117,
+        "avg_questions_mean": 2.7022,
+        "avg_questions_std": 0.0248,
+        "refer_officer_rate_mean": 0.3095,
+        "refer_officer_rate_std": 0.0238
+      },
+      "fixed_order_baseline": {
+        "wrong_answer_rate": "10%",
+        "method": "fixed_order_baseline",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.6953,
+        "top1_acc_std": 0.0213,
+        "top3_acc_mean": 0.952,
+        "top3_acc_std": 0.0149,
+        "avg_questions_mean": 3.2727,
+        "avg_questions_std": 0.0,
+        "refer_officer_rate_mean": 0.3902,
+        "refer_officer_rate_std": 0.0109
+      }
+    },
+    "20%": {
+      "adaptive_eig": {
+        "wrong_answer_rate": "20%",
+        "method": "adaptive_eig",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.608,
+        "top1_acc_std": 0.0125,
+        "top3_acc_mean": 0.9091,
+        "top3_acc_std": 0.0076,
+        "avg_questions_mean": 2.76,
+        "avg_questions_std": 0.023,
+        "refer_officer_rate_mean": 0.3796,
+        "refer_officer_rate_std": 0.0268
+      },
+      "fixed_order_baseline": {
+        "wrong_answer_rate": "20%",
+        "method": "fixed_order_baseline",
+        "num_seeds": 5,
+        "farmers_per_seed": 550,
+        "top1_acc_mean": 0.6291,
+        "top1_acc_std": 0.0246,
+        "top3_acc_mean": 0.9258,
+        "top3_acc_std": 0.0092,
+        "avg_questions_mean": 3.2727,
+        "avg_questions_std": 0.0,
+        "refer_officer_rate_mean": 0.44,
+        "refer_officer_rate_std": 0.0248
+      }
+    }
+  }
+}

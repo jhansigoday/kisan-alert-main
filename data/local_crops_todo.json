@@ -1,0 +1,48 @@
+{
+  "notice": "DISABLED pending real university/ICAR PDFs in knowledge/. Do not fabricate probabilities.",
+  "qualitative_to_coarse_probability_mapping": {
+    "single_dominant_symptom": [0.80, 0.15, 0.05],
+    "co_occurring_two_options": [0.45, 0.45, 0.10],
+    "uninformative_flat": [0.34, 0.33, 0.33]
+  },
+  "default_verification_status": "UNVERIFIED - needs expert review",
+  "pending_local_crops": [
+    {
+      "crop": "Paddy (Rice)",
+      "enabled": false,
+      "verification_status": "UNVERIFIED - needs expert review",
+      "required_documents": [
+        "ANGRAU Rice Vyavasaya Panchangam (PDF in knowledge/)",
+        "ICAR-NRRI Rice Pests and Diseases Compendium (PDF in knowledge/)"
+      ],
+      "target_conditions": ["Rice Blast", "Bacterial Leaf Blight", "Sheath Blight", "Brown Spot", "Paddy Healthy"]
+    },
+    {
+      "crop": "Groundnut",
+      "enabled": false,
+      "verification_status": "UNVERIFIED - needs expert review",
+      "required_documents": [
+        "ICAR-DGR / ANGRAU Groundnut Package of Practices (PDF in knowledge/)"
+      ],
+      "target_conditions": ["Early/Late Leaf Spot (Tikka)", "Groundnut Rust", "Collar/Stem Rot", "Groundnut Healthy"]
+    },
+    {
+      "crop": "Cotton",
+      "enabled": false,
+      "verification_status": "UNVERIFIED - needs expert review",
+      "required_documents": [
+        "ICAR-CICR / ANGRAU Cotton IPM Manual (PDF in knowledge/)"
+      ],
+      "target_conditions": ["Pink/American Bollworm", "Whitefly & Leaf Curl", "Alternaria Leaf Blight", "Cotton Healthy"]
+    },
+    {
+      "crop": "Chilli",
+      "enabled": false,
+      "verification_status": "UNVERIFIED - needs expert review",
+      "required_documents": [
+        "ANGRAU Lam / ICAR-IIHR Chilli Production & Protection Guide (PDF in knowledge/)"
+      ],
+      "target_conditions": ["Anthracnose / Fruit Rot", "Thrips / Leaf Curl Complex", "Powdery Mildew", "Chilli Healthy"]
+    }
+  ]
+}

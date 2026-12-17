@@ -1,33 +1,22 @@
 """
-feedback.py — simple feedback logging so the advisory model can improve over time.
-Day 1/2 version: local JSON append. Swap for a DB later.
+feedback.py — feedback logging persisted in SQLite via storage.py (with JSON fallback).
 """
 
-import os
-import json
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 
-FEEDBACK_PATH = os.path.join(os.path.dirname(__file__), "feedback_log.json")
+import storage
+
+logger = logging.getLogger(__name__)
 
 
-def log_feedback(query_id: str, rating: int, comment: str = "") -> dict:
-    """rating: 1-5"""
+def log_feedback(query_id: str, rating: int, comment: str = "", farmer_phone: str = "") -> dict:
+    """Persist a 1-5 rating feedback record."""
     entry = {
         "query_id": query_id,
+        "farmer_phone": farmer_phone,
         "rating": rating,
         "comment": comment,
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-
-    if os.path.exists(FEEDBACK_PATH):
-        with open(FEEDBACK_PATH, "r", encoding="utf-8") as f:
-            log = json.load(f)
-    else:
-        log = []
-
-    log.append(entry)
-
-    with open(FEEDBACK_PATH, "w", encoding="utf-8") as f:
-        json.dump(log, f, indent=2)
-
-    return entry
+    return storage.save_feedback(entry)

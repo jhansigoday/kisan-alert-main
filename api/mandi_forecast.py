@@ -146,6 +146,7 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
                 if lang == "te" else
                 f"Trained {artifact.get('model_type')} ({artifact.get('data_source')})"
             ),
+            "cutoff_date": artifact.get("cutoff_date") or (hist_rows[-1]["date"] if hist_rows else None),
             "metrics_available": True,
             "metrics": artifact.get("metrics"),
             "history": hist_rows,
@@ -179,6 +180,7 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
                             if lang == "te" else
                             "AGMARKNET Historical CSV (Linear Trend Baseline)"
                         ),
+                        "cutoff_date": dates[-1] if dates else None,
                         "metrics_available": True,
                         "metrics": res["metrics"],
                         "history": hist_rows,
@@ -223,17 +225,26 @@ def get_mandi_forecast(crop: str = "Rice", market: str = "", horizon: int = 14, 
             "yhat_upper": round(yh * 1.05, 2),
         })
 
-    sell = _build_sell_suggestion(crop_clean, forecast_rows, latest_p, True, lang)
+    sell = {
+        "is_estimate": True,
+        "is_demo": True,
+        "message": (
+            f"డెమో డేటా మాత్రమే (అంచనా కాదు): {crop_clean} కు నిజమైన చారిత్రక AGMARKNET డేటా లేదు. ముందు collect_mandi_history.py + train_mandi_forecast.py నడపండి."
+            if lang == "te" else
+            f"DEMO DATA ONLY (not a forecast): No real AGMARKNET price history available for {crop_clean}. Set DATA_GOV_API_KEY and run collect_mandi_history.py + train_mandi_forecast.py."
+        ),
+    }
     return {
         "crop": crop_clean,
         "market": market or "Demo Reference",
         "data_mode": "demo_fallback",
-        "model_type": "Demo Reference Curve (No trained Prophet/LSTM artifact yet)",
+        "model_type": "DEMO DATA (Not a forecast)",
         "source_label": (
-            "డెమో సూచన డేటా — ప్రత్యక్ష AGMARKNET అంచనా కాదు (train_mandi_forecast.py నడపండి)"
+            "డెమో డేటా — ఇది అసలు అంచనా కాదు (collect_mandi_history.py + train_mandi_forecast.py నడపండి)"
             if lang == "te" else
-            "Demo Fallback Curve — Not a live AGMARKNET forecast (run collect_mandi_history.py + train_mandi_forecast.py)"
+            "DEMO DATA — Not an actual forecast (run collect_mandi_history.py + train_mandi_forecast.py)"
         ),
+        "cutoff_date": None,
         "metrics_available": False,
         "metrics": None,
         "history": history_rows,

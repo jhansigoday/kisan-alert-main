@@ -17,6 +17,15 @@ api/temp_audio/
 api/static/audio_replies/*.mp3
 /tmp/
 
+# Local Farmer Data & SQLite Databases
+api/farmer_profiles.json
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
 # OS-specific files
 Thumbs.db
 desktop.ini

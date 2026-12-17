@@ -7,6 +7,8 @@ const BACKEND_URL = window.location.protocol === "file:"
 let currentLang = "en";
 let isDarkMode = false;
 let registeredFarmer = null;
+let farmerSessionToken = localStorage.getItem("krushakseva_farmer_token") || "";
+let publicContactsConfig = {};
 let chatHistory = [];
 let detectedLocationName = null;
 let analyticsLocationDetected = false;
@@ -16,11 +18,64 @@ function normalizePhone(phone) {
   return digits.slice(-10);
 }
 
+function getFarmerAuthHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  if (farmerSessionToken) {
+    headers["X-Farmer-Token"] = farmerSessionToken;
+  }
+  return headers;
+}
+
+async function loadPublicConfig() {
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/public-config`);
+    if (!res.ok) return;
+    publicContactsConfig = (await res.json()) || {};
+
+    const helplineStatus = document.getElementById("phone-call-status");
+    if (helplineStatus && publicContactsConfig.helpline_phone) {
+      helplineStatus.textContent = `Helpline Active: ${publicContactsConfig.helpline_phone}`;
+    }
+
+    const linkMap = [
+      ["sos-link-meo", "MEO", publicContactsConfig.meo_phone || publicContactsConfig.officer_phone],
+      ["sos-link-lab", "Lab", publicContactsConfig.lab_phone],
+      ["sos-link-pest", "Pest Unit", publicContactsConfig.pest_unit_phone],
+      ["sos-link-relief", "State Relief", publicContactsConfig.state_relief_phone || "1070"]
+    ];
+    linkMap.forEach(([elemId, label, phone]) => {
+      const el = document.getElementById(elemId);
+      if (!el) return;
+      const span = el.querySelector("span");
+      if (phone) {
+        el.href = `tel:${phone}`;
+        if (span) span.textContent = `${label}: ${phone}`;
+      } else {
+        el.href = "#";
+        if (span) span.textContent = `${label}: Set in .env`;
+      }
+    });
+  } catch (err) {
+    console.warn("Could not load public contact config:", err);
+  }
+}
+
 function saveLocalProfile(profile) {
   const normalizedPhone = normalizePhone(profile && profile.phone);
   if (!normalizedPhone) return;
 
+  if (profile && profile.farmer_token) {
+    farmerSessionToken = profile.farmer_token;
+    localStorage.setItem("krushakseva_farmer_token", farmerSessionToken);
+  }
+
   const storedProfile = { ...profile, phone: normalizedPhone };
+  if (storedProfile.soil_ph === undefined && storedProfile.soil_pH !== undefined) {
+    storedProfile.soil_ph = storedProfile.soil_pH;
+  }
+  delete storedProfile.soil_pH;
+  delete storedProfile.farmer_token;
+
   const allProfiles = JSON.parse(localStorage.getItem("krushakseva_all_profiles") || "{}");
   allProfiles[normalizedPhone] = storedProfile;
   localStorage.setItem("krushakseva_all_profiles", JSON.stringify(allProfiles));
@@ -271,7 +326,7 @@ const TRANSLATIONS = {
     chat_welcome: "Hello! I am KṛṣakaSevā AI. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!",
     chat_placeholder: "Type a message...",
     placeholder_name: "Enter Full Name",
-    placeholder_phone: "e.g. +918247543026",
+    placeholder_phone: "e.g. +91XXXXXXXXXX",
     
     // SOS Modal additions
     sos_title: "KṛṣakaSevā SOS Portal",
@@ -463,7 +518,7 @@ const TRANSLATIONS = {
     chat_welcome: "నమస్కారం! నేను కృషకసేవ AI సహాయకుడిని. పంట ఎంపిక, నేల, నీటి యాజమాన్యం, వాతావరణ హెచ్చరికలు లేదా మార్కెట్ ధరల గురించి నన్ను ఏదైనా అడగండి!",
     chat_placeholder: "సందేశాన్ని టైప్ చేయండి...",
     placeholder_name: "పూర్తి పేరు నమోదు చేయండి",
-    placeholder_phone: "ఉదా. +918247543026",
+    placeholder_phone: "ఉదా. +91XXXXXXXXXX",
     
     // SOS Modal additions
     sos_title: "కృషకసేవ SOS అత్యవసర పోర్టల్",
@@ -776,6 +831,8 @@ registrationForm.addEventListener("submit", async (e) => {
   const water = document.getElementById("reg-water").value;
   const waterAvail = document.getElementById("reg-water-availability").value;
   const soilPhVal = parseFloat(document.getElementById("reg-soil-ph").value) || 0.0;
+  const consentChecked = Boolean(document.getElementById("reg-consent")?.checked);
+  const optInChecked = Boolean(document.getElementById("reg-opt-in")?.checked);
   
   const payload = {
     phone: phone,
@@ -787,6 +844,9 @@ registrationForm.addEventListener("submit", async (e) => {
     irrigation_method: water,
     water_availability: waterAvail,
     soil_ph: soilPhVal,
+    preferred_language: typeof currentLang !== "undefined" ? currentLang : "en",
+    consent: consentChecked,
+    opt_in: consentChecked && optInChecked,
     latitude: detectedLat || 14.4426,
     longitude: detectedLon || 79.9865
   };
@@ -855,9 +915,6 @@ function updateDashboardWithProfile(profile) {
   fetchWeatherForCoordinates(lat, lon);
   loadWeatherDiseaseRisk(lat, lon, profile.crop_type || "", profile.phone || "");
   loadFarmRiskAssessment(profile, lat, lon);
-  
-  // Fetch soil and weather parameters crop suitability recommendations
-  loadCropRecommendations(lat, lon, profile.soil_type, profile.water_availability, profile.irrigation_method, profile.soil_ph);
   
   // Fetch location aware mandi rates
   loadMandiMarketData(profile.crop_type || "Rice", lat, lon, profile.location || "");
@@ -2215,6 +2272,19 @@ async function fetchWeatherForCoordinates(lat, lon) {
     const res = await fetch(`${BACKEND_URL}/api/weather-alert?lat=${lat}&lon=${lon}&lang=${currentLang}`);
     const data = await res.json();
     if (res.ok && data.weather) {
+      // Keep shared weather state synchronized with live API readings
+      const weeklyRainMm = Array.isArray(data.forecast)
+        ? data.forecast.reduce((sum, day) => sum + (parseFloat(day.rain_mm) || 0), 0)
+        : null;
+      latestWeatherState = {
+        temp: Number.isFinite(parseFloat(data.weather.temp_c)) ? parseFloat(data.weather.temp_c) : latestWeatherState.temp,
+        humidity: Number.isFinite(parseFloat(data.weather.humidity)) ? parseFloat(data.weather.humidity) : latestWeatherState.humidity,
+        rainfall: weeklyRainMm !== null && weeklyRainMm > 0 ? Math.round(weeklyRainMm) : latestWeatherState.rainfall,
+        rain_prob: data.weather.rain_prob,
+        condition: data.weather.condition,
+        status: data.data_mode || "live"
+      };
+
       // 1. Current Weather Details Card Update
       document.getElementById("dash-temp").textContent = Math.round(data.weather.temp_c);
       document.getElementById("dash-weather-condition").textContent = data.weather.condition;
@@ -2308,10 +2378,11 @@ async function fetchWeatherForCoordinates(lat, lon) {
 }
 
 async function triggerTwilioSevereAlerts(phone) {
+  if (!farmerSessionToken || !phone) return;
   try {
     const res = await fetch(`${BACKEND_URL}/api/trigger-alerts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getFarmerAuthHeaders(),
       body: JSON.stringify({ phone: phone })
     });
     const result = await res.json();
@@ -2433,17 +2504,29 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
   }
 }
 
-// ---------- DYNAMIC COMPARATIVE CROP ADVISOR ----------
-async function loadCropRecommendations(lat, lon, soil = "alluvial", waterAvail = "Medium", irrigation = "borewell", ph = 0.0) {
+function _formatExtensionOfficeHtml(payload) {
+  if (!payload) return "";
+  const office = payload.nearest_office || payload;
+  const officeName = office.name || office.office_name || "";
+  if (!officeName) return "";
+  const isDemo = String(payload.source || office.source || "").toLowerCase().includes("mock");
+  const demoTag = isDemo ? " <em>(demo data)</em>" : "";
+  return `<strong>${officeName} (Distance ${office.distance_km} km)</strong>${demoTag}. Phone: <a href="tel:${office.phone}" style="color: var(--primary); text-decoration: none;">${office.phone}</a>`;
+}
+
+async function populateNearestExtensionOffice(elemId, lat, lon) {
+  const el = document.getElementById(elemId);
+  if (!el) return;
   try {
-    const res = await fetch(`${BACKEND_URL}/api/crop-recommendation?lat=${lat}&lon=${lon}&soil_type=${soil}&water_availability=${waterAvail}&irrigation_source=${irrigation}&soil_ph=${ph}&lang=${currentLang}`);
-    const data = await res.json();
-    if (res.ok && data.recommended_crops) {
-      // Clean up fallback grids on the dashboard if present
-      console.log("Dynamic advisor crop suitability list loaded:", data.recommended_crops);
+    const res = await fetch(`${BACKEND_URL}/api/extension-office?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    if (!res.ok) return;
+    const payload = await res.json();
+    const html = _formatExtensionOfficeHtml(payload);
+    if (html) {
+      el.innerHTML = html;
     }
   } catch (err) {
-    console.log("Could not load suitability rankings:", err);
+    console.warn("Could not resolve nearest extension office:", err);
   }
 }
 
@@ -2811,14 +2894,18 @@ async function loadMandiForecast(cropOverride = null) {
       if (data.metrics_available && data.metrics) {
         const m = data.metrics.model;
         const n = data.metrics.naive_baseline;
+        const cutoffBadge = data.cutoff_date
+          ? `<span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${currentLang === "te" ? "కటాఫ్ తేదీ" : "Cutoff Date"}:</strong> ${data.cutoff_date}</span>`
+          : "";
         metricsEl.innerHTML = `
+          ${cutoffBadge}
           <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${data.model_type}:</strong> MAE ₹${m.mae} | MAPE ${m.mape_pct}%</span>
           <span style="padding:4px 8px; border-radius:6px; background:var(--bg-primary); border:1px solid var(--border-color);"><strong>${currentLang === "te" ? "నైవ్ బేస్‌లైన్" : "Naive Baseline"}:</strong> MAE ₹${n.mae} | MAPE ${n.mape_pct}%</span>
         `;
       } else {
         metricsEl.textContent = currentLang === "te"
-          ? "సరైన MAE/MAPE కొలమానాల కోసం చారిత్రక AGMARKNET CSV పై train_mandi_forecast.py నడపండి."
-          : "Metrics (MAE/MAPE vs naive baseline) appear after running train_mandi_forecast.py on historical AGMARKNET CSV.";
+          ? "DEMO DATA: వాస్తవ AGMARKNET కటాఫ్ తేదీ మరియు MAE/MAPE ఇంకా లేవు (collect_mandi_history.py + train_mandi_forecast.py నడపండి)."
+          : "DEMO DATA: No real AGMARKNET history cutoff or MAE/MAPE exists yet (set DATA_GOV_API_KEY and run collect_mandi_history.py + train_mandi_forecast.py).";
       }
     }
 
@@ -2866,7 +2953,9 @@ function renderMandiForecastChart(data) {
           pointRadius: 2
         },
         {
-          label: currentLang === "te" ? "అంచనా ధర (₹/క్వింటాల్)" : "Forecast Price (Estimate, ₹/Qtl)",
+          label: data.data_mode === "demo_fallback"
+            ? (currentLang === "te" ? "డెమో సూచన వక్రరేఖ (అంచనా కాదు, ₹/క్వింటాల్)" : "DEMO Reference Curve (NOT a forecast, ₹/Qtl)")
+            : (currentLang === "te" ? "అంచనా ధర (₹/క్వింటాల్)" : "Forecast Price (Estimate, ₹/Qtl)"),
           data: fcSeries,
           borderColor: "#0ea5e9",
           borderDash: [6, 4],
@@ -3778,9 +3867,15 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     throw new Error("TensorFlow.js is not loaded. Please check your internet connection.");
   }
 
-  // Load the model if not already cached in memory
+  // Load local offline CNN baseline first; fall back to remote URL only if not yet downloaded
+  let cnnWeightSource = "local offline weights";
   if (!localDiseaseModel) {
-    localDiseaseModel = await tf.loadLayersModel('https://raw.githubusercontent.com/rexsimiloluwah/PLANT-DISEASE-CLASSIFIER-WEB-APP-TENSORFLOWJS/master/tensorflowjs-model/model.json');
+    try {
+      localDiseaseModel = await tf.loadLayersModel(`${BACKEND_URL}/models/cnn_baseline/model.json`);
+    } catch (localErr) {
+      cnnWeightSource = "remote TF.js fallback";
+      localDiseaseModel = await tf.loadLayersModel('https://raw.githubusercontent.com/rexsimiloluwah/PLANT-DISEASE-CLASSIFIER-WEB-APP-TENSORFLOWJS/master/tensorflowjs-model/model.json');
+    }
   }
 
   // Preprocess the image
@@ -3864,7 +3959,7 @@ async function runLocalDiseaseDiagnosis(imageFile) {
       chemical_solution: "—",
       preventive_measures: "—",
       advisory_text: (isTe ? msgTe : msgEn) + (isTe ? " దయచేసి స్పష్టమైన వ్యాధి సోకిన ఆకు చిత్రాన్ని మంచి వెలుతురులో అప్‌లోడ్ చేయండి." : " Please ensure the leaf image is clear, well-lit, and matches your registered crop."),
-      model_used: "CNN Baseline (Browser TF.js MobileNetV2)",
+      model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
       audio_reply_url: null
     };
   }
@@ -3873,7 +3968,7 @@ async function runLocalDiseaseDiagnosis(imageFile) {
 
   return {
     diagnosis_state: confidenceLevel,
-    model_used: "CNN Baseline (Browser TF.js MobileNetV2)",
+    model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
     crop_name: isTe ? classData.crop.te : classData.crop.en,
     disease_label: isTe ? classData.disease.te : classData.disease.en,
     confidence: maxVal,
@@ -3891,11 +3986,38 @@ async function runLocalDiseaseDiagnosis(imageFile) {
 let selectedDoctorModel = "vit";
 const modelToggleVitBtn = document.getElementById("modelToggleVitBtn");
 const modelToggleCnnBtn = document.getElementById("modelToggleCnnBtn");
+
+async function refreshVitAvailabilityBanner() {
+  const banner = document.getElementById("vitAvailabilityBanner");
+  if (!banner) return;
+  const isTe = currentLang === "te";
+  if (selectedDoctorModel !== "vit") {
+    banner.style.display = "none";
+    return;
+  }
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/vit-status`);
+    if (!res.ok) return;
+    const status = await res.json();
+    if (!status.model_ready) {
+      banner.style.display = "block";
+      banner.textContent = isTe
+        ? "గమనిక: ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా లోడ్ కాలేదు. దయచేసి Colab నోట్‌బుక్‌ను రన్ చేయండి లేదా CNN బేస్‌లైన్‌కు మారండి."
+        : "Note: ViT ONNX file (models/vit_plant_disease.onnx) is not present yet. Run the Colab notebook / train_vit.py to generate it, or switch to CNN Baseline.";
+    } else {
+      banner.style.display = "none";
+    }
+  } catch (err) {
+    console.warn("ViT status check failed:", err);
+  }
+}
+
 if (modelToggleVitBtn && modelToggleCnnBtn) {
   const syncModelToggleUI = () => {
     const isVit = selectedDoctorModel === "vit";
     modelToggleVitBtn.className = isVit ? "btn primary-btn" : "btn secondary-btn";
     modelToggleCnnBtn.className = !isVit ? "btn primary-btn" : "btn secondary-btn";
+    refreshVitAvailabilityBanner();
   };
   modelToggleVitBtn.addEventListener("click", () => {
     selectedDoctorModel = "vit";
@@ -3985,12 +4107,15 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
       return;
     }
     const diagnosisState = data.diagnosis_state || "unavailable";
+    const isModelUnavailable = diagnosisState === "model_unavailable" || data.model_ready === false;
     const isUncertainDiagnosis = !["high", "moderate"].includes(diagnosisState);
-    const diagnosisHeading = diagnosisState === "moderate"
-      ? (isTe ? "సాధ్యమైన తెగులు" : "Possible Disease")
-      : isUncertainDiagnosis
-        ? (isTe ? "నమ్మకంగా నిర్ధారించలేకపోయాము" : "Unable to reliably diagnose this image")
-        : lblDisease;
+    const diagnosisHeading = isModelUnavailable
+      ? (isTe ? "ViT ONNX మోడల్ అందుబాటులో లేదు" : "ViT ONNX Model Not Available")
+      : diagnosisState === "moderate"
+        ? (isTe ? "సాధ్యమైన తెగులు" : "Possible Disease")
+        : isUncertainDiagnosis
+          ? (isTe ? "నమ్మకంగా నిర్ధారించలేకపోయాము — అధికారిని సంప్రదించండి" : "Not sure — consult an agricultural officer (RSK)")
+          : lblDisease;
     const confidencePercent = data && data.confidence !== null && data.confidence !== undefined
       ? Number(data.confidence) * 100
       : NaN;
@@ -4000,6 +4125,16 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
     const diagnosisMessage = data.diagnosis_message || (diagnosisState === "moderate"
       ? (isTe ? "నిర్ధారణ కోసం మరింత స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి." : "Please upload a clearer image for confirmation.")
       : "");
+    const predSetItems = Array.isArray(data.prediction_set) ? data.prediction_set : [];
+    const targetCovPct = data.target_coverage ? Math.round(Number(data.target_coverage) * 100) : 90;
+    const predSetHtml = predSetItems.length > 0 ? `
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-layer-group"></i> ${isTe ? `కన్ఫార్మల్ ప్రిడిక్షన్ సెట్ (${targetCovPct}% కవరేజ్)` : `Conformal Prediction Set (${targetCovPct}% Target Coverage)`}</strong>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+          ${predSetItems.map(item => `<span style="background:var(--primary-glow); color:var(--primary); padding:4px 10px; border-radius:14px; font-size:12px; font-weight:600;">${item.crop}: ${item.disease} (${(Number(item.probability) * 100).toFixed(1)}%)</span>`).join("")}
+        </div>
+      </div>
+    ` : "";
 
     if (!isUncertainDiagnosis && data.disease_label) {
       try {
@@ -4027,6 +4162,7 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
           <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
         </div>
         ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
+        ${predSetHtml}
 
         ${data.attention_map_url && imageFile ? `
           <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
@@ -4093,11 +4229,19 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
         <div class="report-section-details" style="background: rgba(239, 68, 68, 0.05); padding: 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.15);">
           <strong style="color: #ef4444; font-size: 13px;"><i class="fa-solid fa-phone-volume"></i> ${lblEscalate}</strong>
           <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
-            ${valEscalate}: <strong>Nellore RSK (Distance 2.4km)</strong>. Phone: <a href="tel:+919848012345" style="color: var(--primary); text-decoration: none;">+91 98480 12345</a>
+            ${valEscalate}: <span id="rsk-escalation-contact">${
+              _formatExtensionOfficeHtml(data.nearest_office)
+              || (currentLang === "te" ? "సమీప RSK వివరాలు లోడ్ అవుతున్నాయి..." : "Locating nearest Rythu Seva Kendra...")
+            }</span>
           </p>
         </div>
       </div>
     `;
+    if (!_formatExtensionOfficeHtml(data.nearest_office)) {
+      const rskLat = (registeredFarmer && registeredFarmer.latitude) || detectedLat || 17.6868;
+      const rskLon = (registeredFarmer && registeredFarmer.longitude) || detectedLon || 83.2185;
+      populateNearestExtensionOffice("rsk-escalation-contact", rskLat, rskLon);
+    }
   } catch (err) {
     loading.style.display = "none";
     resultBox.innerHTML = `<div class="report-section-details color-red">Connection error: ${err.message}</div>`;
@@ -4170,6 +4314,15 @@ if (repeatIVRReplyBtn) {
   });
 }
 
+const ivrModeSelectEl = document.getElementById("ivrModeSelect");
+const proactiveSimOptionsEl = document.getElementById("proactiveSimOptions");
+const proactiveQuestionBarEl = document.getElementById("proactiveQuestionBar");
+if (ivrModeSelectEl && proactiveSimOptionsEl) {
+  ivrModeSelectEl.addEventListener("change", () => {
+    proactiveSimOptionsEl.style.display = ivrModeSelectEl.value === "proactive_alert" ? "flex" : "none";
+  });
+}
+
 dialCallBtn.addEventListener("click", async () => {
   ivrActive = true;
   ivrSeconds = 0;
@@ -4179,6 +4332,7 @@ dialCallBtn.addEventListener("click", async () => {
   document.getElementById("phoneCallTimer").style.display = "block";
   document.getElementById("phone-call-status").textContent = "Ringing Helpline...";
   simTranscriptBox.innerHTML = `<div class="ai-msg">Call established. Connected to KrishakaSeva Helpdesk...</div>`;
+  if (proactiveQuestionBarEl) proactiveQuestionBarEl.style.display = "none";
   
   resetChecklist();
   
@@ -4190,12 +4344,29 @@ dialCallBtn.addEventListener("click", async () => {
   }, 1000);
   
   try {
-    const payload = {
-      phone: registeredFarmer ? registeredFarmer.phone : "+918247543026",
-      lat: registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426),
-      lon: registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865)
-    };
-    const startUrl = simulatorMode === "sos" ? `${BACKEND_URL}/api/sos/web/start` : `${BACKEND_URL}/api/ivr/web/start`;
+    const ivrModeSel = document.getElementById("ivrModeSelect");
+    const selectedMode = ivrModeSel ? ivrModeSel.value : "adaptive";
+    const isProactive = simulatorMode !== "sos" && selectedMode === "proactive_alert";
+    const simPhoneInput = document.getElementById("proactiveSimPhone");
+    const simCropSelect = document.getElementById("proactiveSimCrop");
+    const simRiskSelect = document.getElementById("proactiveSimRisk");
+
+    const payload = isProactive
+      ? {
+          phone: (simPhoneInput && simPhoneInput.value.trim()) || (registeredFarmer ? registeredFarmer.phone : ""),
+          crop: simCropSelect ? simCropSelect.value : "Rice",
+          risk_level: simRiskSelect ? simRiskSelect.value : "High",
+          language: typeof currentLang !== "undefined" ? currentLang : "en"
+        }
+      : {
+          phone: registeredFarmer ? registeredFarmer.phone : "",
+          lat: registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426),
+          lon: registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865),
+          mode: selectedMode
+        };
+    const startUrl = simulatorMode === "sos"
+      ? `${BACKEND_URL}/api/sos/web/start`
+      : (isProactive ? `${BACKEND_URL}/api/proactive/web/start` : `${BACKEND_URL}/api/ivr/web/start`);
     const response = await fetch(startUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -4223,6 +4394,7 @@ function hangUpHelpline() {
   dialCallBtn.style.display = "flex";
   hangCallBtn.style.display = "none";
   dialerKeypad.style.display = "none";
+  if (proactiveQuestionBarEl) proactiveQuestionBarEl.style.display = "none";
   simulatorAudioPlayer.pause();
   simulatorAudioPlayer.src = "";
   simulatorAudioPlayer.onended = null;
@@ -4241,6 +4413,29 @@ function appendSimTranscript(sender, text) {
   simTranscriptBox.scrollTop = simTranscriptBox.scrollHeight;
 }
 
+function handleSimStepResult(data) {
+  if (data.profile) {
+    updateChecklist(data.profile);
+  }
+  if (proactiveQuestionBarEl) {
+    proactiveQuestionBarEl.style.display = data.awaiting_question ? "block" : "none";
+  }
+  appendSimTranscript("ai", data.text);
+  if (data.is_finished) {
+    speakIVRResponse(data, () => {
+      setTimeout(() => {
+        hangUpHelpline();
+        appendSimTranscript("system", "Call finished! Session logged to database.");
+        if (data.profile) {
+          updateDashboardWithProfile(data.profile);
+        }
+      }, 1200);
+    });
+  } else {
+    speakIVRResponse(data);
+  }
+}
+
 document.querySelectorAll(".keypad-key").forEach(key => {
   key.addEventListener("click", async () => {
     if (!ivrActive || !ivrSessionId) return;
@@ -4249,44 +4444,77 @@ document.querySelectorAll(".keypad-key").forEach(key => {
     appendSimTranscript("farmer", `Pressed Key: ${digit}`);
     
     try {
-      const stepUrl = simulatorMode === "sos" ? `${BACKEND_URL}/api/sos/web/step` : `${BACKEND_URL}/api/ivr/web/step`;
+      const ivrModeSel = document.getElementById("ivrModeSelect");
+      const selectedMode = ivrModeSel ? ivrModeSel.value : "adaptive";
+      const isProactive = simulatorMode !== "sos" && selectedMode === "proactive_alert";
+      const stepUrl = simulatorMode === "sos"
+        ? `${BACKEND_URL}/api/sos/web/step`
+        : (isProactive ? `${BACKEND_URL}/api/proactive/web/step` : `${BACKEND_URL}/api/ivr/web/step`);
       const response = await fetch(stepUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           session_sid: ivrSessionId,
           digit: digit,
-          phone: registeredFarmer ? registeredFarmer.phone : "+918247543026",
+          mode: selectedMode,
+          phone: registeredFarmer ? registeredFarmer.phone : "",
           lat: registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426),
           lon: registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865)
         })
       });
       const data = await response.json();
-      
-      if (data.profile) {
-        updateChecklist(data.profile);
-      }
-      
-      appendSimTranscript("ai", data.text);
-      
-      if (data.is_finished) {
-        speakIVRResponse(data, () => {
-          setTimeout(() => {
-            hangUpHelpline();
-            appendSimTranscript("system", "Call finished! Farmer details saved to database.");
-            if (data.profile) {
-              updateDashboardWithProfile(data.profile);
-            }
-          }, 1200);
-        });
-      } else {
-        speakIVRResponse(data);
-      }
+      handleSimStepResult(data);
     } catch (err) {
       appendSimTranscript("system", "Transmission error during DTMF digit processing.");
     }
   });
 });
+
+const proactiveQuestionSubmitBtn = document.getElementById("proactiveQuestionSubmitBtn");
+if (proactiveQuestionSubmitBtn) {
+  proactiveQuestionSubmitBtn.addEventListener("click", async () => {
+    if (!ivrActive || !ivrSessionId) return;
+    const inp = document.getElementById("proactiveQuestionInput");
+    const qText = inp ? inp.value.trim() : "";
+    if (!qText) return;
+    appendSimTranscript("farmer", `Question: ${qText}`);
+    if (inp) inp.value = "";
+    try {
+      const resp = await fetch(`${BACKEND_URL}/api/proactive/web/step`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_sid: ivrSessionId, question_text: qText })
+      });
+      const data = await resp.json();
+      handleSimStepResult(data);
+    } catch (err) {
+      appendSimTranscript("system", "Error submitting simulated text question.");
+    }
+  });
+}
+
+const proactiveAudioSubmitBtn = document.getElementById("proactiveAudioSubmitBtn");
+if (proactiveAudioSubmitBtn) {
+  proactiveAudioSubmitBtn.addEventListener("click", async () => {
+    if (!ivrActive || !ivrSessionId) return;
+    const fileInp = document.getElementById("proactiveAudioInput");
+    if (!fileInp || !fileInp.files || !fileInp.files.length) return;
+    const fd = new FormData();
+    fd.append("session_sid", ivrSessionId);
+    fd.append("audio", fileInp.files[0]);
+    appendSimTranscript("farmer", `Uploaded Audio: ${fileInp.files[0].name}`);
+    try {
+      const resp = await fetch(`${BACKEND_URL}/api/proactive/web/step`, {
+        method: "POST",
+        body: fd
+      });
+      const data = await resp.json();
+      handleSimStepResult(data);
+    } catch (err) {
+      appendSimTranscript("system", "Error submitting simulated audio question.");
+    }
+  });
+}
 
 function resetChecklist() {
   const keys = ["crop_type", "land_size", "soil_type", "water_availability", "problem"];
@@ -5027,24 +5255,17 @@ function renderDynamicDashboard() {
       : `Farm Area: ${current.areaAcres.toFixed(1)} acres`;
   }
 
-  // Update Data Source Badge
+  // Update Data Source Badge — always label seeded analytics curves honestly as SAMPLE DATA
   const badge = document.getElementById("data-source-badge");
   if (badge) {
-    if (current.isLivePrice) {
-      badge.textContent = currentLang === "te" ? "ప్రత్యక్ష మండి డేటా" : "Live Mandi Data";
-      badge.style.background = "#dcfce7";
-      badge.style.color = "#166534";
-      badge.title = "";
-      badge.style.cursor = "default";
-      badge.style.borderBottom = "none";
-    } else {
-      badge.textContent = currentLang === "te" ? "నమూనా చారిత్రక డేటా ℹ" : "Demo historical data ℹ";
-      badge.style.background = "rgba(100, 116, 139, 0.1)";
-      badge.style.color = "#64748b";
-      badge.title = "These values are from a demonstration historical dataset and are not live farm records.";
-      badge.style.cursor = "help";
-      badge.style.borderBottom = "1px dashed #64748b";
-    }
+    badge.textContent = current.isLivePrice
+      ? (currentLang === "te" ? "నమూనా డేటా (SAMPLE DATA — లైవ్ ధరతో) ℹ" : "SAMPLE DATA (Seeded Analytics + Live Price) ℹ")
+      : (currentLang === "te" ? "నమూనా డేటా (SAMPLE DATA — అసలు పొలం రికార్డులు కావు) ℹ" : "SAMPLE DATA (Demo Analytics Only — Not Live Farm Records) ℹ");
+    badge.style.background = "#fef3c7";
+    badge.style.color = "#92400e";
+    badge.title = "getFarmAnalyticsRecord and getMonthlyRainfallData use deterministic seeded demonstration values, not live farm telemetry.";
+    badge.style.cursor = "help";
+    badge.style.border = "1px solid #f59e0b";
   }
 
   // 1. Net Profit Card
@@ -5629,7 +5850,11 @@ sosModal.addEventListener("click", (e) => {
 });
 
 document.getElementById("sendSosBroadcastBtn").addEventListener("click", async () => {
-  const phoneVal = registeredFarmer ? registeredFarmer.phone : "+918247543026";
+  const phoneVal = registeredFarmer ? registeredFarmer.phone : "";
+  if (!phoneVal) {
+    alert(currentLang === "te" ? "SOS పంపడానికి దయచేసి ముందుగా లాగిన్ అవ్వండి." : "Please log in with your farmer account before sending an SOS broadcast.");
+    return;
+  }
   const eventVal = document.getElementById("sos-emergency-type").value;
   const lat = registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426);
   const lon = registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865);
@@ -5638,7 +5863,7 @@ document.getElementById("sendSosBroadcastBtn").addEventListener("click", async (
   try {
     const res = await fetch(`${BACKEND_URL}/api/sos/broadcast`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getFarmerAuthHeaders(),
       body: JSON.stringify({
         phone: phoneVal,
         event_type: eventVal,
@@ -5647,12 +5872,12 @@ document.getElementById("sendSosBroadcastBtn").addEventListener("click", async (
         location: loc
       })
     });
-    
+    const respData = await res.json().catch(() => ({}));
     if (res.ok) {
-      alert(`🚨 SOS Broadcast successfully sent! SMS alerts dispatched to ${phoneVal} and the Mandal Extension Officer (+919848012345) containing coordinates: Lat ${parseFloat(lat).toFixed(4)}, Lon ${parseFloat(lon).toFixed(4)}.`);
+      alert(`🚨 SOS Broadcast sent for ${phoneVal} (Lat ${parseFloat(lat).toFixed(4)}, Lon ${parseFloat(lon).toFixed(4)}).${respData.officer_notified ? " Extension officer notified." : ""}`);
       sosModal.style.display = "none";
     } else {
-      alert("Error broadcasting SOS signal to server.");
+      alert(respData.error || "Error broadcasting SOS signal to server.");
     }
   } catch (err) {
     alert("Connection failure: " + err.message);
@@ -5660,12 +5885,16 @@ document.getElementById("sendSosBroadcastBtn").addEventListener("click", async (
 });
 
 document.getElementById("callFarmerSosBtn").addEventListener("click", async () => {
-  const phoneVal = registeredFarmer ? registeredFarmer.phone : "+918247543026";
+  const phoneVal = registeredFarmer ? registeredFarmer.phone : "";
+  if (!phoneVal) {
+    alert(currentLang === "te" ? "దయచేసి ముందుగా లాగిన్ అవ్వండి." : "Please log in with your farmer account first.");
+    return;
+  }
   
   try {
     const res = await fetch(`${BACKEND_URL}/api/sos/call-farmer`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getFarmerAuthHeaders(),
       body: JSON.stringify({ phone: phoneVal })
     });
     
@@ -5684,7 +5913,8 @@ document.getElementById("callFarmerSosBtn").addEventListener("click", async () =
         alert("✅ Outbound voice call initiated successfully! The system has dialed your phone.");
       }
     } else {
-      alert("Error initiating outbound call from server.");
+      const errData = await res.json().catch(() => ({}));
+      alert(errData.error || "Error initiating outbound call from server.");
     }
   } catch (err) {
     alert("Connection failure: " + err.message);
@@ -5702,12 +5932,14 @@ document.getElementById("signOutBtn").addEventListener("click", () => {
   if (confirm(confirmMsg)) {
     localStorage.removeItem("krushakseva_phone");
     localStorage.removeItem("krushakseva_profile");
+    localStorage.removeItem("krushakseva_farmer_token");
+    farmerSessionToken = "";
     registeredFarmer = null;
     resetChecklist();
     
     // Clear inputs in the login box
-    document.getElementById("auth-phone-input").value = "";
-    document.getElementById("auth-name-input").value = "";
+    const phoneInput = document.getElementById("auth-phone-input");
+    if (phoneInput) phoneInput.value = "";
     
     // Hide registration form if open
     document.getElementById("farmerRegistrationForm").style.display = "none";
@@ -5755,7 +5987,7 @@ document.getElementById("callMyNumberBtn").addEventListener("click", async () =>
   try {
     const res = await fetch(`${BACKEND_URL}/api/ivr/trigger-outbound`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getFarmerAuthHeaders(),
       body: JSON.stringify({ phone: phoneVal })
     });
     
@@ -5787,6 +6019,8 @@ document.getElementById("callMyNumberBtn").addEventListener("click", async () =>
 window.addEventListener("DOMContentLoaded", async () => {
   updateLanguageUI();
   toggleAnalyticsState();
+  loadPublicConfig();
+  refreshVitAvailabilityBanner();
   
   // Immediately request GPS permission on page land!
   if (navigator.geolocation) {
@@ -5827,6 +6061,17 @@ window.addEventListener("DOMContentLoaded", async () => {
       registeredFarmer = JSON.parse(savedProfile);
       document.getElementById("auth-portal-box").style.display = "none";
       document.getElementById("farmerRegistrationForm").style.display = "none";
+      if (!farmerSessionToken) {
+        try {
+          const refreshRes = await fetch(`${BACKEND_URL}/api/farmer-profile/${normalizePhone(savedPhone)}`);
+          if (refreshRes.ok) {
+            const refreshed = await refreshRes.json();
+            saveLocalProfile(refreshed);
+          }
+        } catch (refreshErr) {
+          console.warn("Session token refresh skipped:", refreshErr);
+        }
+      }
       updateDashboardWithProfile(registeredFarmer);
       switchTab("dashboard");
     }
@@ -6056,8 +6301,18 @@ document.getElementById("editProfileBtn").addEventListener("click", () => {
   const profile = registeredFarmer || {};
   document.getElementById("editCropType").value = profile.crop_type || "Tomato";
   document.getElementById("editSoilType").value = profile.soil_type || "Alluvial";
-  document.getElementById("editSoilPH").value = profile.soil_pH || 6.5;
+  document.getElementById("editSoilPH").value = profile.soil_ph ?? profile.soil_pH ?? 6.5;
   document.getElementById("editWaterAvailability").value = profile.water_availability || "Medium";
+  const editConsent = document.getElementById("editConsentCheckbox");
+  const editOptIn = document.getElementById("editOptInCheckbox");
+  const tsBox = document.getElementById("editConsentTimestamps");
+  if (editConsent) editConsent.checked = Boolean(profile.consent);
+  if (editOptIn) editOptIn.checked = Boolean(profile.opt_in);
+  if (tsBox) {
+    const cTs = profile.consent_timestamp ? `Consent: ${profile.consent_timestamp}` : "Consent not recorded yet";
+    const oTs = profile.opt_in_timestamp ? `Opt-in updated: ${profile.opt_in_timestamp}` : "";
+    tsBox.textContent = [cTs, oTs].filter(Boolean).join(" | ");
+  }
   document.getElementById("editProfileModal").style.display = "block";
 });
 
@@ -6066,26 +6321,172 @@ document.getElementById("closeEditProfileModal").addEventListener("click", () =>
   document.getElementById("editProfileModal").style.display = "none";
 });
 
-// Save settings updates to localStorage and re-trigger dashboard scores
-document.getElementById("editProfileForm").addEventListener("submit", (e) => {
+// Save settings updates cleanly to storage/backend and recalculate dashboard scores
+document.getElementById("editProfileForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   
   if (!registeredFarmer) registeredFarmer = {};
   
   registeredFarmer.crop_type = document.getElementById("editCropType").value;
   registeredFarmer.soil_type = document.getElementById("editSoilType").value;
-  registeredFarmer.soil_pH = parseFloat(document.getElementById("editSoilPH").value);
+  registeredFarmer.soil_ph = parseFloat(document.getElementById("editSoilPH").value) || 6.5;
+  delete registeredFarmer.soil_pH;
   registeredFarmer.water_availability = document.getElementById("editWaterAvailability").value;
+  const editConsentEl = document.getElementById("editConsentCheckbox");
+  const editOptInEl = document.getElementById("editOptInCheckbox");
+  if (editConsentEl) registeredFarmer.consent = Boolean(editConsentEl.checked);
+  if (editOptInEl) registeredFarmer.opt_in = Boolean(editConsentEl ? (editConsentEl.checked && editOptInEl.checked) : editOptInEl.checked);
   
-  localStorage.setItem("kisanFarmerProfile", JSON.stringify(registeredFarmer));
-  
-  // Close modal and recalculate all dynamic scores
-  document.getElementById("editProfileModal").style.display = "none";
-  updateDashboardWithProfile();
-  loadFarmRiskAssessment();
-  if (typeof calculateFarmHealthScore === "function") {
-    calculateFarmHealthScore();
+  saveLocalProfile(registeredFarmer);
+
+  if (registeredFarmer.phone) {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/farmer-profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registeredFarmer)
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        saveLocalProfile(updated);
+      }
+    } catch (syncErr) {
+      console.warn("Profile edit saved locally; backend sync failed:", syncErr);
+    }
   }
   
+  // Close modal and recalculate all dynamic scores cleanly
+  document.getElementById("editProfileModal").style.display = "none";
+  updateDashboardWithProfile(registeredFarmer);
+  
   alert(currentLang === "te" ? "ప్రొఫైల్ విజయవంతంగా నవీకరించబడింది!" : "Profile updated successfully!");
+});
+
+// ---------- PHASE 5: ADMIN OPS DASHBOARD (SQLITE-ONLY, ADMIN_TOKEN REQUIRED) ----------
+async function loadAdminOpsDashboard() {
+  const token = (document.getElementById("adminTokenInput")?.value || "").trim();
+  const emptyBox = document.getElementById("adminDashboardEmptyState");
+  const contentBox = document.getElementById("adminDashboardContent");
+  if (!token) {
+    if (emptyBox) {
+      emptyBox.style.display = "block";
+      emptyBox.textContent = "ADMIN_TOKEN is required to load operational metrics.";
+    }
+    if (contentBox) contentBox.style.display = "none";
+    return;
+  }
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/admin/summary`, {
+      headers: { "Authorization": `Bearer ${token}` }
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (emptyBox) {
+        emptyBox.style.display = "block";
+        emptyBox.textContent = data.error || `Unauthorized (${res.status})`;
+      }
+      if (contentBox) contentBox.style.display = "none";
+      return;
+    }
+
+    if (!data.has_data) {
+      if (emptyBox) {
+        emptyBox.style.display = "block";
+        emptyBox.textContent = "SQLite database currently has no farmers, calls, or follow-ups recorded.";
+      }
+      if (contentBox) contentBox.style.display = "none";
+      return;
+    }
+
+    if (emptyBox) emptyBox.style.display = "none";
+    if (contentBox) contentBox.style.display = "block";
+
+    const sim = data.calls_by_mode?.simulated || { total: 0, calls: 0, sms: 0 };
+    const live = data.calls_by_mode?.live || { total: 0, calls: 0, sms: 0 };
+    const kpiGrid = document.getElementById("adminKpiGrid");
+    if (kpiGrid) {
+      kpiGrid.innerHTML = [
+        `<div style="padding:12px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px;"><strong>Farmers (Opted In / Out)</strong><div style="font-size:20px; font-weight:700;">${data.farmers_count} <span style="font-size:12px; color:var(--text-muted);">(${data.opted_in_count} in / ${data.opt_out_count} out)</span></div></div>`,
+        `<div style="padding:12px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px;"><strong>Simulated Calls / SMS</strong><div style="font-size:20px; font-weight:700;">${sim.calls} / ${sim.sms}</div></div>`,
+        `<div style="padding:12px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px;"><strong>Live Calls / SMS</strong><div style="font-size:20px; font-weight:700;">${live.calls} / ${live.sms}</div></div>`,
+        `<div style="padding:12px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px;"><strong>Total Logged Interactions</strong><div style="font-size:20px; font-weight:700;">${data.calls_count}</div></div>`,
+      ].join("");
+    }
+
+    const outBox = document.getElementById("adminOutcomesList");
+    if (outBox) {
+      const o = data.outcomes_by_key || {};
+      outBox.innerHTML = `
+        <div>Key 1 (Advice): <strong>${o.key_1_advice || 0}</strong></div>
+        <div>Key 2 (AI Question): <strong>${o.key_2_qa || 0}</strong></div>
+        <div>Key 3 (SMS): <strong>${o.key_3_sms || 0}</strong></div>
+        <div>Key 9 (Opt-Out): <strong>${o.key_9_opt_out || 0}</strong></div>
+        <div>Timeout / No Input: <strong>${o.timeout || 0}</strong></div>
+      `;
+    }
+
+    const fupBox = document.getElementById("adminFollowupsLatencyBox");
+    if (fupBox) {
+      const fup = data.followups_summary || {};
+      const lat = data.avg_latency_ms || {};
+      const latStr = lat.samples > 0
+        ? `STT ${lat.stt_ms ?? "—"} ms | LLM ${lat.llm_ms ?? "—"} ms | TTS ${lat.tts_ms ?? "—"} ms (${lat.samples} turn(s))`
+        : "No Key 2 voice latency samples recorded yet.";
+      fupBox.innerHTML = `
+        <div>Follow-ups: <strong>${fup.total || 0}</strong> total (Sent: ${fup.sent || 0}, Answered: ${fup.answered || 0})</div>
+        <div>Replies — Yes (Improved): <strong>${fup.improved_yes || 0}</strong> | No: <strong>${fup.improved_no || 0}</strong></div>
+        <div style="margin-top:6px;">Avg Voice Latency: <strong>${latStr}</strong></div>
+      `;
+    }
+
+    const hotBox = document.getElementById("adminHotspotsBox");
+    if (hotBox) {
+      const dists = (data.high_risk_by_district || []).map(x => `${x.district}: ${x.count}`).join(", ") || "None";
+      const crops = (data.high_risk_by_crop || []).map(x => `${x.crop}: ${x.count}`).join(", ") || "None";
+      hotBox.innerHTML = `<div><strong>By District:</strong> ${dists}</div><div><strong>By Crop:</strong> ${crops}</div>`;
+    }
+
+    const qBox = document.getElementById("adminTopQuestionsBox");
+    if (qBox) {
+      const qs = data.top_key2_questions || [];
+      qBox.innerHTML = qs.length
+        ? qs.map(item => `<div>• ${item.question} (${item.count})</div>`).join("")
+        : "No Key 2 questions recorded yet.";
+    }
+  } catch (err) {
+    if (emptyBox) {
+      emptyBox.style.display = "block";
+      emptyBox.textContent = "Failed to load Admin Dashboard: " + err.message;
+    }
+  }
+}
+
+document.getElementById("loadAdminDashboardBtn")?.addEventListener("click", loadAdminOpsDashboard);
+document.getElementById("adminRunAlertsBtn")?.addEventListener("click", async () => {
+  const token = (document.getElementById("adminTokenInput")?.value || "").trim();
+  if (!token) return alert("Enter ADMIN_TOKEN first.");
+  const res = await fetch(`${BACKEND_URL}/api/admin/run-alerts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+    body: JSON.stringify({ dry_run: false, mode: "simulation", ignore_quiet_hours: true })
+  });
+  const body = await res.json();
+  if (!res.ok) return alert(body.error || "Failed to run alerts.");
+  await loadAdminOpsDashboard();
+});
+document.getElementById("exportCallLogCsvBtn")?.addEventListener("click", async () => {
+  const token = (document.getElementById("adminTokenInput")?.value || "").trim();
+  if (!token) return alert("Enter ADMIN_TOKEN first.");
+  const res = await fetch(`${BACKEND_URL}/api/admin/export-call-log.csv`, {
+    headers: { "Authorization": `Bearer ${token}` }
+  });
+  if (!res.ok) return alert("CSV export unauthorized or failed.");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "kisan_alert_call_log.csv";
+  a.click();
+  URL.revokeObjectURL(url);
 });

@@ -39,6 +39,7 @@
       <a href="#" class="nav-link" data-tab="ivr"><i class="fa-solid fa-phone-volume"></i> <span data-translate-key="nav_ivr">IVR Helpline</span></a>
       <a href="#" class="nav-link" data-tab="extension"><i class="fa-solid fa-hands-holding-circle"></i> <span data-translate-key="nav_extension">Services</span></a>
       <a href="#" class="nav-link" data-tab="analytics"><i class="fa-solid fa-chart-pie"></i> <span data-translate-key="nav_analytics">Analytics</span></a>
+      <a href="#" class="nav-link" data-tab="admin"><i class="fa-solid fa-shield-halved"></i> <span>Admin Ops</span></a>
     </nav>
     
     <div class="sidebar-footer">
@@ -138,7 +139,7 @@
             <div id="auth-form-fields">
               <div class="field-row" style="margin-bottom: 12px;">
                 <label data-translate-key="lbl_phone_req">Mobile Number (Required)</label>
-                <input type="text" id="auth-phone-input" placeholder="e.g. +918247543026" data-translate-key="placeholder_phone" style="width: 100%;" required />
+                <input type="text" id="auth-phone-input" placeholder="e.g. +91XXXXXXXXXX" data-translate-key="placeholder_phone" style="width: 100%;" required />
               </div>
 
               <button id="loginNoOtpBtn" class="btn primary-btn" style="width: 100%; margin-top: 8px;"><i class="fa-solid fa-right-to-bracket"></i> <span data-translate-key="btn_enter_dashboard">Enter Dashboard</span></button>
@@ -160,7 +161,7 @@
                 </div>
                 <div class="field-row">
                   <label data-translate-key="form_phone">Mobile Number</label>
-                  <input type="text" id="reg-phone" placeholder="e.g. +918247543026" data-translate-key="placeholder_phone" required />
+                  <input type="text" id="reg-phone" placeholder="e.g. +91XXXXXXXXXX" data-translate-key="placeholder_phone" required />
                 </div>
                 <div class="field-row-split">
                   <div>
@@ -258,6 +259,19 @@
             </div>
             
             <div class="form-actions-full" style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
+              <div style="width:100%; max-width:680px; padding:12px 14px; border-radius:10px; border:1px solid var(--border-color); background:var(--bg-card); font-size:13px; line-height:1.45;">
+                <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+                  <input type="checkbox" id="reg-consent" style="margin-top:3px; width:16px; height:16px;" />
+                  <span>
+                    <strong>Voice &amp; SMS Alert Consent (సమ్మతి):</strong> I agree to receive weather-based crop disease risk voice calls and SMS between <strong>08:00–19:00 IST</strong>, with instant opt-out (<strong>Press 9</strong>) on every call.<br/>
+                    <span style="color:var(--text-muted); font-size:12px;">ఉదయం 08:00 నుండి రాత్రి 07:00 వరకు వాతావరణ-ఆధారిత పంట తెగులు అలర్ట్ కాల్స్ మరియు SMS పొందేందుకు నా సమ్మతి తెలియజేస్తున్నాను (ప్రతి కాల్‌లో 9 నొక్కి ఆపవచ్చు).</span>
+                  </span>
+                </label>
+                <label style="display:flex; align-items:center; gap:10px; margin-top:8px; cursor:pointer; font-size:12.5px; color:var(--text-main);">
+                  <input type="checkbox" id="reg-opt-in" style="width:15px; height:15px;" />
+                  <span>Enable proactive disease alerts for my farm now (ప్రస్తుతం అలర్ట్లు ఆన్ చేయండి)</span>
+                </label>
+              </div>
               <button type="submit" class="btn primary-btn"><i class="fa-solid fa-circle-check"></i> <span data-translate-key="btn_save_profile">Create Profile & Enter Dashboard</span></button>
               <p style="font-size: 13px; text-align: center; margin: 0; color: var(--text-muted);">
                 Already have an account? <a href="#" id="toggle-to-login" style="color: var(--primary); font-weight: 600; text-decoration: underline;">Log In</a>
@@ -476,7 +490,7 @@
               <div>📈 <strong>Mandi Pricing:</strong> <span id="used-mandi">Not provided</span></div>
             </div>
             <div style="margin-top: 10px; font-size: 11px; color: var(--text-muted); text-align: right;">
-              Last Updated: <span id="used-last-updated">-</span> | Sources: OpenWeatherAPI, Govt Mandi Portal, Farmer Profile
+              Last Updated: <span id="used-last-updated">-</span> | Sources: Open-Meteo, Govt Mandi Portal, Farmer Profile
             </div>
           </div>
         </div>
@@ -764,6 +778,7 @@
                 </button>
               </div>
               <small id="doctorModelHint" data-translate-key="doctor_model_hint" style="font-size:11px; color:var(--text-muted);">ViT runs on Flask (ONNX) and generates an attention map. CNN Baseline runs locally in your browser.</small>
+              <div id="vitAvailabilityBanner" style="display:none; padding:8px 10px; border-radius:6px; font-size:11px; background:rgba(245,158,11,0.12); color:var(--text-main); border:1px solid rgba(245,158,11,0.35);"></div>
             </div>
             
             <!-- File Upload -->
@@ -821,7 +836,7 @@
                 <div class="caller-area">
                   <div class="dialer-avatar"><i class="fa-solid fa-phone-volume"></i></div>
                   <h3>कृषकसेवा Helpline</h3>
-                  <p id="phone-call-status">Helpline Active: 1800-419-8800</p>
+                  <p id="phone-call-status">Helpline Active (Press Dial)</p>
                   <div id="phoneCallTimer" style="display:none;">00:00</div>
                   <button id="repeatIVRReplyBtn" class="btn secondary-btn" type="button" style="display:none; margin-top:10px; padding:6px 10px; font-size:12px;"><i class="fa-solid fa-volume-high"></i> Replay response</button>
                 </div>
@@ -841,6 +856,32 @@
                   <button class="keypad-key" data-key="#">#</button>
                 </div>
                 
+                <div style="padding: 6px 10px 0 10px;">
+                  <select id="ivrModeSelect" aria-label="IVR Flow Mode" style="width:100%; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
+                    <option value="adaptive">Adaptive Symptom Interview (EIG)</option>
+                    <option value="fixed_baseline">Fixed Survey Baseline</option>
+                    <option value="proactive_alert">Proactive Risk Alert Call (1/2/3/9)</option>
+                  </select>
+                  <div id="proactiveSimOptions" style="display:none; margin-top:6px; gap:4px; flex-direction:column;">
+                    <input id="proactiveSimPhone" type="text" placeholder="Farmer phone (optional)" style="width:100%; padding:4px 6px; font-size:11px; border-radius:5px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main);" />
+                    <div style="display:flex; gap:4px;">
+                      <select id="proactiveSimCrop" style="flex:1; padding:4px; font-size:11px; border-radius:5px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main);">
+                        <option value="Rice">Rice</option>
+                        <option value="Tomato">Tomato</option>
+                        <option value="Cotton">Cotton</option>
+                        <option value="Chilli">Chilli</option>
+                        <option value="Potato">Potato</option>
+                        <option value="Maize">Maize</option>
+                      </select>
+                      <select id="proactiveSimRisk" style="flex:1; padding:4px; font-size:11px; border-radius:5px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main);">
+                        <option value="High">High Risk</option>
+                        <option value="Medium">Medium Risk</option>
+                        <option value="Low">Low Risk</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="call-actions-area">
                   <button id="dialCallBtn" class="dial-btn"><i class="fa-solid fa-phone"></i> Call</button>
                   <button id="hangCallBtn" class="hang-btn" style="display:none;"><i class="fa-solid fa-phone-slash"></i> Hang Up</button>
@@ -900,6 +941,17 @@
               <div id="simTranscriptBox" class="transcript-logs">
                 <div class="system-msg">Click 'Call' to trigger an inbound helpline simulation call.</div>
               </div>
+              <div id="proactiveQuestionBar" style="display:none; margin-top:10px; padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card);">
+                <div style="font-size:12px; font-weight:600; margin-bottom:6px;">Key 2 — Ask a Question (Simulated Voice / Text):</div>
+                <div style="display:flex; gap:6px; margin-bottom:6px;">
+                  <input id="proactiveQuestionInput" type="text" placeholder="Type farming question..." style="flex:1; padding:6px 8px; border-radius:6px; border:1px solid var(--border-color);" />
+                  <button id="proactiveQuestionSubmitBtn" type="button" style="padding:6px 12px; border-radius:6px; border:none; background:var(--primary-green); color:#fff; cursor:pointer; font-size:12px;">Send Text</button>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input id="proactiveAudioInput" type="file" accept="audio/*" style="flex:1; font-size:11px;" />
+                  <button id="proactiveAudioSubmitBtn" type="button" style="padding:6px 12px; border-radius:6px; border:1px solid var(--primary-green); background:transparent; color:var(--primary-green); cursor:pointer; font-size:12px;">Upload Audio</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -929,11 +981,11 @@
           </div>
         </div>
         
-        <!-- AI SEASONAL PLANNER -->
+        <!-- SEASONAL PLANNER (STATIC REFERENCE TIMELINE) -->
         <div class="panel-section">
           <div class="panel-header">
-            <h3><i class="fa-solid fa-calendar-days"></i> AI Seasonal Crop Planner</h3>
-            <p>Chronological timeline schedule generated dynamically by Llama 3.1 depending on your crop type.</p>
+            <h3><i class="fa-solid fa-calendar-days"></i> Seasonal Crop Planner (Reference Timeline)</h3>
+            <p>Standard stage-by-stage farming workflow from soil preparation to harvest.</p>
           </div>
           <div class="timeline-visual">
             <div class="timeline-step">
@@ -1007,7 +1059,7 @@
               <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span id="analytics-location-display" style="font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.1); color: #3b82f6;">📍 Location: Detecting location...</span>
                 <span id="analytics-farm-area" style="font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.1); color: #3b82f6;">Farm Area: 0.0 acres</span>
-                <span id="data-source-badge" title="These values are from a demonstration historical dataset and are not live farm records." style="font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 4px; background: rgba(100, 116, 139, 0.1); color: #64748b; cursor: help; border-bottom: 1px dashed #64748b;">Demo historical data ℹ</span>
+                <span id="data-source-badge" title="These charts display SAMPLE DATA (seeded demonstration curves), not live farm records." style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 4px; background: #fef3c7; color: #92400e; cursor: help; border: 1px solid #f59e0b;">SAMPLE DATA (Demo Only — Not Live Telemetry) ℹ</span>
               </div>
             </div>
 
@@ -1107,6 +1159,51 @@
           </div>
         </div>
       </section>
+
+      <!-- 9. ADMIN OPS DASHBOARD (ADMIN_TOKEN REQUIRED, SQLITE-ONLY METRICS) -->
+      <section class="tab-panel" id="panel-admin" style="padding-bottom: 100px;">
+        <div class="panel-section">
+          <div class="panel-header">
+            <h2><i class="fa-solid fa-shield-halved"></i> Operations &amp; Alert Admin Dashboard</h2>
+            <p>Real SQLite metrics only (no seeded or demo numbers). Requires <code>ADMIN_TOKEN</code> from <code>.env</code>.</p>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:14px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; margin-bottom:16px;">
+            <input id="adminTokenInput" type="password" placeholder="Enter ADMIN_TOKEN" style="flex:1; min-width:220px; padding:8px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);" />
+            <button id="loadAdminDashboardBtn" type="button" class="btn primary-btn" style="padding:8px 14px; font-size:13px;"><i class="fa-solid fa-rotate"></i> Load SQLite Dashboard</button>
+            <button id="adminRunAlertsBtn" type="button" class="btn secondary-btn" style="padding:8px 14px; font-size:13px;"><i class="fa-solid fa-bolt"></i> Run Alert Job Now (Sim)</button>
+            <button id="exportCallLogCsvBtn" type="button" class="btn secondary-btn" style="padding:8px 14px; font-size:13px;"><i class="fa-solid fa-file-csv"></i> Export call_log.csv</button>
+          </div>
+
+          <div id="adminDashboardEmptyState" style="padding:24px; text-align:center; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; color:var(--text-muted);">
+            Enter <code>ADMIN_TOKEN</code> and click <strong>Load SQLite Dashboard</strong> to view real database records.
+          </div>
+
+          <div id="adminDashboardContent" style="display:none;">
+            <div id="adminKpiGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-bottom:16px;">
+              <div style="padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px;">
+                <h3 style="margin-top:0; font-size:15px;">Outcomes by Key Pressed</h3>
+                <div id="adminOutcomesList" style="font-size:13px; line-height:1.6;"></div>
+              </div>
+              <div style="padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px;">
+                <h3 style="margin-top:0; font-size:15px;">Follow-Up Replies &amp; Voice Latency</h3>
+                <div id="adminFollowupsLatencyBox" style="font-size:13px; line-height:1.6;"></div>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
+              <div style="padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px;">
+                <h3 style="margin-top:0; font-size:15px;">High-Risk Alerts by District &amp; Crop</h3>
+                <div id="adminHotspotsBox" style="font-size:13px; line-height:1.6;"></div>
+              </div>
+              <div style="padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px;">
+                <h3 style="margin-top:0; font-size:15px;">Top Questions Asked (Key 2)</h3>
+                <div id="adminTopQuestionsBox" style="font-size:13px; line-height:1.6;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       
     </main>
     
@@ -1166,17 +1263,17 @@
       <div>
         <h4 style="margin: 0 0 10px 0; color: var(--text-main); font-size: 14px;" data-translate-key="sos_helplines">Emergency Regional Helplines</h4>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-          <a href="tel:+919848012345" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
-            <i class="fa-solid fa-phone"></i> MEO: +91 98480 12345
+          <a id="sos-link-meo" href="#" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
+            <i class="fa-solid fa-phone"></i> <span>MEO: Configured via .env</span>
           </a>
-          <a href="tel:+919490154321" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
-            <i class="fa-solid fa-phone-volume"></i> Lab: +91 94901 54321
+          <a id="sos-link-lab" href="#" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
+            <i class="fa-solid fa-phone-volume"></i> <span>Lab: Configured via .env</span>
           </a>
-          <a href="tel:+918008855667" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
-            <i class="fa-solid fa-bug"></i> Pest Unit: +91 80088 55667
+          <a id="sos-link-pest" href="#" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none;">
+            <i class="fa-solid fa-bug"></i> <span>Pest Unit: Configured via .env</span>
           </a>
-          <a href="tel:1070" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid #ef4444; border-radius: 8px; text-decoration: none;">
-            <i class="fa-solid fa-tower-broadcast"></i> State Relief: 1070
+          <a id="sos-link-relief" href="tel:1070" class="btn secondary-btn" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 12px; font-weight: 600; color: var(--text-main); border: 1px solid #ef4444; border-radius: 8px; text-decoration: none;">
+            <i class="fa-solid fa-tower-broadcast"></i> <span>State Relief: 1070</span>
           </a>
         </div>
       </div>
@@ -1233,6 +1330,17 @@
           <option value="Medium">Medium (మధ్యస్థం)</option>
           <option value="Low">Low (తక్కువ)</option>
         </select>
+      </div>
+      <div style="padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 12px; color: #334155;">
+        <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-bottom: 6px;">
+          <input type="checkbox" id="editConsentCheckbox" style="margin-top: 2px;" />
+          <span><strong>Consent:</strong> Receive weather-risk voice calls/SMS between 08:00–19:00 IST with Key 9 opt-out on every call. (సమ్మతి)</span>
+        </label>
+        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+          <input type="checkbox" id="editOptInCheckbox" />
+          <span><strong>Opt-In Active:</strong> Enable proactive alert calls &amp; SMS (అలర్ట్లు ఆన్)</span>
+        </label>
+        <div id="editConsentTimestamps" style="margin-top: 6px; font-size: 11px; color: #64748b;"></div>
       </div>
       <button type="submit" class="btn primary-btn" style="background: #10b981; border-color: #059669; padding: 10px; color: white; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 10px;">Save Changes / సేవ్ చేయండి</button>
     </form>

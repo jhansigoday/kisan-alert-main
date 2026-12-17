@@ -1,26 +1,55 @@
 """
-api/rag_engine.py — Local ChromaDB RAG retrieval with multilingual embeddings.
-Ingests PDF chunks from /knowledge via ingest_knowledge.py and retrieves
-relevant document + page citations for the Kisan Alert chatbot.
+api/rag_engine.py — Local ChromaDB RAG retrieval with multilingual embeddings,
+separate PDF + KCC collections, explicit embedding-backend reporting, and
+pesticide-dose grounding guardrails.
 """
+
+from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
-from typing import Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 
+logger = logging.getLogger(__name__)
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 KNOWLEDGE_DIR = os.path.join(REPO_ROOT, "knowledge")
+KCC_DIR = os.path.join(KNOWLEDGE_DIR, "kcc")
 VECTOR_STORE_DIR = os.path.join(REPO_ROOT, "vector_store")
 COLLECTION_NAME = "krishakseva_knowledge"
+COLLECTION_KCC = "krishakseva_kcc"
 DEFAULT_MULTILINGUAL_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 DEFAULT_MIN_SIMILARITY = 0.25
+FALLBACK_EMBEDDING_WARNING = "FALLBACK EMBEDDING, not representative"
+
+CONFIRM_OFFICER_LINE_EN = (
+    "Confirm pesticide selection and dosage with your local agriculture officer (RSK) before spraying."
+)
+CONFIRM_OFFICER_LINE_TE = (
+    "పిచికారీ చేసే ముందు దయచేసి మీ స్థానిక వ్యవసాయ అధికారి (RSK) తో మందు మరియు మోతాదును తప్పనిసరిగా నిర్ధారించుకోండి."
+)
+
+_PESTICIDE_TERMS = (
+    "tricyclazole", "mancozeb", "carbendazim", "imidacloprid", "chlorpyrifos",
+    "azoxystrobin", "propiconazole", "hexaconazole", "copper oxychloride",
+    "copper hydroxide", "chlorothalonil", "metalaxyl", "dimethoate", "fipronil",
+    "spinosad", "thiamethoxam", "neem oil", "fungicide", "insecticide",
+    "pesticide", "herbicide", "spray", "dose", "dosage",
+    "శిలీంద్ర", "పురుగుమందు", "వేప నూనె", "పిచికారీ", "మోతాదు",
+)
+
+_DOSE_PATTERN = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:ml|g|gm|grams|gram|kg|litre|liter|l|ppm|%)\b(?:\s*(?:/|per)\s*(?:l|litre|liter|ha|acre|water))?",
+    re.IGNORECASE,
+)
 
 _chroma_client = None
-_collection = None
+_collections: Dict[str, object] = {}
 _embed_fn_cache = None
 
 
@@ -71,33 +100,38 @@ class LocalMultilingualHashEmbeddingFunction:
         return vectors
 
 
-def get_embedding_function(model_name: Optional[str] = None):
+def get_embedding_function(model_name: Optional[str] = None, vector_dir: Optional[str] = None):
     """Return multilingual SentenceTransformer embedding function if available, else Chroma default or offline hash fallback."""
     global _embed_fn_cache
+    vdir = vector_dir or VECTOR_STORE_DIR
     target_model = model_name or os.environ.get("RAG_EMBEDDING_MODEL", DEFAULT_MULTILINGUAL_MODEL)
 
-    # Check index metadata so query embedder always matches indexed vectors
-    meta_path = os.path.join(VECTOR_STORE_DIR, "index_meta.json")
-    if model_name is None and os.path.exists(meta_path):
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-            if meta.get("embedding_type") == "local_hash":
-                return LocalMultilingualHashEmbeddingFunction(), "local_multilingual_hash (offline)"
-            if meta.get("embedding_type") == "chroma_default":
-                from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
-                return DefaultEmbeddingFunction(), "chroma_default (all-MiniLM-L6-v2 ONNX)"
-            if meta.get("embedding_model"):
-                target_model = meta["embedding_model"]
-        except Exception:
-            pass
+    for meta_fname in ("index_meta.json", "kcc_meta.json"):
+        meta_path = os.path.join(vdir, meta_fname)
+        if model_name is None and os.path.exists(meta_path):
+            try:
+                with open(meta_path, "r", encoding="utf-8") as f:
+                    meta = json.load(f)
+                if meta.get("embedding_type") == "local_hash":
+                    return LocalMultilingualHashEmbeddingFunction(), "local_multilingual_hash (offline)"
+                if meta.get("embedding_type") == "chroma_default":
+                    from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+                    return DefaultEmbeddingFunction(), "chroma_default (all-MiniLM-L6-v2 ONNX)"
+                if meta.get("embedding_model"):
+                    target_model = meta["embedding_model"]
+                    break
+            except Exception:
+                pass
+
+    if _embed_fn_cache is not None and model_name is None:
+        return _embed_fn_cache
 
     try:
         from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
         fn = SentenceTransformerEmbeddingFunction(model_name=target_model)
-        # Verify model loads cleanly
         fn(["test"])
-        return fn, f"sentence-transformers/{target_model}"
+        _embed_fn_cache = (fn, f"sentence-transformers/{target_model}")
+        return _embed_fn_cache
     except Exception:
         pass
 
@@ -105,55 +139,96 @@ def get_embedding_function(model_name: Optional[str] = None):
         from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
         fn = DefaultEmbeddingFunction()
         fn(["test"])
-        return fn, "chroma_default (all-MiniLM-L6-v2 ONNX)"
+        _embed_fn_cache = (fn, "chroma_default (all-MiniLM-L6-v2 ONNX)")
+        return _embed_fn_cache
     except Exception:
-        return LocalMultilingualHashEmbeddingFunction(), "local_multilingual_hash (offline)"
+        _embed_fn_cache = (LocalMultilingualHashEmbeddingFunction(), "local_multilingual_hash (offline)")
+        return _embed_fn_cache
 
 
-def _get_collection(create: bool = False):
-    global _chroma_client, _collection
-    if not os.path.exists(VECTOR_STORE_DIR) and not create:
+def get_active_embedding_info(vector_dir: Optional[str] = None) -> dict:
+    """Report which embedding backend is active and whether fallback warning applies."""
+    _, label = get_embedding_function(vector_dir=vector_dir)
+    if label.startswith("local_multilingual_hash"):
+        emb_type = "local_hash"
+        is_fallback = True
+    elif label.startswith("chroma_default"):
+        emb_type = "chroma_default"
+        is_fallback = False
+    else:
+        emb_type = "sentence_transformers"
+        is_fallback = False
+    return {
+        "embedding_backend": label,
+        "embedding_type": emb_type,
+        "is_fallback_embedding": is_fallback,
+        "warning": FALLBACK_EMBEDDING_WARNING if is_fallback else "",
+    }
+
+
+def _get_collection(
+    collection_name: str = COLLECTION_NAME,
+    *,
+    create: bool = False,
+    vector_dir: Optional[str] = None,
+):
+    global _chroma_client, _collections
+    vdir = vector_dir or VECTOR_STORE_DIR
+    if not os.path.exists(vdir) and not create:
         return None
+    cache_key = f"{os.path.abspath(vdir)}::{collection_name}"
     try:
         import chromadb
-        if _chroma_client is None:
-            os.makedirs(VECTOR_STORE_DIR, exist_ok=True)
-            _chroma_client = chromadb.PersistentClient(path=VECTOR_STORE_DIR)
-        embed_fn, _ = get_embedding_function()
+        if _chroma_client is None or getattr(_chroma_client, "_kisan_path", None) != os.path.abspath(vdir):
+            os.makedirs(vdir, exist_ok=True)
+            _chroma_client = chromadb.PersistentClient(path=vdir)
+            _chroma_client._kisan_path = os.path.abspath(vdir)
+            _collections = {}
+        embed_fn, _ = get_embedding_function(vector_dir=vdir)
         if create:
-            _collection = _chroma_client.get_or_create_collection(
-                name=COLLECTION_NAME,
+            col = _chroma_client.get_or_create_collection(
+                name=collection_name,
                 embedding_function=embed_fn,
                 metadata={"hnsw:space": "cosine"},
             )
-        else:
-            existing = [c.name for c in _chroma_client.list_collections()]
-            if COLLECTION_NAME not in existing:
-                return None
-            _collection = _chroma_client.get_collection(
-                name=COLLECTION_NAME,
-                embedding_function=embed_fn,
-            )
-        return _collection
-    except Exception as e:
-        print("Chroma collection unavailable:", e)
+            _collections[cache_key] = col
+            return col
+        existing = [c.name for c in _chroma_client.list_collections()]
+        if collection_name not in existing:
+            return None
+        col = _chroma_client.get_collection(
+            name=collection_name,
+            embedding_function=embed_fn,
+        )
+        _collections[cache_key] = col
+        return col
+    except Exception as exc:
+        logger.warning("Chroma collection (%s) unavailable: %s", collection_name, exc)
         return None
 
 
 def reset_rag_cache():
-    global _chroma_client, _collection, _embed_fn_cache
+    global _chroma_client, _collections, _embed_fn_cache
     _chroma_client = None
-    _collection = None
+    _collections = {}
     _embed_fn_cache = None
 
 
 def get_rag_status() -> dict:
     meta_path = os.path.join(VECTOR_STORE_DIR, "index_meta.json")
+    kcc_meta_path = os.path.join(VECTOR_STORE_DIR, "kcc_meta.json")
     meta = {}
     if os.path.exists(meta_path):
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
                 meta = json.load(f)
+        except Exception:
+            pass
+    kcc_meta = {}
+    if os.path.exists(kcc_meta_path):
+        try:
+            with open(kcc_meta_path, "r", encoding="utf-8") as f:
+                kcc_meta = json.load(f)
         except Exception:
             pass
 
@@ -164,56 +239,166 @@ def get_rag_status() -> dict:
                 if fn.lower().endswith(".pdf"):
                     pdfs.append(os.path.relpath(os.path.join(root, fn), KNOWLEDGE_DIR))
 
-    col = _get_collection(create=False)
-    chunk_count = col.count() if col is not None else 0
+    col_pdf = _get_collection(COLLECTION_NAME, create=False)
+    col_kcc = _get_collection(COLLECTION_KCC, create=False)
+    pdf_chunks = col_pdf.count() if col_pdf is not None else 0
+    kcc_chunks = col_kcc.count() if col_kcc is not None else 0
+    emb_info = get_active_embedding_info()
+
     return {
-        "vector_store_ready": col is not None and chunk_count > 0,
-        "chunk_count": chunk_count,
+        "vector_store_ready": (pdf_chunks + kcc_chunks) > 0,
+        "chunk_count": pdf_chunks,
+        "kcc_chunk_count": kcc_chunks,
         "pdf_count": len(pdfs),
         "pdfs": sorted(pdfs),
-        "embedding_model": meta.get("embedding_model", "not indexed"),
+        "embedding_model": meta.get("embedding_model") or kcc_meta.get("embedding_model") or emb_info["embedding_backend"],
+        "is_fallback_embedding": emb_info["is_fallback_embedding"],
+        "embedding_warning": emb_info["warning"],
     }
 
 
-def retrieve_knowledge(query: str, top_k: int = 4, min_similarity: float = DEFAULT_MIN_SIMILARITY) -> dict:
-    """Query local ChromaDB vector store and return matching chunks with document + page citations."""
-    col = _get_collection(create=False)
-    if col is None:
-        return {"vector_store_ready": False, "found": False, "chunks": [], "doc_count": 0}
+def _query_one_collection(
+    collection,
+    query: str,
+    top_k: int,
+    min_similarity: float,
+    col_label: str,
+) -> List[dict]:
+    if collection is None:
+        return []
+    total = collection.count()
+    if total == 0:
+        return []
 
-    total_chunks = col.count()
-    if total_chunks == 0:
-        return {"vector_store_ready": False, "found": False, "chunks": [], "doc_count": 0}
-
-    n_results = min(top_k, total_chunks)
-    res = col.query(
+    n_results = min(top_k, total)
+    res = collection.query(
         query_texts=[query],
         n_results=n_results,
         include=["documents", "metadatas", "distances"],
     )
-
     docs = (res.get("documents") or [[]])[0]
     metas = (res.get("metadatas") or [[]])[0]
     dists = (res.get("distances") or [[]])[0]
 
-    chunks = []
+    hits: List[dict] = []
     for doc_text, meta, dist in zip(docs, metas, dists):
         similarity = 1.0 - float(dist)
         if similarity < min_similarity:
             continue
         meta = meta or {}
-        chunks.append({
-            "source": meta.get("source", "unknown.pdf"),
-            "page": int(meta.get("page", 1)),
-            "score": round(similarity, 4),
-            "text": doc_text.strip(),
-        })
+        hits.append(
+            {
+                "collection": col_label,
+                "source": meta.get("source", "unknown"),
+                "page": int(meta.get("page", meta.get("row_num", 1))),
+                "crop": meta.get("crop", ""),
+                "state": meta.get("state", ""),
+                "score": round(similarity, 4),
+                "text": str(doc_text or "").strip(),
+            }
+        )
+    return hits
+
+
+def retrieve_knowledge(
+    query: str,
+    top_k: int = 4,
+    min_similarity: float = DEFAULT_MIN_SIMILARITY,
+    include_kcc: bool = True,
+    vector_dir: Optional[str] = None,
+) -> dict:
+    """Query ChromaDB PDF & optional KCC collections and return cited chunks."""
+    vdir = vector_dir or VECTOR_STORE_DIR
+    emb_info = get_active_embedding_info(vector_dir=vdir)
+
+    col_pdf = _get_collection(COLLECTION_NAME, create=False, vector_dir=vdir)
+    col_kcc = _get_collection(COLLECTION_KCC, create=False, vector_dir=vdir) if include_kcc else None
+
+    total_docs = (col_pdf.count() if col_pdf is not None else 0) + (col_kcc.count() if col_kcc is not None else 0)
+    if total_docs == 0:
+        return {
+            "vector_store_ready": False,
+            "found": False,
+            "chunks": [],
+            "doc_count": 0,
+            "embedding_backend": emb_info["embedding_backend"],
+            "is_fallback_embedding": emb_info["is_fallback_embedding"],
+            "embedding_warning": emb_info["warning"],
+        }
+
+    chunks = _query_one_collection(col_pdf, query, top_k, min_similarity, "pdf")
+    if col_kcc is not None:
+        chunks.extend(_query_one_collection(col_kcc, query, top_k, min_similarity, "kcc"))
+
+    chunks.sort(key=lambda c: c["score"], reverse=True)
+    chunks = chunks[:top_k]
 
     return {
         "vector_store_ready": True,
         "found": len(chunks) > 0,
         "chunks": chunks,
-        "doc_count": total_chunks,
+        "doc_count": total_docs,
+        "embedding_backend": emb_info["embedding_backend"],
+        "is_fallback_embedding": emb_info["is_fallback_embedding"],
+        "embedding_warning": emb_info["warning"],
+    }
+
+
+def _normalize_dose(dose_str: str) -> str:
+    return " ".join(re.sub(r"[/]+", "/", dose_str.lower()).split())
+
+
+def enforce_pesticide_guardrails(
+    answer_text: str,
+    retrieved_chunks: List[dict],
+    lang: str = "en",
+) -> dict:
+    """
+    Guardrails for pesticide names and dosages:
+    1. Strip/flag any numeric dosage not present verbatim/normalized in retrieved_chunks.
+    2. When any pesticide term or grounded dose appears, attach source citation and the
+       fixed bilingual instruction to confirm with the local agriculture officer before spraying.
+    """
+    text = str(answer_text or "").strip()
+    lower_text = text.lower()
+    source_corpus = _normalize_dose(" ".join(str(c.get("text", "")) for c in (retrieved_chunks or [])))
+
+    unverified_removed = False
+
+    def _check_dose(match):
+        nonlocal unverified_removed
+        raw_dose = match.group(0)
+        norm_dose = _normalize_dose(raw_dose)
+        if source_corpus and norm_dose in source_corpus:
+            return raw_dose
+        unverified_removed = True
+        return "[dose not verified in source — confirm with officer]"
+
+    checked_text = _DOSE_PATTERN.sub(_check_dose, text)
+
+    mentions_chemical = unverified_removed or any(term in lower_text for term in _PESTICIDE_TERMS)
+    if not mentions_chemical:
+        return {
+            "text": checked_text,
+            "guardrail_triggered": False,
+            "unverified_doses_removed": False,
+        }
+
+    # Ensure source citation appears when grounded chunks were retrieved
+    if retrieved_chunks:
+        c0 = retrieved_chunks[0]
+        cite_str = f"{c0.get('source', 'source')} (Page {c0.get('page', '?')})"
+        if c0.get("source", "") and c0.get("source", "") not in checked_text:
+            checked_text = f"{checked_text}\n[Source: {cite_str}]"
+
+    confirm_line = CONFIRM_OFFICER_LINE_TE if lang == "te" else CONFIRM_OFFICER_LINE_EN
+    if confirm_line not in checked_text:
+        checked_text = f"{checked_text}\n{confirm_line}"
+
+    return {
+        "text": checked_text,
+        "guardrail_triggered": True,
+        "unverified_doses_removed": unverified_removed,
     }
 
 

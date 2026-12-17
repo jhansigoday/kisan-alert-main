@@ -1,20 +1,24 @@
 """
-vit_inference.py — ONNX Runtime inference and attention-map visualization
-for the fine-tuned Vision Transformer (DeiT-Tiny / MobileViT) plant disease classifier.
+vit_inference.py — ONNX Runtime inference, split conformal prediction sets,
+OOD rejection, and attention-map visualization for the fine-tuned Vision Transformer
+(DeiT-Tiny / MobileViT) plant disease classifier.
 """
+
+from __future__ import annotations
 
 import base64
 import json
+import logging
 import math
 import os
 from io import BytesIO
-from typing import Optional
+from typing import Dict, List, Optional
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 
-from image_diagnosis import _validate_image
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULT_ONNX_PATH = os.path.join(REPO_ROOT, "models", "vit_plant_disease.onnx")
@@ -27,6 +31,46 @@ HIGH_CONFIDENCE_THRESHOLD = 0.85
 _session = None
 _session_path = None
 _catalog_cache = None
+
+
+def _validate_image(image_path: str) -> Optional[dict]:
+    """Lightweight image quality/leaf-likeness check before ViT inference."""
+    try:
+        image = Image.open(image_path).convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError):
+        return {
+            "state": "invalid",
+            "message": "⚠️ No clear plant leaf detected. Please upload a clear photo of the affected leaf.",
+        }
+
+    if min(image.size) < 96:
+        return {
+            "state": "invalid",
+            "message": "⚠️ The image is too small to assess reliably. Please upload a clearer leaf photo.",
+        }
+
+    preview = image.copy()
+    preview.thumbnail((192, 192))
+    pixels = list(preview.getdata())
+    green_pixels = sum(
+        1 for red, green, blue in pixels if green > red * 1.08 and green > blue * 1.04 and green > 45
+    )
+    green_ratio = green_pixels / max(len(pixels), 1)
+    border = max(2, min(preview.size) // 20)
+    centre = preview.crop((border, border, preview.width - border, preview.height - border))
+    edge_variance = sum(ImageStat.Stat(centre.filter(ImageFilter.FIND_EDGES)).var) / 3
+    colour_variance = sum(ImageStat.Stat(centre).var) / 3
+    if green_ratio < 0.004:
+        return {
+            "state": "invalid",
+            "message": "⚠️ No clear plant leaf detected. Please upload a clear photo of the affected leaf.",
+        }
+    if edge_variance < 3 or colour_variance < 4:
+        return {
+            "state": "invalid",
+            "message": "⚠️ The image is too blurry to diagnose reliably. Please upload a clearer photo of the affected leaf.",
+        }
+    return None
 
 
 def _load_catalog() -> dict:
@@ -48,8 +92,8 @@ def _load_metadata(meta_path: str) -> dict:
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
                 return json.load(f)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not parse ViT metadata (%s): %s", meta_path, exc)
     return {
         "architecture": "deit_tiny_patch16_224",
         "image_size": 224,
@@ -64,8 +108,7 @@ def _get_session(onnx_path: str):
         return _session
     import onnxruntime as ort
 
-    providers = ["CPUExecutionProvider"]
-    _session = ort.InferenceSession(onnx_path, providers=providers)
+    _session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
     _session_path = onnx_path
     return _session
 
@@ -80,6 +123,9 @@ def get_vit_status() -> dict:
         "architecture": meta.get("architecture", "DeiT-Tiny / MobileViT (ONNX)"),
         "num_classes": meta.get("num_classes", 38),
         "image_size": meta.get("image_size", 224),
+        "conformal_calibrated": "conformal_prob_threshold" in meta,
+        "target_coverage": meta.get("target_coverage"),
+        "ood_calibrated": "ood_msp_threshold" in meta or "ood_energy_threshold" in meta,
     }
 
 
@@ -87,6 +133,46 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     shifted = logits - np.max(logits)
     exps = np.exp(shifted)
     return exps / np.sum(exps)
+
+
+def _energy_score(logits: np.ndarray, temperature: float = 1.0) -> float:
+    z = np.asarray(logits, dtype=np.float64) / float(temperature)
+    m = float(np.max(z))
+    return -float(temperature) * (m + float(np.log(np.sum(np.exp(z - m)) + 1e-12)))
+
+
+def build_conformal_prediction_set(
+    probs: np.ndarray,
+    prob_threshold: Optional[float],
+    catalog: Dict[str, dict],
+    idx_to_catalog: Optional[Dict[str, str]],
+    is_te: bool,
+) -> List[dict]:
+    """Return all candidate classes passing the calibrated conformal probability threshold."""
+    if prob_threshold is None:
+        return []
+    indices = [int(i) for i in np.argsort(probs)[::-1] if float(probs[int(i)]) >= float(prob_threshold)]
+    if not indices:
+        indices = [int(np.argmax(probs))]
+
+    pred_set = []
+    for idx in indices:
+        ckey = (
+            str(idx_to_catalog[str(idx)])
+            if isinstance(idx_to_catalog, dict) and str(idx) in idx_to_catalog
+            else str(idx)
+        )
+        c_item = catalog.get(ckey, {})
+        pred_set.append(
+            {
+                "class_idx": idx,
+                "catalog_id": ckey,
+                "crop": c_item.get("crop", {}).get("te" if is_te else "en", "Unknown"),
+                "disease": c_item.get("disease", {}).get("te" if is_te else "en", f"Class {idx}"),
+                "probability": round(float(probs[idx]), 4),
+            }
+        )
+    return pred_set
 
 
 def _preprocess_image(image_path: str, image_size: int, mean: list, std: list) -> tuple:
@@ -107,11 +193,10 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     if attentions is None:
         return None
     att = np.asarray(attentions, dtype=np.float32)
-    # Expected shapes: [1, heads, tokens, tokens], [heads, tokens, tokens], or [1, tokens, tokens]
     if att.ndim == 4:
         att = att[0]
     if att.ndim == 3:
-        att = att.mean(axis=0)  # average across attention heads -> [tokens, tokens]
+        att = att.mean(axis=0)
     if att.ndim != 2:
         return None
 
@@ -120,10 +205,8 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     side_plain = int(round(math.sqrt(max(num_tokens, 1))))
 
     if side_cls * side_cls == num_tokens - 1:
-        # CLS token attending to all spatial patches (DeiT / ViT)
         patch_att = att[0, 1:].reshape(side_cls, side_cls)
     elif side_plain * side_plain == num_tokens:
-        # Spatial self-attention without CLS token (MobileViT)
         patch_att = att.mean(axis=0).reshape(side_plain, side_plain)
     else:
         return None
@@ -141,7 +224,7 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     colored_bgr = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
     colored_rgb = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
 
-    blended = (0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32))
+    blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
     blended_uint8 = np.clip(blended, 0, 255).astype(np.uint8)
 
     out_pil = Image.fromarray(blended_uint8)
@@ -191,14 +274,15 @@ def diagnose_leaf_vit(
     registered_crop: str = "",
     original_filename: str = "",
 ) -> dict:
-    """Run ONNX ViT leaf diagnosis and generate an attention-map overlay."""
+    """Run ONNX ViT diagnosis with conformal prediction sets, OOD rejection, and attention overlay."""
     is_te = lang == "te"
     onnx_path, meta_path = _get_model_paths()
 
     if not os.path.exists(onnx_path):
         msg_en = (
             "ViT ONNX model file (models/vit_plant_disease.onnx) is not available yet. "
-            "Run 'python train_vit.py' to fine-tune and export the ViT model, or switch to the CNN Baseline toggle."
+            "Run 'python train_vit.py' (or the Colab notebook) to fine-tune and export the ViT model, "
+            "or switch to the CNN Baseline toggle."
         )
         msg_te = (
             "ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా అందుబాటులో లేదు. "
@@ -211,6 +295,10 @@ def diagnose_leaf_vit(
             "crop_name": None,
             "disease_label": None,
             "confidence": None,
+            "prediction_set": [],
+            "prediction_set_size": 0,
+            "ood_rejected": False,
+            "consult_officer": True,
             "diagnosis_message": msg_te if is_te else msg_en,
             "symptoms": msg_te if is_te else msg_en,
             "causes": "—",
@@ -223,7 +311,6 @@ def diagnose_leaf_vit(
             "attention_map_available": False,
         }
 
-    # Lightweight image quality / leaf check
     image_issue = _validate_image(image_path)
     if image_issue:
         msg_en = image_issue["message"]
@@ -235,6 +322,10 @@ def diagnose_leaf_vit(
             "crop_name": None,
             "disease_label": None,
             "confidence": 0.0,
+            "prediction_set": [],
+            "prediction_set_size": 0,
+            "ood_rejected": True,
+            "consult_officer": True,
             "diagnosis_message": msg_te if is_te else msg_en,
             "symptoms": msg_te if is_te else msg_en,
             "causes": "—",
@@ -262,6 +353,7 @@ def diagnose_leaf_vit(
     if logits.ndim != 1:
         logits = logits.reshape(-1)
     probs = _softmax(logits)
+    energy_score = _energy_score(logits)
 
     attentions = outputs[1] if len(outputs) > 1 else None
     attention_map_url = _build_attention_overlay(attentions, orig_rgb)
@@ -272,12 +364,27 @@ def diagnose_leaf_vit(
 
     catalog = _load_catalog()
     idx_to_catalog = meta.get("idx_to_catalog_id")
-    catalog_key = str(idx_to_catalog[str(best_idx)]) if isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog else str(best_idx)
+    catalog_key = (
+        str(idx_to_catalog[str(best_idx)])
+        if isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog
+        else str(best_idx)
+    )
     entry = catalog.get(catalog_key)
 
+    conformal_prob_thr = meta.get("conformal_prob_threshold")
+    prediction_set = build_conformal_prediction_set(probs, conformal_prob_thr, catalog, idx_to_catalog, is_te)
+
+    ood_msp_thr = meta.get("ood_msp_threshold")
+    ood_energy_thr = meta.get("ood_energy_threshold")
+    ood_rejected = False
+    if ood_msp_thr is not None and best_prob < float(ood_msp_thr):
+        ood_rejected = True
+    if ood_energy_thr is not None and energy_score > float(ood_energy_thr):
+        ood_rejected = True
+
     if not entry:
-        msg_en = "Unable to confidently identify disease (unsupported class index)."
-        msg_te = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము (మద్దతు లేని తరగతి)."
+        msg_en = "Not sure — unsupported class index detected. Please consult a local agricultural officer (RSK)."
+        msg_te = "నమ్మకంగా గుర్తించలేకపోయాము — దయచేసి సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
         return {
             "model_ready": True,
             "model_used": arch_label,
@@ -285,6 +392,12 @@ def diagnose_leaf_vit(
             "crop_name": None,
             "disease_label": None,
             "confidence": best_prob,
+            "energy_score": round(energy_score, 4),
+            "prediction_set": prediction_set,
+            "prediction_set_size": len(prediction_set),
+            "target_coverage": meta.get("target_coverage"),
+            "ood_rejected": True,
+            "consult_officer": True,
             "diagnosis_message": msg_te if is_te else msg_en,
             "symptoms": msg_te if is_te else msg_en,
             "causes": "—",
@@ -303,35 +416,60 @@ def diagnose_leaf_vit(
 
     top_predictions = []
     for idx in top_indices:
-        k = str(idx_to_catalog[str(int(idx))]) if isinstance(idx_to_catalog, dict) and str(int(idx)) in idx_to_catalog else str(int(idx))
+        k = (
+            str(idx_to_catalog[str(int(idx))])
+            if isinstance(idx_to_catalog, dict) and str(int(idx)) in idx_to_catalog
+            else str(int(idx))
+        )
         c_item = catalog.get(k, {})
-        top_predictions.append({
-            "crop": c_item.get("crop", {}).get("te" if is_te else "en", "Unknown"),
-            "disease": c_item.get("disease", {}).get("te" if is_te else "en", f"Class {int(idx)}"),
-            "confidence": round(float(probs[int(idx)]), 4),
-        })
+        top_predictions.append(
+            {
+                "crop": c_item.get("crop", {}).get("te" if is_te else "en", "Unknown"),
+                "disease": c_item.get("disease", {}).get("te" if is_te else "en", f"Class {int(idx)}"),
+                "confidence": round(float(probs[int(idx)]), 4),
+            }
+        )
 
-    if is_low_conf or not crop_match:
+    if ood_rejected or is_low_conf or not crop_match:
         if not crop_match and registered_crop:
             msg_en = (
-                f"Unable to confidently identify disease (ViT detected {predicted_crop_en}, "
-                f"which does not match your registered crop '{registered_crop}')."
+                f"Not sure — ViT detected {predicted_crop_en}, which does not match your registered crop "
+                f"'{registered_crop}'. Please consult an agricultural officer (RSK)."
             )
             msg_te = (
-                f"వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము (చిత్రం {entry['crop']['te']} ఆకుగా గుర్తించబడింది, "
-                f"కానీ మీ నమోదిత పంట '{registered_crop}')."
+                f"నమ్మకంగా నిర్ధారించలేకపోయాము — చిత్రం {entry['crop']['te']} ఆకుగా గుర్తించబడింది, "
+                f"కానీ మీ నమోదిత పంట '{registered_crop}'. దయచేసి వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+            )
+        elif ood_rejected:
+            msg_en = (
+                "Not sure (out-of-distribution / unfamiliar disease or leaf pattern). "
+                "Please consult an agricultural officer (RSK) before applying chemicals."
+            )
+            msg_te = (
+                "నమ్మకంగా గుర్తించలేకపోయాము (కొత్త లేదా తెలియని ఆకు నమూనా). "
+                "మందులు వేసే ముందు దయచేసి వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
             )
         else:
-            msg_en = "Unable to confidently identify disease (low model confidence score). Please upload a clear leaf close-up."
-            msg_te = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము (తక్కువ నమ్మక స్కోరు). దయచేసి స్పష్టమైన ఆకు క్లోజ్-అప్ చిత్రాన్ని అప్‌లోడ్ చేయండి."
+            msg_en = (
+                "Not sure (low confidence). Please upload a clear leaf close-up or consult an agricultural officer (RSK)."
+            )
+            msg_te = (
+                "నమ్మకంగా గుర్తించలేకపోయాము (తక్కువ నమ్మక స్థాయి). దయచేసి స్పష్టమైన ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి లేదా వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+            )
 
         return {
             "model_ready": True,
             "model_used": arch_label,
-            "diagnosis_state": "uncertain",
+            "diagnosis_state": "ood_rejected" if ood_rejected else "uncertain",
             "crop_name": None,
             "disease_label": None,
             "confidence": best_prob,
+            "energy_score": round(energy_score, 4),
+            "prediction_set": prediction_set,
+            "prediction_set_size": len(prediction_set),
+            "target_coverage": meta.get("target_coverage"),
+            "ood_rejected": ood_rejected,
+            "consult_officer": True,
             "diagnosis_message": msg_te if is_te else msg_en,
             "symptoms": msg_te if is_te else msg_en,
             "causes": "—",
@@ -355,6 +493,12 @@ def diagnose_leaf_vit(
         "disease_label": entry["disease"][lang_key],
         "severity": entry.get("severity", {}).get(lang_key, ""),
         "confidence": best_prob,
+        "energy_score": round(energy_score, 4),
+        "prediction_set": prediction_set,
+        "prediction_set_size": len(prediction_set),
+        "target_coverage": meta.get("target_coverage"),
+        "ood_rejected": False,
+        "consult_officer": len(prediction_set) > 2,
         "diagnosis_message": (
             ("సాధ్యమైన తెగులు మాత్రమే — నిర్ధారణ కోసం స్పష్టమైన చిత్రాన్ని అప్‌లోడ్ చేయండి." if is_te else "Possible disease only. Upload a clearer close-up to confirm.")
             if diag_state == "moderate" else ""
