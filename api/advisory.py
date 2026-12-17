@@ -134,7 +134,7 @@ def generate_advisory(
                 "Provide concise farmer-ready guidance citing the exact source and page."
             )
             res = _client.chat.completions.create(
-                model="qwen/qwen3.6-27b",
+                model="qwen/qwen3.8-27b",
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},

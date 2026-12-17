@@ -41,7 +41,8 @@ from market_price import get_market_price
 # optional so the server still starts when python-dotenv is not installed.
 try:
     from dotenv import load_dotenv
-    load_dotenv()
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 except ImportError:
     pass
 from sms_gateway import send_sms
@@ -638,7 +639,7 @@ def crop_recommendation_detailed():
         if groq_key:
             client = Groq(api_key=groq_key)
             res = client.chat.completions.create(
-                model="qwen/qwen3.6-27b",
+                model="qwen/qwen3.8-27b",
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
@@ -1054,7 +1055,7 @@ def chat_query():
         if groq_key:
             client = Groq(api_key=groq_key)
             res = client.chat.completions.create(
-                model="qwen/qwen3.6-27b",
+                model="qwen/qwen3.8-27b",
                 messages=messages,
                 max_tokens=500,
                 temperature=0.2,
@@ -1089,10 +1090,13 @@ def chat_query():
     reply = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", reply)
     reply = reply.strip()
 
-    from rag_engine import enforce_pesticide_guardrails, get_active_embedding_info
+    from rag_engine import enforce_pesticide_guardrails
     guard_res = enforce_pesticide_guardrails(reply, chunks, lang=requested_language)
     reply = guard_res["text"]
-    emb_info = get_active_embedding_info()
+    emb_info = {
+        "embedding_backend": rag_res.get("embedding_backend", "not_initialized"),
+        "warning": rag_res.get("embedding_warning", ""),
+    }
 
     try:
         storage.log_query(

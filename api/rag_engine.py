@@ -309,6 +309,15 @@ def retrieve_knowledge(
 ) -> dict:
     """Query ChromaDB PDF & optional KCC collections and return cited chunks."""
     vdir = vector_dir or VECTOR_STORE_DIR
+    if not os.path.exists(vdir):
+        return {
+            "vector_store_ready": False,
+            "found": False,
+            "chunks": [],
+            "embedding_backend": "not_initialized",
+            "embedding_warning": "",
+        }
+
     emb_info = get_active_embedding_info(vector_dir=vdir)
 
     col_pdf = _get_collection(COLLECTION_NAME, create=False, vector_dir=vdir)

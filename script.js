@@ -3937,8 +3937,8 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     let msgTe = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము.";
     
     if (!isRegisteredCropSupported && registeredCrop) {
-      msgEn = `Crop Doctor does not support your registered crop (${registeredCrop}) yet.`;
-      msgTe = `మీరు నమోదు చేసిన పంట (${translateMandiTerm(registeredCrop)}) ప్రయోగశాల పరిధిలో లేదు.`;
+      msgEn = `Crop Doctor supports Apple, Corn/Maize, Grape, Chilli/Pepper, Potato, Tomato (14 PlantVillage crops), so your registered crop (${registeredCrop}) is not supported yet. Update your crop in Edit Farm Profile to test a supported leaf.`;
+      msgTe = `మీరు నమోదు చేసిన పంట (${translateMandiTerm(registeredCrop)}) ప్రయోగశాల పరిధిలో లేదు (Tomato, Potato, Maize, Apple, Grape, Chilli మొదలైనవి మాత్రమే ఉన్నాయి).`;
     } else if (!isCropMatch && registeredCrop) {
       msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf but your registered crop is ${registeredCrop}).`;
       msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ మీ పంట ${translateMandiTerm(registeredCrop)}).`;
@@ -3951,7 +3951,7 @@ async function runLocalDiseaseDiagnosis(imageFile) {
       diagnosis_state: "uncertain",
       crop_name: null,
       disease_label: null,
-      confidence: maxVal,
+      confidence: null,
       symptoms: isTe ? "లక్షణాలు అందుబాటులో లేవు." : "Symptoms unavailable.",
       causes: "—",
       treatment: "—",
