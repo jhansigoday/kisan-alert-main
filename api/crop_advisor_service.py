@@ -332,7 +332,16 @@ def _resolve_mandi_price(
     if not res or not res.get("available"):
         return {"price": None, "mode": "unavailable", "label": "Mandi price unavailable", "source": res.get("source", "") if res else ""}
 
-    modal = _to_float(res.get("modal_price"))
+    # Prevent fresh Green Chilli vegetable price (~₹3,500/qtl) from multiplying Dry Red Chilli yields (12-22 Qtl/acre)
+    mkts = res.get("nearest_markets") or []
+    selected_mkt = mkts[0] if mkts else {}
+    if str(crop or "").strip().lower() == "chilli" and mkts:
+        non_green = [m for m in mkts if "green" not in str(m.get("commodity") or "").lower()]
+        if not non_green:
+            return {"price": None, "mode": "unavailable", "label": "Green Chilli excluded (Dry Chilli economics)", "source": ""}
+        selected_mkt = non_green[0]
+
+    modal = _to_float(selected_mkt.get("modal_price") if selected_mkt else res.get("modal_price"))
     mode = str(res.get("data_mode") or "unavailable")
     if mode == "live":
         return {
@@ -646,6 +655,29 @@ def evaluate_advisor_crops(
             custom_yield_qtl_per_acre=custom_yield_qtl_per_acre,
             custom_price_per_qtl=custom_price_per_qtl,
         )
+
+        if not suit.get("suitable") and not (custom_yield_qtl_per_acre is not None and custom_yield_qtl_per_acre > 0):
+            # Never show inflated ideal-zone profits on crops unsuitable for this farm's climate/soil/season
+            if econ.get("has_cost_data"):
+                econ["yield_min"] = None
+                econ["yield_max"] = None
+                econ["yield_display"] = "N/A (Not suitable)"
+                econ["revenue_min"] = None
+                econ["revenue_max"] = None
+                econ["revenue_display"] = "N/A (Not suitable)"
+                econ["profit_min"] = None
+                econ["profit_max"] = None
+                econ["profit_display"] = "N/A (Not viable in zone)"
+                econ["profit_range_min"] = None
+                econ["profit_range_max"] = None
+                econ["profit_range_display"] = "—"
+                econ["margin_min"] = None
+                econ["margin_max"] = None
+                econ["margin_display"] = "—"
+                econ["assumptions"] = [
+                    suit.get("reason") or f"{crop_name} is not suitable for your zone/season.",
+                    "Yield, revenue, and profit are omitted so unsuitable crops are not falsely ranked as profitable.",
+                ]
 
         if "UNVERIFIED" in str(suit.get("verification_status", "")).upper():
             any_unverified = True

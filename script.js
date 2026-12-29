@@ -4027,14 +4027,21 @@ if (calculateProfitBtn) {
           ? `<span style="color:#15803d; font-weight:600;">✓ Suitable (${item.suitability_score}%)</span>`
           : `<span style="color:#b91c1c; font-weight:600;">✕ Not Suitable</span><br><small>${item.reason}</small>`;
 
+        const profitCellStyle = item.suitable
+          ? "font-weight:600;"
+          : "font-weight:500; color:var(--text-muted);";
+        const rangeCellStyle = item.suitable
+          ? "font-weight:600; color: var(--primary);"
+          : "color:var(--text-muted);";
+
         tr.innerHTML = `
           <td><strong>${item.icon || "🌱"} ${cropNameTranslated}${winnerSuffix}</strong> ${verTag}</td>
           <td style="font-size:11px;">${suitCell}</td>
           <td>${econ.cost_display || "no cost data"}</td>
           <td>${econ.yield_display || "no cost data"}</td>
           <td>${econ.revenue_display || "no cost data"}</td>
-          <td class="net-profit-val" style="font-weight:600;">${econ.profit_display || "no cost data"}</td>
-          <td style="font-weight:600; color: var(--primary);">${econ.profit_range_display || "no cost data"}</td>
+          <td class="${item.suitable ? "net-profit-val" : ""}" style="${profitCellStyle}">${econ.profit_display || "no cost data"}</td>
+          <td style="${rangeCellStyle}">${econ.profit_range_display || "no cost data"}</td>
           <td>${econ.margin_display || "no cost data"}</td>
         `;
         body.appendChild(tr);

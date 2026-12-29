@@ -2600,6 +2600,49 @@ def test_doc_verifier_auto_verifies_from_real_pdf_and_preserves_unverified_when_
     assert rows[2]["verification_status"] == "UNVERIFIED"
 
 
+def test_unsuitable_crops_omit_misleading_profit_and_chilli_avoids_green_chilli_mismatch(client, monkeypatch):
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    # Seed a fresh Green Chilli price (3500/qtl) to confirm Dry Chilli economics does NOT drop to negative profit
+    storage.save_mandi_records([
+        {
+            "arrival_date": "2026-12-29",
+            "state": "Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "market": "Anakapalle",
+            "commodity": "Green Chilli",
+            "modal_price": 3500.0,
+        }
+    ])
+
+    res = client.post(
+        "/api/advisor/profit",
+        json={
+            "acres": 3,
+            "season": "rabi",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "Medium",
+        },
+    )
+    assert res.status_code == 200
+    by_crop = {c["crop"]: c for c in res.get_json()["all_crops"]}
+
+    # Unsuitable crops (e.g. Potato, Wheat, Mustard, Cotton) must NEVER show misleading huge profit numbers
+    for bad_crop in ("Potato", "Wheat", "Mustard", "Cotton"):
+        assert by_crop[bad_crop]["suitable"] is False
+        econ = by_crop[bad_crop]["economics"]
+        assert econ.get("profit_min") is None
+        assert econ.get("profit_max") is None
+        assert "Not" in econ["profit_display"]
+        assert "Not" in econ["yield_display"]
+
+    # Chilli must use Dry Chilli reference (19000/qtl), NOT Green Chilli (3500/qtl)
+    chilli_econ = by_crop["Chilli"]["economics"]
+    assert chilli_econ["profit_min"] > 0
+
+
 
 
 
