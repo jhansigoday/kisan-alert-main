@@ -7246,12 +7246,30 @@ function renderExtensionServices() {
   if (!schemesList) return;
 
   const isTe = currentLang === "te";
-  const landSize = registeredFarmer ? Number(registeredFarmer.land_size_acres) : 3.0;
-  const farmerLoc = (registeredFarmer ? registeredFarmer.location : "").toLowerCase();
+  const rawAcres = registeredFarmer ? parseFloat(registeredFarmer.land_size_acres) : NaN;
+  const landSize = Number.isFinite(rawAcres) && rawAcres > 0 ? rawAcres : null;
+  const rawLoc = String(registeredFarmer?.location || "").trim();
+  const farmerLoc = ["unknown", "not provided", "unspecified"].includes(rawLoc.toLowerCase()) ? "" : rawLoc.toLowerCase();
+  const farmerCrop = String(registeredFarmer?.crop_type || "").trim();
+  const farmerSeason = String(registeredFarmer?.season || "").trim();
+  const apKeywords = [
+    "andhra pradesh", "andhra prado", "visakhapatnam", "anakapalli", "srikakulam",
+    "vizianagaram", "alluri", "parvathipuram", "nellore", "tirupati", "prakasam",
+    "ongole", "chittoor", "guntur", "vijayawada", "krishna", "ntr", "bapatla",
+    "palnadu", "east godavari", "west godavari", "kakinada", "eluru", "rajahmundry",
+    "konaseema", "anantapur", "kurnool", "nandyal", "kadapa", "annamayya",
+    "sathya sai", "kavali", "tenali", "adoni", "madanapalle", "hindupur"
+  ];
+  const isApLocation = Boolean(
+    farmerLoc && (
+      apKeywords.some(k => farmerLoc.includes(k)) ||
+      /\bap\b/.test(farmerLoc)
+    )
+  );
 
-  schemesList.innerHTML = ""; // Verified real data is used, demo schemes badge removed!
+  schemesList.innerHTML = "";
 
-  const schemeSearch = document.getElementById("scheme-search-input").value.toLowerCase();
+  const schemeSearch = (document.getElementById("scheme-search-input")?.value || "").toLowerCase();
 
   EXTENSION_SCHEMES.forEach(s => {
     const matchKeyword = !schemeSearch || 
@@ -7264,22 +7282,64 @@ function renderExtensionServices() {
 
     if (!matchKeyword) return;
 
-    let eligible = true;
-    let eligMsgEn = "Eligible";
-    let eligMsgTe = "అర్హులు";
+    let badgeBg = "#d97706";
+    let eligMsgEn = "Verify on Official Portal";
+    let eligMsgTe = "అధికారిక పోర్టల్‌లో తనిఖీ చేయండి";
 
-    if (s.id === "pm_kisan" && landSize > 5.0) {
-      eligible = false;
-      eligMsgEn = "Not Eligible (Land > 5 acres)";
-      eligMsgTe = "అనర్హులు (భూమి > 5 ఎకరాలు)";
-    }
-    if (s.id === "ap_annadata_sukhibhava" && farmerLoc && !farmerLoc.includes("andhra prado") && !farmerLoc.includes("andhra pradesh") && !farmerLoc.includes("ap") && !farmerLoc.includes("nellore") && !farmerLoc.includes("guntur") && !farmerLoc.includes("kavali") && !farmerLoc.includes("visakhapatnam") && !farmerLoc.includes("vijayawada")) {
-      eligible = false;
-      eligMsgEn = "Not Eligible (Only for AP residents)";
-      eligMsgTe = "అనర్హులు (కేవలం AP నివాసితులకు)";
+    if (s.id === "pm_kisan") {
+      if (landSize === null) {
+        badgeBg = "#d97706";
+        eligMsgEn = "Profile Needed (Add land size)";
+        eligMsgTe = "ప్రొఫైల్ అవసరం (భూమి వివరాలు ఇవ్వండి)";
+      } else if (landSize > 5.0) {
+        badgeBg = "#ef4444";
+        eligMsgEn = "Not Eligible (Land > 5 acres)";
+        eligMsgTe = "అనర్హులు (భూమి > 5 ఎకరాలు)";
+      } else {
+        badgeBg = "#10b981";
+        eligMsgEn = "Profile Eligible (≤ 5 ac — verify e-KYC)";
+        eligMsgTe = "అర్హులు (≤ 5 ఎకరాలు — e-KYC తనిఖీ)";
+      }
+    } else if (s.id === "ap_annadata_sukhibhava") {
+      if (!farmerLoc) {
+        badgeBg = "#d97706";
+        eligMsgEn = "Profile Needed (Add AP location)";
+        eligMsgTe = "ప్రొఫైల్ అవసరం (AP లొకేషన్ ఇవ్వండి)";
+      } else if (!isApLocation) {
+        badgeBg = "#ef4444";
+        eligMsgEn = "Not Eligible (AP residents only)";
+        eligMsgTe = "అనర్హులు (AP నివాసితులకు మాత్రమే)";
+      } else if (landSize === null) {
+        badgeBg = "#d97706";
+        eligMsgEn = "Profile Needed (Add land size)";
+        eligMsgTe = "ప్రొఫైల్ అవసరం (భూమి వివరాలు ఇవ్వండి)";
+      } else {
+        badgeBg = "#10b981";
+        eligMsgEn = "AP Resident Eligible (Verify Passbook)";
+        eligMsgTe = "AP రైతు అర్హులు (పాస్‌బుక్ తనిఖీ)";
+      }
+    } else if (s.id === "pmfby") {
+      if (!farmerLoc || !farmerCrop || !farmerSeason) {
+        badgeBg = "#d97706";
+        eligMsgEn = "Add Crop / Season / Location";
+        eligMsgTe = "పంట / సీజన్ / లొకేషన్ ఇవ్వండి";
+      } else {
+        badgeBg = "#0284c7";
+        eligMsgEn = `Check Notified Mandal (${farmerCrop} · ${farmerSeason})`;
+        eligMsgTe = `మండల నోటిఫికేషన్ చూడండి (${farmerCrop})`;
+      }
+    } else if (s.id === "smam") {
+      if (landSize !== null && landSize <= 5.0) {
+        badgeBg = "#10b981";
+        eligMsgEn = "Priority Eligible (Small/Marginal ≤ 5 ac)";
+        eligMsgTe = "ప్రాధాన్యత అర్హత (చిన్న రైతు ≤ 5 ఎకరాలు)";
+      } else {
+        badgeBg = "#d97706";
+        eligMsgEn = "Check Category Quota on Portal";
+        eligMsgTe = "పోర్టల్‌లో అర్హత తనిఖీ చేయండి";
+      }
     }
 
-    const badgeBg = eligible ? "#10b981" : "#ef4444";
     const badgeText = isTe ? eligMsgTe : eligMsgEn;
 
     const schemeDiv = document.createElement("div");

@@ -1460,11 +1460,11 @@ def _filter_mandi_rows(
         return []
 
     if state_low:
-        state_rows = [
+        matched_comm = [
             r for r in matched_comm if state_low in str(r.get("state") or "").lower()
         ]
-        if state_rows:
-            matched_comm = state_rows
+        if not matched_comm:
+            return []
 
     if market_low:
         mkt_rows = [

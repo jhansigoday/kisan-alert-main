@@ -2747,6 +2747,25 @@ def test_advisor_works_dynamically_for_non_visakhapatnam_locations(client, monke
     assert t_by["Maize"]["economics"]["price_value"] == 2490.0
 
 
+def test_mandi_never_leaks_other_states_from_cache_to_andhra_pradesh(client, monkeypatch):
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("FREE_DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    # Seed UP & MP Wheat rows into SQLite cache; AP farmer asking for Wheat must NEVER see UP/MP prices
+    storage.save_mandi_records([
+        {"arrival_date": "2026-12-29", "state": "Uttar Pradesh", "district": "Ayodhya", "market": "Ayodhya APMC", "commodity": "Wheat", "modal_price": 2700.0},
+        {"arrival_date": "2026-12-29", "state": "Madhya Pradesh", "district": "Maihar", "market": "Amarpatan APMC", "commodity": "Wheat", "modal_price": 2510.0},
+    ])
+
+    res = client.get("/api/market-price?crop=Wheat&location=Visakhapatnam,Andhra%20Pradesh")
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["available"] is False
+    assert body["data_mode"] == "unavailable"
+    assert body["nearest_markets"] == []
+
+
 
 
 
