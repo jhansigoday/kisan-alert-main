@@ -1174,10 +1174,55 @@ async function loadAuthoritativeFarmerContext({ forceRefresh = false } = {}) {
   try {
     const endpoint = farmerSessionToken ? "/api/me/context" : "/api/env/context";
     const qs = forceRefresh ? "?refresh=1" : "";
-    const res = await fetch(`${BACKEND_URL}${endpoint}${qs}`, {
+    let res = await fetch(`${BACKEND_URL}${endpoint}${qs}`, {
       headers: getFarmerAuthHeaders(),
       signal: controller.signal
     });
+
+    // Recover gracefully if server restarted or Vercel /tmp SQLite cold-started (stale token -> 401)
+    if (res.status === 401) {
+      farmerSessionToken = "";
+      localStorage.removeItem("krushakseva_farmer_token");
+      if (registeredFarmer && registeredFarmer.phone) {
+        let loginRes = await fetch(`${BACKEND_URL}/api/auth/login-no-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: registeredFarmer.phone }),
+          signal: controller.signal
+        });
+        if (loginRes.status === 404) {
+          await fetch(`${BACKEND_URL}/api/farmer-profile`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(registeredFarmer),
+            signal: controller.signal
+          });
+          loginRes = await fetch(`${BACKEND_URL}/api/auth/login-no-otp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ phone: registeredFarmer.phone }),
+            signal: controller.signal
+          });
+        }
+        if (loginRes.ok) {
+          const authData = await loginRes.json();
+          if (authData && authData.farmer_token) {
+            farmerSessionToken = authData.farmer_token;
+            localStorage.setItem("krushakseva_farmer_token", farmerSessionToken);
+            res = await fetch(`${BACKEND_URL}/api/me/context${qs}`, {
+              headers: getFarmerAuthHeaders(),
+              signal: controller.signal
+            });
+          }
+        }
+      }
+      if (!res.ok) {
+        res = await fetch(`${BACKEND_URL}/api/env/context${qs}`, {
+          signal: controller.signal
+        });
+      }
+    }
+
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }

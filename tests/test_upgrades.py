@@ -2708,6 +2708,45 @@ def test_dynamic_weather_yield_adjustment_custom_output_and_state_filter(client,
     assert maize_out["revenue_min"] == 60.0 * 2450.0
 
 
+def test_advisor_works_dynamically_for_non_visakhapatnam_locations(client, monkeypatch):
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    # Seed distinct district prices (Guntur Maize=2380 vs Kurnool Maize=2510, Telangana Maize=2490)
+    storage.save_mandi_records([
+        {"arrival_date": "2026-12-29", "state": "Andhra Pradesh", "district": "Guntur", "market": "Tenali APMC", "commodity": "Maize", "modal_price": 2380.0},
+        {"arrival_date": "2026-12-29", "state": "Andhra Pradesh", "district": "Kurnool", "market": "Adoni APMC", "commodity": "Maize", "modal_price": 2510.0},
+        {"arrival_date": "2026-12-29", "state": "Telangana", "district": "Hyderabad", "market": "Bowenpally", "commodity": "Maize", "modal_price": 2490.0},
+    ])
+
+    guntur = client.post(
+        "/api/advisor/profit",
+        json={"acres": 2, "season": "Kharif", "location": "Guntur, Andhra Pradesh", "district": "Guntur", "soil_type": "Black", "water_availability": "Medium", "crops": ["Cotton", "Maize"]},
+    ).get_json()
+    assert guntur["zone"] == "Krishna-Godavari Coastal AP"
+    g_by = {c["crop"]: c for c in guntur["all_crops"]}
+    # Cotton IS suitable in Guntur (unlike North Coastal AP!)
+    assert g_by["Cotton"]["suitable"] is True
+    assert g_by["Maize"]["economics"]["price_value"] == 2380.0
+
+    kurnool = client.post(
+        "/api/advisor/profit",
+        json={"acres": 2, "season": "Rabi", "location": "Kurnool, Andhra Pradesh", "district": "Kurnool", "soil_type": "Loamy", "water_availability": "Medium", "crops": ["Potato", "Maize"]},
+    ).get_json()
+    assert kurnool["zone"] == "Rayalaseema"
+    k_by = {c["crop"]: c for c in kurnool["all_crops"]}
+    # Potato IS suitable in Rayalaseema Rabi (unlike Coastal AP!) and Maize uses Kurnool's 2510 price
+    assert k_by["Potato"]["suitable"] is True
+    assert k_by["Maize"]["economics"]["price_value"] == 2510.0
+
+    telangana = client.post(
+        "/api/advisor/profit",
+        json={"acres": 2, "season": "Kharif", "location": "Hyderabad, Telangana", "district": "Hyderabad", "soil_type": "Black", "water_availability": "Medium", "crops": ["Cotton", "Maize"]},
+    ).get_json()
+    assert telangana["zone"] == "Telangana"
+    t_by = {c["crop"]: c for c in telangana["all_crops"]}
+    assert t_by["Cotton"]["suitable"] is True
+    assert t_by["Maize"]["economics"]["price_value"] == 2490.0
+
+
 
 
 
