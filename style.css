@@ -629,12 +629,209 @@ input:focus, select:focus {
 .dashboard-banner {
   background: linear-gradient(135deg, #10b981 0%, #064e3b 100%);
   border-radius: 20px;
-  padding: 32px;
+  padding: 28px 32px;
   color: #ffffff;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
   box-shadow: var(--shadow-lg);
+}
+
+.welcome-badge {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dash-hero-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ask-voice-btn {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+  color: #ffffff;
+}
+
+.ask-voice-btn:hover {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  transform: translateY(-1px);
+}
+
+.sos-hero-btn {
+  background: #ef4444;
+  border: 1px solid #dc2626;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35);
+  color: #ffffff;
+}
+
+.sos-hero-btn:hover {
+  background: #dc2626;
+  transform: translateY(-1px);
+}
+
+.edit-profile-hero-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  color: #ffffff;
+}
+
+.edit-profile-hero-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.dash-voice-status {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e0f2fe;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dash-card-header h3 {
+  margin: 0;
+}
+
+.dash-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-timestamp {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pill-neutral { background: #f1f5f9; color: #475569; }
+.pill-live    { background: #dcfce7; color: #166534; }
+.pill-cached  { background: #fef3c7; color: #92400e; }
+.pill-error   { background: #fee2e2; color: #991b1b; }
+
+.weather-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) 1.5fr;
+  gap: 20px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.weather-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  font-size: 13px;
+}
+
+.weather-metric-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 4px;
+}
+
+.weather-metric-row span {
+  color: var(--text-muted);
+}
+
+.weather-forecast-list {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 10px;
+}
+
+.leaf-preview-img {
+  max-width: 100%;
+  max-height: 150px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-speak-toggle,
+.chat-mic-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--transition-smooth);
+}
+
+.chat-speak-toggle {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+  margin-right: 6px;
+}
+
+.chat-mic-btn.listening {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #dc2626;
+  animation: pulseMic 1.2s infinite;
+}
+
+@keyframes pulseMic {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+  50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+}
+
+.chat-voice-status {
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-glow);
+  border-top: 1px solid var(--border-color);
 }
 
 .welcome-badge h2 {
@@ -742,9 +939,9 @@ input:focus, select:focus {
 }
 
 .weather-forecast-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 10px;
   border-top: 1px solid var(--border-color);
   padding-top: 12px;
 }
@@ -1877,9 +2074,31 @@ input:focus, select:focus {
   }
 }
 
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+  .span-col-2 {
+    grid-column: span 1 !important;
+  }
+}
+
 @media (max-width: 768px) {
   body {
     flex-direction: column;
+  }
+  .weather-summary-grid {
+    grid-template-columns: 1fr;
+  }
+  .weather-details-grid {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-banner {
+    padding: 20px;
+  }
+  .health-score-dial {
+    width: 100%;
+    justify-content: flex-start;
   }
   .sidebar {
     width: 100%;

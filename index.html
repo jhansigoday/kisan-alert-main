@@ -287,9 +287,6 @@
       <!-- 2. SMART FARMER DASHBOARD -->
       <section class="tab-panel" id="panel-dashboard">
         <div class="dashboard-banner">
-          <button id="editProfileBtn" class="btn secondary-btn" style="background: #0f766e; border-color: #0d9488; padding: 10px 18px; font-size: 13px; font-weight: 700; border-radius: 8px; color: white; cursor: pointer; margin-left: 8px;">
-  <i class="fa-solid fa-gear"></i> Edit Farm Profile
-</button>
           <div class="welcome-badge">
             <h2 id="dash-greeting">Welcome back, Farmer!</h2>
             <p id="dash-sub">Here is your live farm health report summary for today.</p>
@@ -297,106 +294,99 @@
               <strong>Complete your profile:</strong> <span id="completeProfileMissingText"></span>
               <a href="#" id="openCompleteProfileLink" style="color:#fef08a; font-weight:700; text-decoration:underline; margin-left:6px;">Edit Profile →</a>
             </div>
-            <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <button id="callMyNumberBtn" class="btn primary-btn" style="background: #2563eb; border-color: #1d4ed8; padding: 10px 18px; font-size: 13px; font-weight: 700; border-radius: 8px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); color: white;"><i class="fa-solid fa-phone"></i> Call My Number</button>
-                <button id="triggerEmergencyBtn" class="btn primary-btn" style="background: #ef4444; border-color: #dc2626; padding: 10px 18px; font-size: 13px; font-weight: 700; border-radius: 8px; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); color: white;"><i class="fa-solid fa-triangle-exclamation"></i> SOS Emergency</button>
-              </div>
-              <div id="callMyNumberStatus" style="font-size: 13px; font-weight: 600; color: #2563eb; margin-top: 4px; display: none; align-items: center; gap: 6px;"></div>
+            <div class="dash-hero-actions">
+              <button id="askKisanAlertBtn" type="button" class="btn ask-voice-btn">
+                <i class="fa-solid fa-microphone-lines"></i> <span data-translate-key="btn_ask_kisan_alert">Ask Kisan Alert</span>
+              </button>
+              <button id="triggerEmergencyBtn" type="button" class="btn sos-hero-btn">
+                <i class="fa-solid fa-triangle-exclamation"></i> <span data-translate-key="btn_sos_emergency">SOS Emergency</span>
+              </button>
+              <button id="editProfileBtn" type="button" class="btn edit-profile-hero-btn">
+                <i class="fa-solid fa-gear"></i> <span data-translate-key="btn_edit_profile">Edit Farm Profile</span>
+              </button>
             </div>
+            <div id="askKisanAlertStatus" class="dash-voice-status" style="display:none;"></div>
           </div>
           <div class="health-score-dial">
-            <div class="gauge-ring">
-              <div class="gauge-value" id="healthScoreValue">85</div>
+            <div class="gauge-ring" id="healthGaugeRing">
+              <div class="gauge-value" id="healthScoreValue">--</div>
             </div>
             <div class="gauge-label">
               <strong data-translate-key="farm_health_title">AI Farm Health Score</strong>
-              <span id="healthScoreMsg">Optimal Soil & Water state</span>
+              <span id="healthScoreMsg">Loading farm metrics…</span>
             </div>
           </div>
         </div>
         
         <div class="dashboard-grid">
         <!-- Weather Widget -->
-        <div class="dash-card span-col-2" style="grid-column: span 2;">
-          <h3><i class="fa-solid fa-cloud-sun-rain"></i> <span data-translate-key="dash_weather">Weather Forecast</span></h3>
-          <div class="weather-summary-grid" style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; align-items: center; margin-top: 12px;">
+        <div class="dash-card span-col-2">
+          <div class="dash-card-header">
+            <h3><i class="fa-solid fa-cloud-sun-rain"></i> <span data-translate-key="dash_weather">Weather Forecast</span></h3>
+            <div class="dash-card-meta">
+              <span id="weatherSourceBadge" class="status-pill pill-neutral">Checking…</span>
+              <small id="weatherUpdatedAt" class="dash-timestamp"></small>
+            </div>
+          </div>
+          <div class="weather-summary-grid">
             <div class="weather-summary-main" style="display: flex; align-items: center; gap: 16px;">
-              <div class="weather-main-icon" id="weather-icon-main" style="font-size: 48px; color: var(--primary);"><i class="fa-solid fa-cloud-sun"></i></div>
+              <div class="weather-main-icon" id="weather-icon-main" style="font-size: 46px; color: var(--primary);"><i class="fa-solid fa-cloud-sun"></i></div>
               <div>
-                <div class="weather-temp" style="font-size: 32px; font-weight: 700; color: var(--text-main);"><span id="dash-temp">29</span>°C</div>
-                <div class="weather-desc" id="dash-weather-condition" style="font-weight: 600; color: var(--text-muted);">Partly Cloudy</div>
+                <div class="weather-temp" style="font-size: 32px; font-weight: 700; color: var(--text-main);"><span id="dash-temp">--</span>°C</div>
+                <div class="weather-desc" id="dash-weather-condition" style="font-weight: 600; color: var(--text-muted);">Loading weather…</div>
               </div>
             </div>
-            <div class="weather-details-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_feels_like">Feels Like:</span> <strong id="dash-feels">31°C</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_humidity">Humidity:</span> <strong id="dash-humidity">65%</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_wind_speed">Wind Speed:</span> <strong id="dash-wind">12 km/h</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_wind_dir">Wind Dir:</span> <strong id="dash-wind-dir">180°</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_uv_index">UV Index:</span> <strong id="dash-uv">5</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_visibility">Visibility:</span> <strong id="dash-visibility">10 km</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_pressure">Pressure:</span> <strong id="dash-pressure">1012 hPa</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_rain_prob">Rain Prob:</span> <strong id="dash-rain-prob">10%</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_sunrise">Sunrise:</span> <strong id="dash-sunrise">05:40</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 4px;">
-                <span style="color: var(--text-muted);" data-translate-key="w_sunset">Sunset:</span> <strong id="dash-sunset">18:35</strong>
-              </div>
+            <div class="weather-details-grid">
+              <div class="weather-metric-row"><span data-translate-key="w_feels_like">Feels Like:</span> <strong id="dash-feels">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_humidity">Humidity:</span> <strong id="dash-humidity">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_wind_speed">Wind Speed:</span> <strong id="dash-wind">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_wind_dir">Wind Dir:</span> <strong id="dash-wind-dir">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_uv_index">UV Index:</span> <strong id="dash-uv">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_visibility">Visibility:</span> <strong id="dash-visibility">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_pressure">Pressure:</span> <strong id="dash-pressure">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_rain_prob">Rain Prob:</span> <strong id="dash-rain-prob">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_sunrise">Sunrise:</span> <strong id="dash-sunrise">--</strong></div>
+              <div class="weather-metric-row"><span data-translate-key="w_sunset">Sunset:</span> <strong id="dash-sunset">--</strong></div>
             </div>
           </div>
           
-          <h4 id="weather-forecast-title-heading" style="margin-top: 20px; font-weight: 600; font-size: 14px; border-top: 1px solid var(--border-color); padding-top: 12px; color: var(--text-main);">7-Day Local Forecast</h4>
-          <div class="weather-forecast-list" id="weather-forecast-list" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 10px;">
-            <!-- Dynamically populated via script.js -->
+          <h4 id="weather-forecast-title-heading" style="margin-top: 12px; font-weight: 600; font-size: 14px; border-top: 1px solid var(--border-color); padding-top: 12px; color: var(--text-main);">7-Day Local Forecast</h4>
+          <div class="weather-forecast-list" id="weather-forecast-list">
+            <div style="font-size:12px; color:var(--text-muted); padding:8px 0;">Loading 7-day forecast…</div>
           </div>
         </div>
           
           <!-- Crop Health Card -->
           <div class="dash-card">
-            <h3><i class="fa-solid fa-leaf"></i> <span data-translate-key="dash_crop_status">Crop Health Status</span></h3>
+            <div class="dash-card-header">
+              <h3><i class="fa-solid fa-leaf"></i> <span data-translate-key="dash_crop_status">Crop Health Status</span></h3>
+              <small id="cropHealthUpdatedAt" class="dash-timestamp"></small>
+            </div>
             <div class="status-gauge-bar">
-              <div class="gauge-fill green-fill" style="width: 80%;"></div>
+              <div class="gauge-fill" style="width: 0%;"></div>
             </div>
             <div class="status-details">
-              <div class="status-row"><span data-translate-key="c_crop">Crop:</span><strong id="dash-crop-name">Rice</strong></div>
-              <div class="status-row"><span data-translate-key="c_growth_stage">Growth Stage:</span><strong id="dash-crop-stage">Vegetative</strong></div>
-              <div class="status-row"><span data-translate-key="c_est_yield">Estimated Yield:</span><strong id="dash-crop-yield">85% (Excellent)</strong></div>
+              <div class="status-row"><span data-translate-key="c_crop">Crop:</span><strong id="dash-crop-name">--</strong></div>
+              <div class="status-row"><span data-translate-key="c_growth_stage">Growth Stage:</span><strong id="dash-crop-stage">Checking…</strong></div>
+              <div class="status-row"><span data-translate-key="c_est_yield">Estimated Yield:</span><strong id="dash-crop-yield">Loading assessment…</strong></div>
             </div>
           </div>
           
           <!-- Climate alert warnings list -->
           <div class="dash-card span-col-2">
-            <h3><i class="fa-solid fa-triangle-exclamation"></i> <span data-translate-key="dash_alerts">Personalized Climate Alerts</span></h3>
+            <div class="dash-card-header">
+              <h3><i class="fa-solid fa-triangle-exclamation"></i> <span data-translate-key="dash_alerts">Personalized Climate Alerts</span></h3>
+              <div class="dash-card-meta">
+                <span id="climateAlertsBadge" class="status-pill pill-neutral">Checking…</span>
+                <small id="climateAlertsUpdatedAt" class="dash-timestamp"></small>
+              </div>
+            </div>
             <ul class="alerts-list" id="dash-alerts-box">
-              <li class="alert-item high-alert">
-                <i class="fa-solid fa-circle-exclamation"></i>
-                <div class="alert-details">
-                  <strong>Dry-spell Alert in Nellore</strong>
-                  <span>Zero rain forecasted for the next 7 days. Ensure drip irrigation cycles are active today.</span>
-                </div>
-              </li>
               <li class="alert-item info-alert">
                 <i class="fa-solid fa-circle-info"></i>
                 <div class="alert-details">
-                  <strong>Subsidy Alert</strong>
-                  <span>Government scheme PM-KUSUM provides 60% solar water pump subsidy in your district.</span>
+                  <strong>Loading weather advisories…</strong>
+                  <span>Checking Open-Meteo conditions for your farm coordinates.</span>
                 </div>
               </li>
             </ul>
@@ -404,44 +394,42 @@
 
           <!-- Weather-Based Disease Risk Alerts -->
           <div class="dash-card span-col-2" id="diseaseRiskAlertCard">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h3 style="margin:0;"><i class="fa-solid fa-shield-virus"></i> <span data-translate-key="dash_disease_risk_title">Weather-Based Disease Risk Alerts</span></h3>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span id="diseaseRiskWeatherModeBadge" style="font-size:11px; padding:3px 8px; border-radius:99px; background:#f1f5f9; color:#475569;">Checking...</span>
-                <button type="button" id="sendDiseaseRiskSmsBtn" class="btn secondary-btn" style="padding:6px 10px; font-size:11px; display:none;">
+            <div class="dash-card-header">
+              <h3><i class="fa-solid fa-shield-virus"></i> <span data-translate-key="dash_disease_risk_title">Weather-Based Disease Risk Alerts</span></h3>
+              <div class="dash-card-meta">
+                <span id="diseaseRiskWeatherModeBadge" class="status-pill pill-neutral">Checking…</span>
+                <button type="button" id="sendDiseaseRiskSmsBtn" class="btn secondary-btn" style="padding:5px 10px; font-size:11px; display:none;">
                   <i class="fa-solid fa-comment-sms"></i> <span data-translate-key="btn_send_disease_sms">Send High-Risk SMS</span>
                 </button>
               </div>
             </div>
-            <div id="diseaseRiskSummaryLine" style="font-size:12px; color:var(--text-muted);">Loading Open-Meteo disease risk rules...</div>
+            <div id="diseaseRiskSummaryLine" style="font-size:12.5px; color:var(--text-muted);">Loading Open-Meteo disease risk rules...</div>
             <ul class="alerts-list" id="dash-disease-risk-box"></ul>
           </div>
           
           <!-- Mandi Market Prices -->
           <div class="dash-card span-col-2">
-            <h3><i class="fa-solid fa-money-bill-trend-up"></i> <span data-translate-key="dash_mandi">Live Market Mandi Prices</span></h3>
+            <div class="dash-card-header">
+              <h3><i class="fa-solid fa-money-bill-trend-up"></i> <span data-translate-key="dash_mandi">Live Market Mandi Prices</span></h3>
+              <div class="dash-card-meta">
+                <span id="dashMandiStatusBadge" class="status-pill pill-neutral">Checking…</span>
+                <small id="dashMandiUpdatedAt" class="dash-timestamp"></small>
+                <button type="button" id="dashGoToMandiBtn" class="inline-action-btn-small" style="margin-top:0;">View Charts &amp; Forecast →</button>
+              </div>
+            </div>
             <div class="table-container">
               <table class="prices-table">
                 <thead>
                   <tr>
                     <th data-translate-key="th_mandi_crop">Crop</th>
                     <th data-translate-key="th_mandi_price">Current Price</th>
-                    <th data-translate-key="th_mandi_trend">30-Day Trend</th>
+                    <th data-translate-key="th_mandi_trend">Freshness / Date</th>
                     <th data-translate-key="th_mandi_market">Market Location</th>
                   </tr>
                 </thead>
                 <tbody id="dash-prices-body">
                   <tr>
-                    <td>Rice (Paddy)</td>
-                    <td>₹2,180 / Quintal</td>
-                    <td class="trend-up"><i class="fa-solid fa-arrow-trend-up"></i> +4.2%</td>
-                    <td>Nellore Mandi</td>
-                  </tr>
-                  <tr>
-                    <td>Groundnut</td>
-                    <td>₹6,850 / Quintal</td>
-                    <td class="trend-up"><i class="fa-solid fa-arrow-trend-up"></i> +1.8%</td>
-                    <td>Visakhapatnam Mandi</td>
+                    <td colspan="4" style="text-align:center; padding:14px; color:var(--text-muted);">Loading official mandi prices for your location…</td>
                   </tr>
                 </tbody>
               </table>
@@ -823,6 +811,9 @@
             
             <!-- File Upload -->
             <div class="upload-zone" onclick="document.getElementById('leafImageInput').click();">
+              <div id="leafPreviewWrap" style="display:none; margin-bottom:8px;">
+                <img id="leafPreviewImg" alt="Selected leaf preview" class="leaf-preview-img" />
+              </div>
               <i class="fa-solid fa-cloud-arrow-up"></i>
               <p data-translate-key="click_to_upload">Click here to upload leaf photo</p>
               <span id="uploadFileName" data-translate-key="no_file_selected">No file selected</span>
@@ -1256,20 +1247,24 @@
     <div class="chat-window" id="chatWindow" style="display:none;">
       <div class="chat-header">
         <div class="ai-avatar"><i class="fa-solid fa-sparkles"></i></div>
-        <div>
+        <div style="flex:1; min-width:0;">
           <h4><span data-translate-key="chat_title">Crop Decision Support AI Assistant (English &amp; తెలుగు)</span></h4>
           <span data-translate-key="chat_status">Online 24/7</span>
         </div>
+        <button type="button" id="chatSpeakToggleBtn" class="chat-speak-toggle" title="Toggle voice playback (Telugu/English)" aria-pressed="false"><i class="fa-solid fa-volume-xmark"></i></button>
         <button id="closeChatBtn" class="chat-close"><i class="fa-solid fa-xmark"></i></button>
       </div>
       
       <div class="chat-messages" id="chatMessagesBox">
         <div class="ai-msg" id="chat-welcome-msg" data-translate-key="chat_welcome">Hello! I am the AI Assistant for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!</div>
       </div>
+
+      <div id="chatVoiceStatus" class="chat-voice-status" style="display:none;"></div>
       
       <div class="chat-input-bar">
-        <input type="text" id="chatInputText" placeholder="Type a message..." data-translate-key="chat_placeholder" />
-        <button id="sendChatBtn" class="chat-send"><i class="fa-solid fa-paper-plane"></i></button>
+        <button type="button" id="chatMicBtn" class="chat-mic-btn" title="Ask Kisan Alert by Voice (Telugu / English)" aria-label="Voice input"><i class="fa-solid fa-microphone"></i></button>
+        <input type="text" id="chatInputText" placeholder="Type or speak in Telugu / English..." data-translate-key="chat_placeholder" />
+        <button id="sendChatBtn" class="chat-send" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
       </div>
     </div>
   </div>

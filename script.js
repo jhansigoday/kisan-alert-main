@@ -227,6 +227,9 @@ const TRANSLATIONS = {
     form_water: "Water Source",
     form_crop: "Current Crop",
     btn_save_profile: "Create Profile & Enter Dashboard",
+    btn_ask_kisan_alert: "Ask Kisan Alert",
+    btn_sos_emergency: "SOS Emergency",
+    btn_edit_profile: "Edit Farm Profile",
     farm_health_title: "AI Farm Health Score",
     dash_weather: "Weather Forecast",
     dash_crop_status: "Crop Health Status",
@@ -420,6 +423,9 @@ const TRANSLATIONS = {
     form_water: "నీటి వనరు",
     form_crop: "ప్రస్తుత పంట",
     btn_save_profile: "ప్రొఫైల్ సృష్టించండి",
+    btn_ask_kisan_alert: "కిసాన్ అలర్ట్‌ను అడగండి",
+    btn_sos_emergency: "SOS అత్యవసర సహాయం",
+    btn_edit_profile: "ప్రొఫైల్ మార్చండి",
     farm_health_title: "AI పంట ఆరోగ్య స్కోరు",
     dash_weather: "వాతావరణ సూచన",
     dash_crop_status: "పంట ఆరోగ్య పరిస్థితి",
@@ -2645,6 +2651,15 @@ async function loadFarmRiskAssessment(profile, lat, lon) {
     // Always display the score & reason on the Dial!
     if (scoreElem) scoreElem.textContent = healthScore;
     if (msgElem) msgElem.textContent = isTe ? reasonTe : reasonEn;
+    const gaugeRing = document.getElementById("healthGaugeRing");
+    if (gaugeRing) {
+      gaugeRing.style.borderTopColor = healthScore >= 75 ? "#34d399" : healthScore >= 50 ? "#fbbf24" : "#f87171";
+    }
+    const cropUpdatedEl = document.getElementById("cropHealthUpdatedAt");
+    if (cropUpdatedEl) {
+      const tStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      cropUpdatedEl.textContent = isTe ? `సమీక్ష: ${tStr}` : `Assessed ${tStr}`;
+    }
 
     // 2. Check if crop exists in knowledge base for card details
     if (!CROP_KNOWLEDGE_BASE[cropName]) {
@@ -2752,11 +2767,16 @@ async function loadFarmRiskAssessment(profile, lat, lon) {
       yieldElem.innerHTML = `<span style="color: ${riskColor}; font-weight: 700;">${currentRiskStatus}</span> — ${isTe ? "అంచనా దిగుబడి" : "Est"}: ${yieldRange.expectedYieldMin.toFixed(0)}–${yieldRange.expectedYieldMax.toFixed(0)} Qtl`;
     }
 
+    const diseaseRiskRow = (latestDiseaseRiskState && latestDiseaseRiskState.overall_risk && latestDiseaseRiskState.weather_mode !== "unavailable")
+      ? `<div class="status-row"><span>${isTe ? "వ్యాధి ముప్పు:" : "Disease Risk:"}</span><strong style="color:${latestDiseaseRiskState.overall_risk === "High" ? "#ef4444" : latestDiseaseRiskState.overall_risk === "Medium" ? "#d97706" : "#10b981"};">${isTe ? (latestDiseaseRiskState.overall_risk_te || latestDiseaseRiskState.overall_risk) : latestDiseaseRiskState.overall_risk}</strong></div>`
+      : "";
+
     if (detailsContainer) {
       detailsContainer.innerHTML = `
         <div class="status-row"><span data-translate-key="c_crop">${isTe ? "పంట:" : "Crop:"}</span><strong>${translateMandiTerm(cropName)}</strong></div>
         <div class="status-row"><span data-translate-key="c_growth_stage">${isTe ? "ఎదుగుదల దశ:" : "Growth Stage:"}</span><strong>${growthInfo.stage}</strong></div>
         <div class="status-row"><span data-translate-key="c_est_yield">${isTe ? "అంచనా దిగుబడి:" : "Estimated Yield:"}</span><strong><span style="color: ${riskColor}; font-weight: 700;">${currentRiskStatus}</span> — ${isTe ? "అంచనా దిగుబడి" : "Est"}: ${yieldRange.expectedYieldMin.toFixed(0)}–${yieldRange.expectedYieldMax.toFixed(0)} Qtl</strong></div>
+        ${diseaseRiskRow}
       `;
     }
 
@@ -2817,10 +2837,28 @@ async function loadFarmRiskAssessment(profile, lat, lon) {
     }
   }
 }
+function setDashStatusPill(el, kind, label) {
+  if (!el) return;
+  el.className = `status-pill ${kind}`;
+  el.textContent = label;
+}
+
+function formatShortTime(isoOrNull = null) {
+  const d = isoOrNull ? new Date(isoOrNull) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 // ---------- API LIVE FETCH WEATHER SERVICES ----------
 async function fetchWeatherForCoordinates(lat, lon) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
+  const weatherBadge = document.getElementById("weatherSourceBadge");
+  const weatherUpdatedEl = document.getElementById("weatherUpdatedAt");
+  const alertsBadge = document.getElementById("climateAlertsBadge");
+  const alertsUpdatedEl = document.getElementById("climateAlertsUpdatedAt");
   try {
     const res = await fetch(`${BACKEND_URL}/api/weather-alert?lat=${lat}&lon=${lon}&lang=${currentLang}`, {
       signal: controller.signal
@@ -2831,13 +2869,38 @@ async function fetchWeatherForCoordinates(lat, lon) {
       const weeklyRainMm = Array.isArray(data.forecast)
         ? data.forecast.reduce((sum, day) => sum + (parseFloat(day.rain_mm) || 0), 0)
         : null;
+      const weatherMode = String(data.data_mode || "live").toLowerCase();
+      const isCachedWeather = weatherMode === "cached" || weatherMode === "fallback" || Boolean(data.cached);
+      const timeLabel = formatShortTime(data.cached_at || data.last_updated || null);
+
+      setDashStatusPill(
+        weatherBadge,
+        isCachedWeather ? "pill-cached" : "pill-live",
+        isCachedWeather
+          ? (currentLang === "te" ? "నిల్వ డేటా" : "Cached Weather")
+          : (currentLang === "te" ? "ప్రత్యక్ష Open-Meteo" : "Live Open-Meteo")
+      );
+      if (weatherUpdatedEl) {
+        weatherUpdatedEl.textContent = isCachedWeather ? `Cached ${timeLabel}` : `Updated ${timeLabel}`;
+      }
+      setDashStatusPill(
+        alertsBadge,
+        isCachedWeather ? "pill-cached" : "pill-live",
+        isCachedWeather
+          ? (currentLang === "te" ? "నిల్వ ఆధారితం" : "From Cached Weather")
+          : (currentLang === "te" ? "ప్రత్యక్ష అంచనా" : "Live Advisory")
+      );
+      if (alertsUpdatedEl) {
+        alertsUpdatedEl.textContent = `Updated ${timeLabel}`;
+      }
+
       latestWeatherState = {
         temp: Number.isFinite(parseFloat(data.weather.temp_c)) ? parseFloat(data.weather.temp_c) : (latestWeatherState?.temp ?? null),
         humidity: Number.isFinite(parseFloat(data.weather.humidity)) ? parseFloat(data.weather.humidity) : (latestWeatherState?.humidity ?? null),
         rainfall: weeklyRainMm !== null ? Math.round(weeklyRainMm) : (latestWeatherState?.rainfall ?? null),
         rain_prob: data.weather.rain_prob,
         condition: data.weather.condition,
-        status: data.data_mode || "live"
+        status: weatherMode
       };
       if (registeredFarmer) {
         loadFarmRiskAssessment(registeredFarmer, lat, lon);
@@ -2868,68 +2931,93 @@ async function fetchWeatherForCoordinates(lat, lon) {
       if (forecastContainer && data.forecast) {
         forecastContainer.innerHTML = "";
         data.forecast.forEach(day => {
-          const dateObj = new Date(day.date);
-          // Correct weekday mapping using getDay()
+          const parsedDate = day.date && !String(day.date).includes("T")
+            ? new Date(`${day.date}T00:00:00`)
+            : new Date(day.date);
           const dayNamesEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-          const dayNamesTe = ["ఆధి", "సోమ", "మంగళ", "బుధ", "గురు", "శుక్ర", "శని"];
-          const dayName = currentLang === "te" ? dayNamesTe[dateObj.getDay()] : dayNamesEn[dateObj.getDay()];
+          const dayNamesTe = ["ఆది", "సోమ", "మంగళ", "బుధ", "గురు", "శుక్ర", "శని"];
+          const dayIdx = Number.isNaN(parsedDate.getTime()) ? 0 : parsedDate.getDay();
+          const dayName = currentLang === "te" ? dayNamesTe[dayIdx] : dayNamesEn[dayIdx];
+          const rainMmVal = Number.isFinite(parseFloat(day.rain_mm)) ? `${Math.round(parseFloat(day.rain_mm))} mm · ` : "";
           
           const dayCard = document.createElement("div");
           dayCard.className = "forecast-day-card";
-          dayCard.style.cssText = "display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color);";
+          dayCard.style.cssText = "display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; background: var(--bg-card); border-radius: 10px; border: 1px solid var(--border-color); text-align: center;";
           dayCard.innerHTML = `
-            <span class="day" style="font-weight:600; font-size:12px; color: var(--text-main);">${dayName}</span>
+            <span class="day" style="font-weight:700; font-size:12px; color: var(--text-main);">${dayName}</span>
             <div class="icon" style="font-size:18px; color: var(--primary); margin: 4px 0;"><i class="fa-solid ${day.icon}"></i></div>
-            <span class="temp" style="font-size:11px; font-weight:500; color: var(--text-main);">${Math.round(day.temp_max_c)} / ${Math.round(day.temp_min_c)}</span>
-            <span style="font-size:9px; color: var(--text-muted);">Rain: ${day.rain_prob}%</span>
+            <span class="temp" style="font-size:11.5px; font-weight:600; color: var(--text-main);">${Math.round(day.temp_max_c)}° / ${Math.round(day.temp_min_c)}°</span>
+            <span style="font-size:10px; color: var(--text-muted);">${rainMmVal}${day.rain_prob}%</span>
           `;
           forecastContainer.appendChild(dayCard);
         });
       }
       
-      // 3. Update Notifications alerts box
+      // 3. Update Notifications alerts box (deduplicated alerts + suggestions)
       const alertBox = document.getElementById("dash-alerts-box");
       if (alertBox) {
         alertBox.innerHTML = "";
-        
-        // Render severe weather warning alerts
+        const seenAdvice = new Set();
+
         if (data.alerts && data.alerts.length > 0) {
           data.alerts.forEach(alert => {
+            const msgText = String(alert.message || "").trim();
+            const normMsg = msgText.toLowerCase();
+            if (normMsg) seenAdvice.add(normMsg);
             const li = document.createElement("li");
             li.className = "alert-item high-alert";
             li.innerHTML = `
               <i class="fa-solid fa-circle-exclamation"></i>
               <div class="alert-details">
-                <strong>${alert.message}</strong>
-                <span>${data.suggestions[0] || "Take appropriate field countermeasures immediately."}</span>
+                <strong>${msgText}</strong>
+                <span>${currentLang === "te" ? "దయచేసి పొలంలో జాగ్రత్త చర్యలు తీసుకోండి." : "Monitor field moisture and adjust schedule accordingly."}</span>
               </div>
             `;
             alertBox.appendChild(li);
           });
-          
-          // Trigger automated Twilio alerts to user's phone
+
           if (registeredFarmer) {
             triggerTwilioSevereAlerts(registeredFarmer.phone);
           }
         }
-        
-        // Render agricultural suggestions
+
         if (data.suggestions && data.suggestions.length > 0) {
           data.suggestions.forEach(sug => {
+            const cleanSug = String(sug || "").trim();
+            const normSug = cleanSug.toLowerCase();
+            if (!cleanSug || seenAdvice.has(normSug)) return;
+            seenAdvice.add(normSug);
             const li = document.createElement("li");
             li.className = "alert-item info-alert";
             li.innerHTML = `
               <i class="fa-solid fa-circle-info"></i>
               <div class="alert-details">
-                <strong>AI Farming Suggestion</strong>
-                <span>${sug}</span>
+                <strong>${currentLang === "te" ? "AI వ్యవసాయ సూచన" : "AI Farming Suggestion"}</strong>
+                <span>${cleanSug}</span>
               </div>
             `;
             alertBox.appendChild(li);
           });
         }
+
+        if (!alertBox.children.length) {
+          alertBox.innerHTML = `
+            <li class="alert-item info-alert">
+              <i class="fa-solid fa-circle-check"></i>
+              <div class="alert-details">
+                <strong>${currentLang === "te" ? "ప్రస్తుతం తీవ్ర వాతావరణ హెచ్చరికలు లేవు" : "No severe weather alerts"}</strong>
+                <span>${currentLang === "te" ? "మీ ప్రాంతంలో వాతావరణ పరిస్థితులు స్థిరంగా ఉన్నాయి." : "Weather conditions at your coordinates look stable today."}</span>
+              </div>
+            </li>
+          `;
+        }
       }
     } else {
+      const timeLabel = formatShortTime();
+      setDashStatusPill(weatherBadge, "pill-error", currentLang === "te" ? "అందుబాటులో లేదు" : "Unavailable");
+      setDashStatusPill(alertsBadge, "pill-error", currentLang === "te" ? "అందుబాటులో లేదు" : "Unavailable");
+      if (weatherUpdatedEl) weatherUpdatedEl.textContent = `Checked ${timeLabel}`;
+      if (alertsUpdatedEl) alertsUpdatedEl.textContent = `Checked ${timeLabel}`;
       const condEl = document.getElementById("dash-weather-condition");
       if (condEl) {
         condEl.textContent = currentLang === "te"
@@ -2940,14 +3028,27 @@ async function fetchWeatherForCoordinates(lat, lon) {
       if (fcEl) {
         fcEl.innerHTML = `<div style="padding:10px; font-size:12px; color:var(--text-muted);">${currentLang === "te" ? "ప్రత్యక్ష వాతావరణ అంచనా అందుబాటులో లేదు." : "Live weather forecast unavailable right now."}</div>`;
       }
+      const alertBox = document.getElementById("dash-alerts-box");
+      if (alertBox) {
+        alertBox.innerHTML = `<li class="alert-item info-alert"><i class="fa-solid fa-circle-exclamation"></i><div class="alert-details"><strong>${currentLang === "te" ? "వాతావరణ హెచ్చరికలు అందుబాటులో లేవు" : "Weather advisories unavailable"}</strong><span>${currentLang === "te" ? "Open-Meteo కనెక్ట్ అయిన తర్వాత హెచ్చరికలు కనిపిస్తాయి." : "Forecast advisories will appear once Open-Meteo responds."}</span></div></li>`;
+      }
     }
   } catch (err) {
     console.warn("Could not load weather details:", err);
+    const timeLabel = formatShortTime();
+    setDashStatusPill(weatherBadge, "pill-error", currentLang === "te" ? "అందుబాటులో లేదు" : "Unavailable");
+    setDashStatusPill(alertsBadge, "pill-error", currentLang === "te" ? "అందుబాటులో లేదు" : "Unavailable");
+    if (weatherUpdatedEl) weatherUpdatedEl.textContent = `Checked ${timeLabel}`;
+    if (alertsUpdatedEl) alertsUpdatedEl.textContent = `Checked ${timeLabel}`;
     const condEl = document.getElementById("dash-weather-condition");
     if (condEl) {
       condEl.textContent = currentLang === "te"
         ? "వాతావరణ సేవకు కనెక్ట్ కాలేదు"
         : "Weather service unavailable (timeout/offline)";
+    }
+    const alertBox = document.getElementById("dash-alerts-box");
+    if (alertBox) {
+      alertBox.innerHTML = `<li class="alert-item info-alert"><i class="fa-solid fa-circle-exclamation"></i><div class="alert-details"><strong>${currentLang === "te" ? "వాతావరణ సేవ ఆఫ్‌లైన్‌లో ఉంది" : "Weather service unreachable"}</strong><span>${currentLang === "te" ? "ప్రస్తుతం హెచ్చరికలను లోడ్ చేయలేకపోయాము." : "Could not reach Open-Meteo right now."}</span></div></li>`;
     }
   } finally {
     clearTimeout(timer);
@@ -3002,31 +3103,26 @@ async function loadWeatherDiseaseRisk(lat, lon, crop = "", phone = "", sendSms =
 
     if (modeBadge) {
       if (data.weather_mode === "live") {
-        modeBadge.textContent = isTe ? "🟢 ప్రత్యక్ష Open-Meteo" : "🟢 Live Open-Meteo";
-        modeBadge.style.background = "#dcfce7";
-        modeBadge.style.color = "#166534";
+        setDashStatusPill(modeBadge, "pill-live", isTe ? "ప్రత్యక్ష Open-Meteo" : "Live Open-Meteo");
       } else if (data.weather_mode === "unavailable") {
-        modeBadge.textContent = isTe ? "🔴 వాతావరణం అందుబాటులో లేదు" : "🔴 Weather Unavailable";
-        modeBadge.style.background = "#fee2e2";
-        modeBadge.style.color = "#991b1b";
+        setDashStatusPill(modeBadge, "pill-error", isTe ? "వాతావరణం అందుబాటులో లేదు" : "Weather Unavailable");
       } else {
-        modeBadge.textContent = isTe ? "🟡 ఫాల్‌బ్యాక్ వాతావరణం" : "🟡 Fallback Weather";
-        modeBadge.style.background = "#fef3c7";
-        modeBadge.style.color = "#92400e";
+        setDashStatusPill(modeBadge, "pill-cached", isTe ? "నిల్వ వాతావరణం" : "Cached Weather");
       }
     }
 
     const m = data.weather_metrics || {};
+    const riskTime = formatShortTime();
     if (summaryEl) {
       if (data.weather_mode === "unavailable") {
         summaryEl.textContent = isTe
-          ? "Open-Meteo వాతావరణ డేటా తాత్కాలికంగా అందుబాటులో లేదు — వ్యాధి ముప్పు అంచనా నిలిపివేయబడింది."
-          : "Open-Meteo weather unavailable — disease risk assessment paused until live weather reconnects.";
+          ? `Open-Meteo వాతావరణ డేటా తాత్కాలికంగా అందుబాటులో లేదు — వ్యాధి ముప్పు అంచనా నిలిపివేయబడింది (${riskTime}).`
+          : `Open-Meteo weather unavailable — disease risk assessment paused until live weather reconnects (${riskTime}).`;
       } else {
         const riskLabel = isTe ? data.overall_risk_te : `${data.overall_risk} Risk`;
         summaryEl.textContent = isTe
-          ? `మొత్తం ముప్పు: ${riskLabel} | ఉష్ణోగ్రత: ${m.temp_c}°C, తేమ: ${m.humidity_pct}%, 7-రోజుల వర్షం: ${m.rain_7d_mm} మి.మీ.`
-          : `Overall Risk: ${riskLabel} | Temp: ${m.temp_c}°C, Humidity: ${m.humidity_pct}%, 7-day Rain: ${m.rain_7d_mm} mm`;
+          ? `మొత్తం ముప్పు: ${riskLabel} | ఉష్ణోగ్రత: ${m.temp_c}°C, తేమ: ${m.humidity_pct}%, 7-రోజుల వర్షం: ${m.rain_7d_mm} మి.మీ. · ${riskTime}`
+          : `Overall Risk: ${riskLabel} | Temp: ${m.temp_c}°C, Humidity: ${m.humidity_pct}%, 7-day Rain: ${m.rain_7d_mm} mm · Updated ${riskTime}`;
       }
     }
 
@@ -3764,6 +3860,10 @@ function showMandiUnavailableState(crop, message, history = []) {
   if (dashBody) {
     dashBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${safeMsg}</td></tr>`;
   }
+  const dashMandiBadge = document.getElementById("dashMandiStatusBadge");
+  const dashMandiTime = document.getElementById("dashMandiUpdatedAt");
+  setDashStatusPill(dashMandiBadge, "pill-error", isTe ? "అందుబాటులో లేదు" : "Unavailable");
+  if (dashMandiTime) dashMandiTime.textContent = `Checked ${formatShortTime()}`;
 
   const insightsBox = document.querySelector(".price-insights-card");
   if (insightsBox) {
@@ -3807,14 +3907,25 @@ function renderMandiPrices(data, cachedAt = null, history = []) {
   const body = document.getElementById("dash-prices-body");
   if (body) {
     body.innerHTML = "";
-    const markets = Array.isArray(data.nearest_markets) ? data.nearest_markets : [];
+    const markets = Array.isArray(data.nearest_markets) ? data.nearest_markets.slice(0, 6) : [];
     markets.forEach(m => {
       const tr = document.createElement("tr");
       const area = [m.district, m.state].filter(Boolean).join(", ");
       const price = Number(m.price ?? m.modal_price);
-      tr.innerHTML = `<td>${translateMandiTerm(m.commodity || data.crop)}</td><td>₹${price.toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>${isCached ? (dateLabel || "Cached real price") : "Official daily price"}</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
+      const dateTxt = m.reported_date || dateLabel || (isCached ? "Cached real price" : "Official daily price");
+      tr.innerHTML = `<td>${translateMandiTerm(m.commodity || data.crop)}</td><td><strong>₹${price.toLocaleString()}</strong> / ${currentLang === "te" ? "క్వింటాల్" : "Qtl"}</td><td>${dateTxt}</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
       body.appendChild(tr);
     });
+  }
+  const dashMandiBadge = document.getElementById("dashMandiStatusBadge");
+  const dashMandiTime = document.getElementById("dashMandiUpdatedAt");
+  setDashStatusPill(
+    dashMandiBadge,
+    isCached ? "pill-cached" : "pill-live",
+    isCached ? (currentLang === "te" ? "నిల్వ డేటా" : "Cached Data") : (currentLang === "te" ? "ప్రత్యక్ష AGMARKNET" : "Live AGMARKNET")
+  );
+  if (dashMandiTime) {
+    dashMandiTime.textContent = dateLabel || `Updated ${formatShortTime(cachedAt)}`;
   }
 
   const source = document.getElementById("marketDataSource");
@@ -3867,14 +3978,18 @@ function showMandiFallbackDemoData(crop, backendPayload = null) {
   if (body) {
     body.innerHTML = "";
     const relevantDemo = demoRows.filter(m => String(m.commodity || "").toLowerCase().includes(String(crop || "").toLowerCase()));
-    const rows = relevantDemo.length ? relevantDemo : demoRows;
+    const rows = (relevantDemo.length ? relevantDemo : demoRows).slice(0, 6);
     rows.forEach(m => {
       const tr = document.createElement("tr");
       const area = [m.district, m.state].filter(Boolean).join(", ");
-      tr.innerHTML = `<td>${translateMandiTerm(m.commodity)}</td><td>₹${Number(m.modal_price).toLocaleString()} / ${currentLang === "te" ? "క్వింటాల్" : "Quintal"}</td><td>DEMO price</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
+      tr.innerHTML = `<td>${translateMandiTerm(m.commodity)}</td><td><strong>₹${Number(m.modal_price).toLocaleString()}</strong> / ${currentLang === "te" ? "క్వింటాల్" : "Qtl"}</td><td>DEMO price</td><td>${translateMandiTerm(m.market)}${area ? ` (${area})` : ""}</td>`;
       body.appendChild(tr);
     });
   }
+  const dashMandiBadge = document.getElementById("dashMandiStatusBadge");
+  const dashMandiTime = document.getElementById("dashMandiUpdatedAt");
+  setDashStatusPill(dashMandiBadge, "pill-cached", currentLang === "te" ? "DEMO డేటా" : "DEMO Data");
+  if (dashMandiTime) dashMandiTime.textContent = "DEMO_MODE=true";
 
   const source = document.getElementById("marketDataSource");
   if (source) {
@@ -4262,12 +4377,29 @@ stopSymptomBtn.addEventListener("click", () => {
   stopSymptomBtn.disabled = true;
 });
 
+let leafPreviewObjectUrl = null;
 leafImageInput.addEventListener("change", () => {
   const file = leafImageInput.files[0];
+  const fileNameEl = document.getElementById("uploadFileName");
+  const previewWrap = document.getElementById("leafPreviewWrap");
+  const previewImg = document.getElementById("leafPreviewImg");
+  if (leafPreviewObjectUrl) {
+    URL.revokeObjectURL(leafPreviewObjectUrl);
+    leafPreviewObjectUrl = null;
+  }
   if (file) {
-    document.getElementById("uploadFileName").textContent = file.name;
+    if (fileNameEl) fileNameEl.textContent = file.name;
+    if (previewWrap && previewImg) {
+      leafPreviewObjectUrl = URL.createObjectURL(file);
+      previewImg.src = leafPreviewObjectUrl;
+      previewWrap.style.display = "block";
+    }
   } else {
-    document.getElementById("uploadFileName").textContent = "No file selected";
+    if (fileNameEl) fileNameEl.textContent = "No file selected";
+    if (previewWrap && previewImg) {
+      previewImg.removeAttribute("src");
+      previewWrap.style.display = "none";
+    }
   }
 });
 
@@ -5681,6 +5813,9 @@ async function sendMessageChat() {
       chatMessagesBox.appendChild(aiDiv);
       // Add to history
       chatHistory.push({ role: "assistant", content: replyText });
+      if (typeof speakKisanAlertReply === "function" && chatSpeakEnabled) {
+        speakKisanAlertReply(replyText);
+      }
     } else if (res.status === 429) {
       aiDiv.textContent = currentLang === "en" ? "AI assistant is currently busy. Please try again in a few minutes." : "AI సహాయకుడు ప్రస్తుతం బిజీగా ఉన్నారు. దయచేసి కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.";
       chatMessagesBox.appendChild(aiDiv);
@@ -6991,65 +7126,178 @@ document.getElementById("signOutBtn").addEventListener("click", () => {
   }
 });
 
-document.getElementById("callMyNumberBtn").addEventListener("click", async () => {
-  const btn = document.getElementById("callMyNumberBtn");
-  const statusDiv = document.getElementById("callMyNumberStatus");
-  const phoneVal = registeredFarmer ? registeredFarmer.phone : "";
-  
-  if (!phoneVal) {
-    statusDiv.style.display = "flex";
-    statusDiv.style.color = "#ef4444";
-    statusDiv.textContent = "Unable to initiate the call. Please register first.";
+// ---------- ASK KISAN ALERT BILINGUAL VOICE ASSISTANT & DASHBOARD NAV ----------
+let chatSpeakEnabled = false;
+let activeSpeechRecognition = null;
+
+function setVoiceAssistantStatus(message, color = "var(--primary)") {
+  const dashStatus = document.getElementById("askKisanAlertStatus");
+  const chatStatus = document.getElementById("chatVoiceStatus");
+  if (dashStatus) {
+    if (message) {
+      dashStatus.style.display = "block";
+      dashStatus.style.color = color;
+      dashStatus.textContent = message;
+    } else {
+      dashStatus.style.display = "none";
+    }
+  }
+  if (chatStatus) {
+    if (message) {
+      chatStatus.style.display = "block";
+      chatStatus.style.color = color;
+      chatStatus.textContent = message;
+    } else {
+      chatStatus.style.display = "none";
+    }
+  }
+}
+
+function speakKisanAlertReply(text) {
+  if (!text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const cleaned = String(text)
+      .replace(/[*_`#>|]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 600);
+    if (!cleaned) return;
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    const hasTelugu = /[\u0C00-\u0C7F]/.test(cleaned);
+    utterance.lang = (hasTelugu || currentLang === "te") ? "te-IN" : "en-IN";
+    utterance.rate = 0.98;
+    window.speechSynthesis.speak(utterance);
+  } catch (err) {
+    console.warn("Speech synthesis unavailable:", err);
+  }
+}
+
+function updateChatSpeakButtonUI() {
+  const speakBtn = document.getElementById("chatSpeakToggleBtn");
+  if (!speakBtn) return;
+  speakBtn.setAttribute("aria-pressed", chatSpeakEnabled ? "true" : "false");
+  speakBtn.innerHTML = chatSpeakEnabled
+    ? '<i class="fa-solid fa-volume-high"></i>'
+    : '<i class="fa-solid fa-volume-xmark"></i>';
+}
+
+function startKisanVoiceQuery({ autoEnableTts = false } = {}) {
+  const askBtn = document.getElementById("askKisanAlertBtn");
+  const micBtn = document.getElementById("chatMicBtn");
+  const chatWindowEl = document.getElementById("chatWindow");
+  const chatInputEl = document.getElementById("chatInputText");
+  const sendBtn = document.getElementById("sendChatBtn");
+
+  if (autoEnableTts) {
+    chatSpeakEnabled = true;
+    updateChatSpeakButtonUI();
+  }
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    chatInputEl?.focus();
+    setVoiceAssistantStatus(
+      currentLang === "te"
+        ? "ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ సపోర్ట్ లేదు — తెలుగు లేదా ఇంగ్లీష్‌లో టైప్ చేయండి."
+        : "Browser microphone input unavailable — type your question below in Telugu or English.",
+      "#d97706"
+    );
     return;
   }
-  
-  btn.disabled = true;
-  statusDiv.style.display = "flex";
-  statusDiv.style.color = "#2563eb";
-  statusDiv.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Calling your registered mobile number...`;
-  
-  try {
-    const res = await fetch(`${BACKEND_URL}/api/ivr/trigger-outbound`, {
-      method: "POST",
-      headers: getFarmerAuthHeaders(),
-      body: JSON.stringify({ phone: phoneVal })
-    });
-    
-    if (res.ok) {
-      const data = await res.json();
-      if (data.status === "triggered") {
-        statusDiv.style.color = "#16a34a";
-        statusDiv.innerHTML = `<i class="fa-solid fa-circle-check"></i> Your call has been initiated. Please answer your phone.`;
-      } else if (data.status === "demo") {
-        statusDiv.style.color = "#0ea5e9";
-        statusDiv.innerHTML = `<i class="fa-solid fa-phone-volume"></i> Twilio offline — opening Interactive Call Simulator.`;
-        if (typeof switchTab === "function") switchTab("ivr");
-        const ivrSel = document.getElementById("ivrModeSelect");
-        if (ivrSel) {
-          ivrSel.value = "proactive_alert";
-          ivrSel.dispatchEvent(new Event("change"));
-        }
-        setTimeout(() => {
-          document.getElementById("dialCallBtn")?.click();
-        }, 300);
-      } else {
-        statusDiv.style.color = "#ef4444";
-        statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${data.message || "Unable to initiate the call. Please try again."}`;
-      }
-    } else {
-      const errData = await res.json().catch(() => ({}));
-      statusDiv.style.color = "#ef4444";
-      statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${errData.error || "Unable to initiate the call. Please sign out and log back in."}`;
-    }
-  } catch (err) {
-    statusDiv.style.color = "#ef4444";
-    statusDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Unable to initiate the call. Please try again.`;
-  } finally {
-    setTimeout(() => {
-      btn.disabled = false;
-      statusDiv.style.display = "none";
-    }, 6000);
+
+  if (activeSpeechRecognition) {
+    try { activeSpeechRecognition.stop(); } catch (_) {}
+    activeSpeechRecognition = null;
+    askBtn?.classList.remove("listening");
+    micBtn?.classList.remove("listening");
+    setVoiceAssistantStatus("");
+    return;
   }
+
+  const recognition = new SpeechRec();
+  recognition.lang = currentLang === "te" ? "te-IN" : "en-IN";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  activeSpeechRecognition = recognition;
+
+  askBtn?.classList.add("listening");
+  micBtn?.classList.add("listening");
+  setVoiceAssistantStatus(
+    currentLang === "te"
+      ? "వింటున్నాను (తెలుగు / English)... మీ వ్యవసాయ ప్రశ్న అడగండి."
+      : "Listening (Telugu / English)... Ask your farming question.",
+    "#065f46"
+  );
+
+  recognition.onresult = (event) => {
+    const transcript = event?.results?.[0]?.[0]?.transcript?.trim() || "";
+    activeSpeechRecognition = null;
+    askBtn?.classList.remove("listening");
+    micBtn?.classList.remove("listening");
+    if (!transcript) {
+      setVoiceAssistantStatus(
+        currentLang === "te" ? "మాట స్పష్టంగా వినిపించలేదు. మళ్లీ ప్రయత్నించండి." : "Could not hear clearly. Please try again.",
+        "#d97706"
+      );
+      return;
+    }
+    setVoiceAssistantStatus("");
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    if (chatInputEl) chatInputEl.value = transcript;
+    if (sendBtn && chatInputEl?.value.trim()) {
+      sendBtn.click();
+    }
+  };
+
+  recognition.onerror = (event) => {
+    activeSpeechRecognition = null;
+    askBtn?.classList.remove("listening");
+    micBtn?.classList.remove("listening");
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    setVoiceAssistantStatus(
+      currentLang === "te"
+        ? `మైక్ లోపం (${event.error || "permission"}) — దయచేసి చాట్‌లో టైప్ చేయండి.`
+        : `Mic unavailable (${event.error || "permission"}) — please type in chat.`,
+      "#ef4444"
+    );
+  };
+
+  recognition.onend = () => {
+    activeSpeechRecognition = null;
+    askBtn?.classList.remove("listening");
+    micBtn?.classList.remove("listening");
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    activeSpeechRecognition = null;
+    askBtn?.classList.remove("listening");
+    micBtn?.classList.remove("listening");
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+  }
+}
+
+document.getElementById("askKisanAlertBtn")?.addEventListener("click", () => {
+  startKisanVoiceQuery({ autoEnableTts: true });
+});
+
+document.getElementById("chatMicBtn")?.addEventListener("click", () => {
+  startKisanVoiceQuery({ autoEnableTts: chatSpeakEnabled });
+});
+
+document.getElementById("chatSpeakToggleBtn")?.addEventListener("click", () => {
+  chatSpeakEnabled = !chatSpeakEnabled;
+  if (!chatSpeakEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  updateChatSpeakButtonUI();
+});
+
+document.getElementById("dashGoToMandiBtn")?.addEventListener("click", () => {
+  if (typeof switchTab === "function") switchTab("market");
 });
 
 // ---------- INITIAL INITIALIZATION ON PAGE LOAD ----------

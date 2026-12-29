@@ -2766,6 +2766,52 @@ def test_mandi_never_leaks_other_states_from_cache_to_andhra_pradesh(client, mon
     assert body["nearest_markets"] == []
 
 
+def test_dashboard_redesign_voice_assistant_and_status_sync_dom():
+    html = open(os.path.join(REPO_ROOT, "index.html"), encoding="utf-8").read()
+    js = open(os.path.join(REPO_ROOT, "script.js"), encoding="utf-8").read()
+    css = open(os.path.join(REPO_ROOT, "style.css"), encoding="utf-8").read()
+
+    # Old duplicate "Call My Number" button must be completely removed
+    assert 'id="callMyNumberBtn"' not in html
+    assert 'getElementById("callMyNumberBtn")' not in js
+
+    # New bilingual "Ask Kisan Alert" + SOS Emergency + Edit Profile hero actions
+    for el_id in [
+        "askKisanAlertBtn",
+        "triggerEmergencyBtn",
+        "editProfileBtn",
+        "healthGaugeRing",
+        "weatherSourceBadge",
+        "weatherUpdatedAt",
+        "cropHealthUpdatedAt",
+        "climateAlertsBadge",
+        "climateAlertsUpdatedAt",
+        "dashMandiStatusBadge",
+        "dashMandiUpdatedAt",
+        "dashGoToMandiBtn",
+        "leafPreviewWrap",
+        "leafPreviewImg",
+        "chatSpeakToggleBtn",
+        "chatMicBtn",
+    ]:
+        assert f'id="{el_id}"' in html, f"Missing {el_id} in index.html"
+
+    # Keep Clean Crop Doctor & Profit UI removals intact
+    assert 'id="doctorModelStatusCard"' not in html
+    assert 'id="profitAssumptionsBox"' not in html
+
+    # No hardcoded Nellore placeholder strings on the Dashboard
+    assert "Dry-spell Alert in Nellore" not in html
+    assert "Nellore Mandi" not in html
+
+    # Voice & status sync helpers present in JS and responsive collapse rule in CSS
+    assert "startKisanVoiceQuery" in js
+    assert "speakKisanAlertReply" in js
+    assert "seenAdvice" in js
+    assert ".span-col-2 { grid-column: span 1 !important; }" in css or ".span-col-2" in css
+
+
+
 
 
 
