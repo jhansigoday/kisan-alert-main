@@ -2241,11 +2241,11 @@ if (compareCropsBtn) {
     const activeSeason = document.getElementById("calc-season")?.value || registeredFarmer?.season || "";
     const activeAcres = parseFloat(document.getElementById("calc-acres")?.value) || registeredFarmer?.land_size_acres || null;
 
+    await loadAuthoritativeFarmerContext();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 15000);
 
     try {
-      await loadAuthoritativeFarmerContext();
       const res = await fetch(`${BACKEND_URL}/api/advisor/compare`, {
         method: "POST",
         headers: {
@@ -3970,7 +3970,7 @@ if (calculateProfitBtn) {
     body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">${isTe ? "డాక్యుమెంట్ చేసిన పట్టికల నుండి లెక్కిస్తోంది..." : "Evaluating documented crop_suitability.csv & crop_economics.csv..."}</td></tr>`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 15000);
 
     try {
       const res = await fetch(`${BACKEND_URL}/api/advisor/profit`, {

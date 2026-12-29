@@ -619,6 +619,12 @@ def evaluate_advisor_crops(
     any_unverified = False
     any_missing_cost = False
 
+    effective_lookup = mandi_lookup_fn
+    if effective_lookup is None:
+        state_name = market_price._state_from_location(location=location, district=district)
+        market_price.prefetch_state_mandi(state=state_name)
+        effective_lookup = lambda **kw: market_price.get_market_price(allow_live=False, **kw)
+
     for crop_name in target_crops:
         suit = evaluate_crop_suitability(
             crop=crop_name,
@@ -635,7 +641,7 @@ def evaluate_advisor_crops(
             district=district,
             location=location,
             season=season,
-            mandi_lookup_fn=mandi_lookup_fn,
+            mandi_lookup_fn=effective_lookup,
             custom_cost_per_acre=custom_cost_per_acre,
             custom_yield_qtl_per_acre=custom_yield_qtl_per_acre,
             custom_price_per_qtl=custom_price_per_qtl,

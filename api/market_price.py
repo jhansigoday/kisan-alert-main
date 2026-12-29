@@ -380,6 +380,55 @@ def _format_cached_date(ts: str) -> str:
     return str(ts)[:10]
 
 
+def _is_recent_fetch(ts: str, max_age_seconds: int = 3 * 3600) -> bool:
+    if not ts or "T" not in str(ts):
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - parsed).total_seconds() < max_age_seconds
+    except ValueError:
+        return False
+
+
+def prefetch_state_mandi(
+    state: str = "Andhra Pradesh",
+    limit: int = 300,
+    timeout: int = 4,
+) -> bool:
+    """
+    Fetch one state-level AGMARKNET batch and persist it to SQLite mandi_history if
+    no recent fetch (<3h) exists. Prevents sequential 10-crop HTTP timeouts in Crop Advisor.
+    """
+    api_key = _get_api_key()
+    if not api_key:
+        return False
+
+    cached = storage.get_cached_mandi_latest(commodity="", state=state, limit=1)
+    if _is_recent_fetch(cached.get("last_updated", "")):
+        return True
+
+    rows, err = fetch_agmarknet_paginated(
+        api_key=api_key,
+        commodity="",
+        state=state,
+        district="",
+        page_size=limit,
+        max_pages=1,
+        timeout=timeout,
+    )
+    if rows:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for r in rows:
+            r["fetched_at"] = now_iso
+        storage.save_mandi_records(rows)
+        return True
+    if err:
+        logger.info("State mandi prefetch skipped/failed (%s): %s", state, err)
+    return False
+
+
 def get_market_price(
     crop: str,
     lat: float = 14.4426,
@@ -387,6 +436,7 @@ def get_market_price(
     location: str = "",
     district: str = "",
     market: str = "",
+    allow_live: bool = True,
 ) -> Dict[str, Any]:
     """
     Fetch official AGMARKNET records through data.gov.in with strict fallback chain:
@@ -405,7 +455,7 @@ def get_market_price(
     live_records: List[Dict[str, Any]] = []
     live_error = ""
 
-    if api_key:
+    if api_key and allow_live:
         # 1a. Try state + district + commodity first if a specific district was requested
         for comm_name in candidates:
             if target_district:
@@ -438,7 +488,7 @@ def get_market_price(
                 if rows:
                     live_records.extend(rows)
                     break
-    else:
+    elif not api_key:
         live_error = "DATA_GOV_API_KEY is not configured"
         logger.info("Skipping live data.gov.in call: DATA_GOV_API_KEY missing.")
 

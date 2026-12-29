@@ -2374,6 +2374,58 @@ def test_advisor_profit_custom_farmer_inputs(client):
     assert rice_econ["profit_max"] == 70000.0
 
 
+def test_advisor_rabi_batch_prefetch_avoids_10x_timeout(client, monkeypatch):
+    from unittest.mock import MagicMock, patch
+    import market_price
+
+    monkeypatch.setenv("DATA_GOV_API_KEY", "dummy-live-key")
+    payload = {
+        "records": [
+            {
+                "arrival_date": "17/12/2026",
+                "state": "Andhra Pradesh",
+                "district": "Visakhapatnam",
+                "market": "Pendurthi APMC",
+                "commodity": "Maize",
+                "min_price": 2100,
+                "max_price": 2350,
+                "modal_price": 2250,
+            }
+        ]
+    }
+    mock_resp = MagicMock(status_code=200, text="ok", headers={})
+    mock_resp.json.return_value = payload
+
+    with patch("market_price.requests.get", return_value=mock_resp) as mget:
+        cmp_res = client.post(
+            "/api/advisor/compare",
+            json={
+                "acres": 3,
+                "season": "rabi",
+                "location": "Visakhapatnam, Andhra Pradesh",
+                "soil_type": "Alluvial",
+                "water_availability": "Medium",
+            },
+        )
+        prof_res = client.post(
+            "/api/advisor/profit",
+            json={
+                "acres": 3,
+                "season": "rabi",
+                "location": "Visakhapatnam, Andhra Pradesh",
+                "soil_type": "Alluvial",
+                "water_availability": "Medium",
+            },
+        )
+
+    assert cmp_res.status_code == 200
+    assert prof_res.status_code == 200
+    # Must make at most 1 bulk state request across both 10-crop calls (2nd uses <3h SQLite cache)
+    assert mget.call_count <= 1
+    assert len(cmp_res.get_json()["recommended_crops"]) >= 1
+    assert len(prof_res.get_json()["all_crops"]) == 10
+
+
 def test_vit_38_class_chilli_leaf_curl_adaptation(client, tmp_path):
     from PIL import Image, ImageDraw
     import vit_inference
