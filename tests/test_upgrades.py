@@ -2643,6 +2643,71 @@ def test_unsuitable_crops_omit_misleading_profit_and_chilli_avoids_green_chilli_
     assert chilli_econ["profit_min"] > 0
 
 
+def test_dynamic_weather_yield_adjustment_custom_output_and_state_filter(client, monkeypatch):
+    from unittest.mock import MagicMock, patch
+    import market_price
+
+    # 1. State filter must drop Uttar Pradesh records when Andhra Pradesh was requested
+    mixed_resp = MagicMock(status_code=200, text="ok", headers={})
+    mixed_resp.json.return_value = {
+        "records": [
+            {"state": "Uttar Pradesh", "district": "Hamirpur", "market": "Kurara APMC", "commodity": "Maize", "modal_price": 1800, "arrival_date": "29/12/2026"},
+            {"state": "Andhra Pradesh", "district": "Visakhapatnam", "market": "Anakapalle", "commodity": "Maize", "modal_price": 2450, "arrival_date": "29/12/2026"},
+        ]
+    }
+    with patch("market_price.requests.get", return_value=mixed_resp):
+        rows, _ = market_price.fetch_agmarknet_paginated(api_key="k", commodity="Maize", state="Andhra Pradesh", max_pages=1)
+    assert len(rows) == 1
+    assert rows[0]["state"] == "Andhra Pradesh"
+    assert rows[0]["modal_price"] == 2450.0
+
+    # 2. Live Open-Meteo weather dynamically scales yield vs neutral
+    storage.save_mandi_records(rows)
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "context_service.fetch_environmental_weather",
+        lambda lat, lon, timeout=4.0: {"state": "loaded", "temp_c": 39.0, "rainfall_7d_mm": 0.0, "condition": "Clear"},
+    )
+    heat_res = client.post(
+        "/api/advisor/profit",
+        json={
+            "acres": 3,
+            "season": "rabi",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "Medium",
+            "lat": 17.6868,
+            "lon": 83.2185,
+            "crops": ["Maize"],
+        },
+    ).get_json()
+    maize_heat = heat_res["all_crops"][0]["economics"]
+    assert maize_heat["yield_factor"] < 1.0
+    assert maize_heat["price_value"] == 2450.0
+
+    # 3. Exact output_produced (total Qtl) overrides acres*yield and computes exact revenue
+    out_res = client.post(
+        "/api/advisor/profit",
+        json={
+            "acres": 3,
+            "season": "rabi",
+            "location": "Visakhapatnam, Andhra Pradesh",
+            "district": "Visakhapatnam",
+            "soil_type": "Alluvial",
+            "soil_ph": 6.5,
+            "water_availability": "Medium",
+            "crops": ["Maize"],
+            "custom_output_qtl": 60,
+        },
+    ).get_json()
+    maize_out = out_res["all_crops"][0]["economics"]
+    assert maize_out["yield_min"] == 60.0
+    assert maize_out["yield_max"] == 60.0
+    assert maize_out["revenue_min"] == 60.0 * 2450.0
+
+
 
 
 

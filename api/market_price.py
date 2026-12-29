@@ -321,8 +321,11 @@ def fetch_agmarknet_paginated(
 
         for raw_rec in batch:
             norm = normalize_agmarknet_record(raw_rec)
-            if norm:
-                all_rows.append(norm)
+            if not norm:
+                continue
+            if state and norm.get("state") and state.lower() not in str(norm["state"]).lower():
+                continue
+            all_rows.append(norm)
 
         total_reported = payload.get("total")
         offset += len(batch)
@@ -340,15 +343,25 @@ def fetch_agmarknet_paginated(
     return all_rows, last_err
 
 
-def _rank_markets(records: List[Dict[str, Any]], location_terms: set, district: str, market: str) -> List[Dict[str, Any]]:
+def _rank_markets(
+    records: List[Dict[str, Any]],
+    location_terms: set,
+    district: str,
+    market: str,
+    crop: str = "",
+) -> List[Dict[str, Any]]:
     d_low = district.lower().strip()
     m_low = market.lower().strip()
+    c_low = crop.lower().strip()
 
     def _score(rec: Dict[str, Any]) -> Tuple[int, str]:
         rec_dist = str(rec.get("district") or "").lower()
         rec_mkt = str(rec.get("market") or "").lower()
         rec_state = str(rec.get("state") or "").lower()
+        rec_comm = str(rec.get("commodity") or "").lower()
         score = 0
+        if c_low in {"rice", "paddy"} and "paddy" in rec_comm:
+            score += 15
         if m_low and m_low in rec_mkt:
             score += 10
         if d_low and (d_low in rec_dist or d_low in rec_mkt):
@@ -392,21 +405,26 @@ def _is_recent_fetch(ts: str, max_age_seconds: int = 3 * 3600) -> bool:
         return False
 
 
+_BULK_PREFETCH_TS: Dict[str, float] = {}
+
+
 def prefetch_state_mandi(
     state: str = "Andhra Pradesh",
-    limit: int = 300,
-    timeout: int = 4,
+    limit: int = 2000,
+    timeout: int = 6,
 ) -> bool:
     """
-    Fetch one state-level AGMARKNET batch and persist it to SQLite mandi_history if
-    no recent fetch (<3h) exists. Prevents sequential 10-crop HTTP timeouts in Crop Advisor.
+    Fetch one full state-level AGMARKNET batch and persist it to SQLite mandi_history if
+    no recent bulk fetch (<3h) exists. Prevents sequential 10-crop HTTP timeouts in Crop Advisor.
     """
     api_key = _get_api_key()
     if not api_key:
         return False
 
-    cached = storage.get_cached_mandi_latest(commodity="", state=state, limit=1)
-    if _is_recent_fetch(cached.get("last_updated", "")):
+    db_id = str(getattr(storage, "DB_PATH", "") or getattr(storage, "_DEFAULT_DB_PATH", "default"))
+    cache_key = f"{db_id}::{state.strip().lower()}"
+    last_bulk = _BULK_PREFETCH_TS.get(cache_key, 0.0)
+    if last_bulk and (time.time() - last_bulk) < 3 * 3600:
         return True
 
     rows, err = fetch_agmarknet_paginated(
@@ -423,6 +441,7 @@ def prefetch_state_mandi(
         for r in rows:
             r["fetched_at"] = now_iso
         storage.save_mandi_records(rows)
+        _BULK_PREFETCH_TS[cache_key] = time.time()
         return True
     if err:
         logger.info("State mandi prefetch skipped/failed (%s): %s", state, err)
@@ -498,7 +517,7 @@ def get_market_price(
             r["fetched_at"] = now_iso
         storage.save_mandi_records(live_records)
 
-        ranked = _rank_markets(live_records, location_terms, target_district, market)
+        ranked = _rank_markets(live_records, location_terms, target_district, market, crop=crop_clean)
         selected_markets = ranked[:10]
         prices = [float(m["modal_price"]) for m in selected_markets]
         history_series = storage.get_mandi_history_series(
@@ -545,7 +564,7 @@ def get_market_price(
         days=30,
     )
     if cached.get("records"):
-        cached_records = _rank_markets(cached["records"], location_terms, target_district, market)
+        cached_records = _rank_markets(cached["records"], location_terms, target_district, market, crop=crop_clean)
         last_updated = cached.get("last_updated") or cached.get("latest_arrival_date") or ""
         date_label = _format_cached_date(cached.get("latest_arrival_date") or last_updated)
         prices = [float(m["modal_price"]) for m in cached_records]

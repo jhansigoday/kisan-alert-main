@@ -3958,7 +3958,7 @@ if (calculateProfitBtn) {
 
     const isTe = currentLang === "te";
     if (!acres || acres <= 0) {
-      body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:#b45309;">${isTe ? "దయచేసి భూమి విస్తీర్ణం (ఎకరాలు) నమోదు చేయండి లేదా మీ ప్రొఫైల్ పూర్తి చేయండి." : "Please enter land size (acres) or save it in your profile to calculate total crop profit."}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:16px; color:#b45309;">${isTe ? "దయచేసి భూమి విస్తీర్ణం (ఎకరాలు) నమోదు చేయండి లేదా మీ ప్రొఫైల్ పూర్తి చేయండి." : "Please enter land size (acres) or save it in your profile to calculate total crop profit."}</td></tr>`;
       if (assumptionsBox) assumptionsBox.style.display = "none";
       return;
     }
@@ -3966,8 +3966,9 @@ if (calculateProfitBtn) {
     const activeSeason = document.getElementById("calc-season")?.value || registeredFarmer?.season || "";
     const customCostVal = parseFloat(document.getElementById("calc-custom-cost")?.value);
     const customYieldVal = parseFloat(document.getElementById("calc-custom-yield")?.value);
+    const customOutputVal = parseFloat(document.getElementById("calc-custom-output")?.value);
     const customPriceVal = parseFloat(document.getElementById("calc-custom-price")?.value);
-    body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">${isTe ? "డాక్యుమెంట్ చేసిన పట్టికల నుండి లెక్కిస్తోంది..." : "Evaluating documented crop_suitability.csv & crop_economics.csv..."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:16px; color:var(--text-muted);">${isTe ? "లైవ్ మండి ధరలు & వాతావరణ దిగుబడితో లెక్కిస్తోంది..." : "Fetching live day mandi prices & computing weather-adjusted profit..."}</td></tr>`;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
@@ -3987,8 +3988,11 @@ if (calculateProfitBtn) {
           soil_type: registeredFarmer?.soil_type || "",
           soil_ph: registeredFarmer?.soil_ph ?? "",
           water_availability: registeredFarmer?.water_availability || "",
+          lat: registeredFarmer?.latitude ?? detectedLat ?? null,
+          lon: registeredFarmer?.longitude ?? detectedLon ?? null,
           custom_cost_per_acre: Number.isFinite(customCostVal) && customCostVal > 0 ? customCostVal : null,
           custom_yield_qtl_per_acre: Number.isFinite(customYieldVal) && customYieldVal > 0 ? customYieldVal : null,
+          custom_output_qtl: Number.isFinite(customOutputVal) && customOutputVal > 0 ? customOutputVal : null,
           custom_price_per_qtl: Number.isFinite(customPriceVal) && customPriceVal > 0 ? customPriceVal : null,
           lang: currentLang
         }),
@@ -4002,7 +4006,7 @@ if (calculateProfitBtn) {
 
       body.innerHTML = "";
       if (allCrops.length === 0) {
-        body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">No crops returned.</td></tr>`;
+        body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:16px; color:var(--text-muted);">No crops returned.</td></tr>`;
         return;
       }
 
@@ -4033,10 +4037,14 @@ if (calculateProfitBtn) {
         const rangeCellStyle = item.suitable
           ? "font-weight:600; color: var(--primary);"
           : "color:var(--text-muted);";
+        const priceCell = item.suitable
+          ? `<strong>${econ.price_display || "Mandi price unavailable"}</strong><br><small style="color:var(--text-muted);">${econ.price_source || ""}</small>`
+          : `<span style="color:var(--text-muted);">—</span>`;
 
         tr.innerHTML = `
           <td><strong>${item.icon || "🌱"} ${cropNameTranslated}${winnerSuffix}</strong> ${verTag}</td>
           <td style="font-size:11px;">${suitCell}</td>
+          <td style="font-size:11px;">${priceCell}</td>
           <td>${econ.cost_display || "no cost data"}</td>
           <td>${econ.yield_display || "no cost data"}</td>
           <td>${econ.revenue_display || "no cost data"}</td>
@@ -4048,12 +4056,15 @@ if (calculateProfitBtn) {
       });
 
       const bEcon = bestCrop?.economics || {};
+      const wxTxt = data.weather_context
+        ? ` | Open-Meteo: ${data.weather_context.temp_c ?? "--"}°C, ${data.weather_context.rainfall_7d_mm ?? "--"}mm 7d rain`
+        : "";
       const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
       setTxt("breakdown-land", `${acres} ${isTe ? "ఎకరాలు" : "acres"}`);
-      setTxt("breakdown-season", activeSeason || "—");
+      setTxt("breakdown-season", `${activeSeason || "—"}${wxTxt}`);
       setTxt("breakdown-crop", bestCrop ? `${isTe ? translateMandiTerm(bestCrop.crop) : bestCrop.crop} (${bestCrop.verification_status})` : "No suitable crop");
       setTxt("breakdown-yield", bEcon.yield_display || "no cost data");
-      setTxt("breakdown-price", bEcon.price_display || "Mandi price unavailable");
+      setTxt("breakdown-price", `${bEcon.price_display || "Mandi price unavailable"}${bEcon.price_source ? ` — ${bEcon.price_source}` : ""}`);
       setTxt("breakdown-cost", bEcon.cost_display || "no cost data");
       setTxt("breakdown-revenue", bEcon.revenue_display || "no cost data");
       setTxt("breakdown-profit", bEcon.profit_display || "no cost data");
@@ -4066,7 +4077,7 @@ if (calculateProfitBtn) {
       );
     } catch (err) {
       console.error("Profit evaluation error:", err);
-      body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">Failed to evaluate crop profit. Please retry.</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:16px; color:#b91c1c;">Failed to evaluate crop profit. Please retry.</td></tr>`;
     } finally {
       clearTimeout(timer);
     }

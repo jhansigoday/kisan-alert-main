@@ -592,11 +592,15 @@
               </div>
               <div class="field-row">
                 <label>Custom Yield / Acre (Qtl, optional)</label>
-                <input type="number" id="calc-custom-yield" min="0.5" step="0.5" placeholder="Optional override" />
+                <input type="number" id="calc-custom-yield" min="0.5" step="0.5" placeholder="Weather-adjusted default" />
+              </div>
+              <div class="field-row">
+                <label>Output Produced (Total Qtl, optional)</label>
+                <input type="number" id="calc-custom-output" min="0.5" step="0.5" placeholder="Overrides acres × yield" />
               </div>
               <div class="field-row">
                 <label>Custom Price / Qtl (₹, optional)</label>
-                <input type="number" id="calc-custom-price" min="100" step="50" placeholder="Uses live/ref price" />
+                <input type="number" id="calc-custom-price" min="100" step="50" placeholder="Uses live day mandi price" />
               </div>
               <button id="calculateProfitBtn" class="btn primary-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> <span data-translate-key="btn_calculate_profit">Calculate Profit</span></button>
             </div>
@@ -608,8 +612,9 @@
                     <tr>
                       <th data-translate-key="th_crop_option">Crop Option</th>
                       <th>Zone Suitability</th>
+                      <th>Mandi Price (Live / Ref)</th>
                       <th data-translate-key="th_est_cost">Est. Cost</th>
-                      <th data-translate-key="th_expected_yield">Expected Yield</th>
+                      <th data-translate-key="th_expected_yield">Output Produced (Yield)</th>
                       <th data-translate-key="th_expected_revenue">Expected Revenue</th>
                       <th data-translate-key="th_net_profit">Net Profit</th>
                       <th>Est. Profit Range</th>
@@ -618,7 +623,7 @@
                   </thead>
                   <tbody id="calc-results-body">
                     <tr>
-                      <td colspan="8" style="text-align:center; padding:16px; color:var(--text-muted);">Click <strong>Calculate Profit</strong> to compute costs, yield, revenue, and net profit ranges for your land size.</td>
+                      <td colspan="9" style="text-align:center; padding:16px; color:var(--text-muted);">Click <strong>Calculate Profit</strong> to compute costs, weather-adjusted yield, revenue from live day mandi prices, and net profit ranges.</td>
                     </tr>
                   </tbody>
                 </table>

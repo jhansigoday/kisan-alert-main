@@ -8,6 +8,7 @@ when a row lacks a source). Mandi prices use live data when available or labelle
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
 import logging
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -343,21 +344,34 @@ def _resolve_mandi_price(
 
     modal = _to_float(selected_mkt.get("modal_price") if selected_mkt else res.get("modal_price"))
     mode = str(res.get("data_mode") or "unavailable")
-    if mode == "live":
+    mkt_name = str(selected_mkt.get("market") or "").strip()
+    mkt_dist = str(selected_mkt.get("district") or "").strip()
+    mkt_date = str(selected_mkt.get("arrival_date") or selected_mkt.get("reported_date") or "").strip()
+    where_lbl = ", ".join(p for p in (mkt_name, mkt_dist) if p) or str(res.get("location_filter") or "AGMARKNET")
+    today_iso = datetime.now(timezone.utc).date().isoformat()
+
+    if mode == "live" or (mode == "cached" and mkt_date == today_iso):
+        date_tag = mkt_date or today_iso
         return {
             "price": modal,
             "mode": "live",
             "label": f"₹{modal:,.0f}/qtl (Live)" if modal else "Mandi price unavailable",
-            "source": str(res.get("source") or "AGMARKNET / data.gov.in (live)"),
-            "last_updated": str(res.get("last_updated") or ""),
+            "source": f"{where_lbl} ({date_tag})",
+            "market_name": mkt_name or where_lbl,
+            "market_district": mkt_dist,
+            "price_date": date_tag,
+            "last_updated": str(res.get("last_updated") or date_tag),
         }
     if mode == "cached":
-        lu = str(res.get("last_updated_label") or f"last updated {str(res.get('last_updated') or '')[:10]}").strip()
+        lu = str(res.get("last_updated_label") or f"last updated {mkt_date or str(res.get('last_updated') or '')[:10]}").strip()
         return {
             "price": modal,
             "mode": "last_known",
             "label": f"₹{modal:,.0f}/qtl (Last-known: {lu})" if modal else "Mandi price unavailable",
-            "source": str(res.get("source") or f"Cached AGMARKNET ({lu})"),
+            "source": f"{where_lbl} ({lu})",
+            "market_name": mkt_name or where_lbl,
+            "market_district": mkt_dist,
+            "price_date": mkt_date or str(res.get("last_updated") or "")[:10],
             "last_updated": str(res.get("last_updated") or ""),
         }
     if mode == "demo" and res.get("is_demo"):
@@ -366,9 +380,67 @@ def _resolve_mandi_price(
             "mode": "demo",
             "label": f"₹{modal:,.0f}/qtl (DEMO)" if modal else "DEMO price",
             "source": str(res.get("source") or "DEMO DATA"),
+            "market_name": "DEMO",
+            "market_district": "",
+            "price_date": "",
             "last_updated": "",
         }
-    return {"price": None, "mode": "unavailable", "label": "Mandi price unavailable", "source": ""}
+    return {"price": None, "mode": "unavailable", "label": "Mandi price unavailable", "source": "", "market_name": "", "market_district": "", "price_date": ""}
+
+
+def _compute_dynamic_yield_factor(
+    crop: str,
+    soil_ph: Optional[float] = None,
+    water: str = "",
+    weather_data: Optional[Dict[str, Any]] = None,
+) -> Tuple[float, List[str]]:
+    """
+    Compute dynamic multiplier from live Open-Meteo weather, water availability, and soil pH.
+    Stays 1.00 when weather is omitted and soil/water are baseline neutral.
+    """
+    factor = 1.0
+    notes: List[str] = []
+    crop_low = str(crop or "").strip().lower()
+    water_low = str(water or "").strip().lower()
+
+    if "low" in water_low and crop_low in {"rice", "tomato", "chilli", "maize", "cotton"}:
+        factor -= 0.10
+        notes.append("Low water availability (-10% yield)")
+    elif "high" in water_low and crop_low in {"rice", "tomato", "chilli", "maize"}:
+        factor += 0.04
+        notes.append("High assured irrigation (+4% yield)")
+
+    if soil_ph is not None:
+        if soil_ph < 5.5 or soil_ph > 7.8:
+            factor -= 0.08
+            notes.append(f"Soil pH {soil_ph:.1f} outside ideal range (-8%)")
+        elif weather_data and 6.0 <= soil_ph <= 7.2:
+            factor += 0.02
+            notes.append(f"Optimal soil pH {soil_ph:.1f} (+2%)")
+
+    if isinstance(weather_data, dict) and weather_data.get("state") in ("loaded", "cached"):
+        temp_c = _to_float(weather_data.get("temp_c"))
+        rain_7d = _to_float(weather_data.get("rainfall_7d_mm"))
+        if temp_c is not None:
+            if temp_c >= 37.0:
+                factor -= 0.07
+                notes.append(f"Heat stress {temp_c:.0f}°C (-7%)")
+            elif 20.0 <= temp_c <= 32.0:
+                factor += 0.02
+                notes.append(f"Favorable temp {temp_c:.0f}°C (+2%)")
+        if rain_7d is not None:
+            if rain_7d >= 120.0:
+                factor -= 0.06
+                notes.append(f"Heavy 7-day rain {rain_7d:.0f}mm (-6%)")
+            elif rain_7d <= 1.5 and "high" not in water_low:
+                factor -= 0.04
+                notes.append(f"Dry 7-day outlook {rain_7d:.1f}mm (-4%)")
+            elif 5.0 <= rain_7d <= 60.0:
+                factor += 0.03
+                notes.append(f"Balanced 7-day rainfall {rain_7d:.1f}mm (+3%)")
+
+    factor = round(max(0.75, min(1.10, factor)), 3)
+    return factor, notes
 
 
 def evaluate_crop_economics(
@@ -381,6 +453,10 @@ def evaluate_crop_economics(
     custom_cost_per_acre: Optional[float] = None,
     custom_yield_qtl_per_acre: Optional[float] = None,
     custom_price_per_qtl: Optional[float] = None,
+    custom_output_qtl: Optional[float] = None,
+    soil_ph: Optional[float] = None,
+    water: str = "",
+    weather_data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Compute crop economics strictly from data/crop_economics.csv (or explicit farmer-entered
@@ -434,13 +510,17 @@ def evaluate_crop_economics(
     ref_price_csv = _to_float((selected_row or {}).get("ref_price_inr_per_qtl"))
     v_status = str((selected_row or {}).get("verification_status") or "").strip()
 
-    if custom_cost_per_acre is not None and custom_cost_per_acre > 0 and custom_yield_qtl_per_acre is not None and custom_yield_qtl_per_acre > 0:
+    if custom_cost_per_acre is not None and custom_cost_per_acre > 0:
         cost_per_acre = float(custom_cost_per_acre)
+        source = source or "Farmer Calculator Input"
+        year = year or "User Estimate"
+        v_status = "FARMER INPUT" if not v_status else v_status
+    if custom_yield_qtl_per_acre is not None and custom_yield_qtl_per_acre > 0:
         y_min_acre = round(float(custom_yield_qtl_per_acre) * 0.9, 2)
         y_max_acre = round(float(custom_yield_qtl_per_acre) * 1.1, 2)
-        source = "Farmer Calculator Input"
-        year = "User Estimate"
-        v_status = "FARMER INPUT"
+        source = source or "Farmer Calculator Input"
+        year = year or "User Estimate"
+        v_status = "FARMER INPUT" if not v_status else v_status
 
     # Fall back to documented CSV reference price (e.g., Govt MSP / NHB / APMC) ONLY when live/cached mandi is unavailable and source exists
     if price_info.get("price") is None and source and ref_price_csv is not None and ref_price_csv > 0:
@@ -518,8 +598,32 @@ def evaluate_crop_economics(
         }
 
     total_cost = round(cost_per_acre * acres_val, 2)
-    yield_min_total = round(y_min_acre * acres_val, 2)
-    yield_max_total = round(y_max_acre * acres_val, 2)
+    is_custom_yield = bool(custom_yield_qtl_per_acre is not None and custom_yield_qtl_per_acre > 0)
+    is_custom_output = bool(custom_output_qtl is not None and custom_output_qtl > 0)
+
+    if is_custom_output:
+        yield_factor = 1.0
+        factor_notes = [f"Exact output produced entered by farmer: {float(custom_output_qtl):g} Qtl."]
+        yield_min_total = round(float(custom_output_qtl), 2)
+        yield_max_total = round(float(custom_output_qtl), 2)
+        yield_disp_text = f"{yield_min_total:g} Quintals (Exact)"
+    elif is_custom_yield:
+        yield_factor = 1.0
+        factor_notes = [f"Custom yield/acre entered: {float(custom_yield_qtl_per_acre):g} Qtl/acre × {acres_val:g} acres."]
+        yield_min_total = round(y_min_acre * acres_val, 2)
+        yield_max_total = round(y_max_acre * acres_val, 2)
+        yield_disp_text = f"{yield_min_total:g}–{yield_max_total:g} Quintals"
+    else:
+        yield_factor, factor_notes = _compute_dynamic_yield_factor(
+            crop=crop_clean,
+            soil_ph=soil_ph,
+            water=water,
+            weather_data=weather_data,
+        )
+        yield_min_total = round(y_min_acre * yield_factor * acres_val, 2)
+        yield_max_total = round(y_max_acre * yield_factor * acres_val, 2)
+        factor_tag = f" ({yield_factor:.2f}×)" if yield_factor != 1.0 else ""
+        yield_disp_text = f"{yield_min_total:g}–{yield_max_total:g} Quintals{factor_tag}"
 
     price = price_info["price"]
     if price is None or price <= 0:
@@ -533,9 +637,10 @@ def evaluate_crop_economics(
             "cost_per_acre": cost_per_acre,
             "total_cost": total_cost,
             "cost_display": f"₹{total_cost:,.0f}",
+            "yield_factor": yield_factor,
             "yield_min": yield_min_total,
             "yield_max": yield_max_total,
-            "yield_display": f"{yield_min_total:g}–{yield_max_total:g} Quintals",
+            "yield_display": yield_disp_text,
             "revenue_display": "Unavailable (no mandi price)",
             "profit_display": "Unavailable (no mandi price)",
             "profit_range_display": "Unavailable (no mandi price)",
@@ -544,9 +649,12 @@ def evaluate_crop_economics(
             "price_value": None,
             "price_display": price_info["label"],
             "price_source": price_info["source"],
+            "market_name": price_info.get("market_name", ""),
+            "price_date": price_info.get("price_date", ""),
             "assumptions": [
                 f"Land area: {acres_val:g} acre(s) from profile.",
                 f"Yield ({y_min_acre:g}–{y_max_acre:g} Qtl/acre) & cost (₹{cost_per_acre:,.0f}/acre) from {source} ({year or 'n/a'}).",
+                *factor_notes,
                 "Live/last-known mandi price unavailable, so revenue & profit are omitted.",
             ],
         }
@@ -556,9 +664,11 @@ def evaluate_crop_economics(
     profit_min = round(revenue_min - total_cost, 2)
     profit_max = round(revenue_max - total_cost, 2)
 
-    # Uncertainty bounds: ±10% yield, ±5% price, ±5% cultivation cost
-    low_rev = (yield_min_total * 0.90) * (price * 0.95)
-    high_rev = (yield_max_total * 1.10) * (price * 1.05)
+    # Uncertainty bounds: ±10% yield (or exact if custom output), ±5% price, ±5% cultivation cost
+    low_y = yield_min_total if is_custom_output else (yield_min_total * 0.90)
+    high_y = yield_max_total if is_custom_output else (yield_max_total * 1.10)
+    low_rev = low_y * (price * 0.95)
+    high_rev = high_y * (price * 1.05)
     low_cost = total_cost * 0.95
     high_cost = total_cost * 1.05
     range_min = round(low_rev - high_cost, 2)
@@ -566,6 +676,10 @@ def evaluate_crop_economics(
 
     margin_min = round((profit_min / revenue_min) * 100.0, 1) if revenue_min > 0 else 0.0
     margin_max = round((profit_max / revenue_max) * 100.0, 1) if revenue_max > 0 else 0.0
+
+    rev_disp = f"₹{revenue_min:,.0f}" if revenue_min == revenue_max else f"₹{revenue_min:,.0f}–₹{revenue_max:,.0f}"
+    prof_disp = f"₹{profit_min:,.0f}" if profit_min == profit_max else f"₹{profit_min:,.0f}–₹{profit_max:,.0f}"
+    marg_disp = f"{margin_min:g}%" if margin_min == margin_max else f"{margin_min:g}%–{margin_max:g}%"
 
     return {
         "crop": crop_clean,
@@ -577,28 +691,32 @@ def evaluate_crop_economics(
         "cost_per_acre": cost_per_acre,
         "total_cost": total_cost,
         "cost_display": f"₹{total_cost:,.0f}",
+        "yield_factor": yield_factor,
         "yield_min": yield_min_total,
         "yield_max": yield_max_total,
-        "yield_display": f"{yield_min_total:g}–{yield_max_total:g} Quintals",
+        "yield_display": yield_disp_text,
         "revenue_min": revenue_min,
         "revenue_max": revenue_max,
-        "revenue_display": f"₹{revenue_min:,.0f}–₹{revenue_max:,.0f}",
+        "revenue_display": rev_disp,
         "profit_min": profit_min,
         "profit_max": profit_max,
-        "profit_display": f"₹{profit_min:,.0f}–₹{profit_max:,.0f}",
+        "profit_display": prof_disp,
         "profit_range_min": range_min,
         "profit_range_max": range_max,
         "profit_range_display": f"₹{range_min:,.0f} – ₹{range_max:,.0f}",
         "margin_min": margin_min,
         "margin_max": margin_max,
-        "margin_display": f"{margin_min:g}%–{margin_max:g}%",
+        "margin_display": marg_disp,
         "price_mode": price_info["mode"],
         "price_value": price,
         "price_display": price_info["label"],
         "price_source": price_info["source"],
+        "market_name": price_info.get("market_name", ""),
+        "price_date": price_info.get("price_date", ""),
         "assumptions": [
             f"Acreage: {acres_val:g} acre(s).",
-            f"Yield range ({y_min_acre:g}–{y_max_acre:g} Qtl/acre) & cost (₹{cost_per_acre:,.0f}/acre) from {source} ({year or 'n/a'}).",
+            f"Cost ₹{cost_per_acre:,.0f}/acre & baseline yield {y_min_acre:g}–{y_max_acre:g} Qtl/acre ({source}, {year or 'n/a'}).",
+            *factor_notes,
             f"Price: {price_info['label']} ({price_info['source']}).",
             "Profit range applies ±10% yield variance, ±5% price variance, ±5% input cost variance.",
         ],
@@ -618,6 +736,8 @@ def evaluate_advisor_crops(
     custom_cost_per_acre: Optional[float] = None,
     custom_yield_qtl_per_acre: Optional[float] = None,
     custom_price_per_qtl: Optional[float] = None,
+    custom_output_qtl: Optional[float] = None,
+    weather_data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Evaluate suitability & economics across requested (or all 10 catalog) crops."""
     target_crops = crops or list(CATALOG_CROPS)
@@ -654,6 +774,10 @@ def evaluate_advisor_crops(
             custom_cost_per_acre=custom_cost_per_acre,
             custom_yield_qtl_per_acre=custom_yield_qtl_per_acre,
             custom_price_per_qtl=custom_price_per_qtl,
+            custom_output_qtl=custom_output_qtl,
+            soil_ph=soil_ph,
+            water=water,
+            weather_data=weather_data,
         )
 
         if not suit.get("suitable") and not (custom_yield_qtl_per_acre is not None and custom_yield_qtl_per_acre > 0):

@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, jsonify, request
 
+import context_service
 import crop_advisor_service
 import storage
 
@@ -45,9 +46,18 @@ def _resolve_inputs(payload: Dict[str, Any]) -> Dict[str, Any]:
     season = str(payload.get("season") or farmer.get("season") or "").strip()
     soil_ph = _to_float_or_none(payload.get("soil_ph") if payload.get("soil_ph") not in (None, "") else farmer.get("soil_ph"))
     acres = _to_float_or_none(payload.get("acres") if payload.get("acres") not in (None, "") else (payload.get("land_size") if payload.get("land_size") not in (None, "") else farmer.get("land_size_acres")))
+    lat = _to_float_or_none(payload.get("lat") if payload.get("lat") not in (None, "") else farmer.get("latitude"))
+    lon = _to_float_or_none(payload.get("lon") if payload.get("lon") not in (None, "") else farmer.get("longitude"))
     lang = str(payload.get("lang") or payload.get("language") or farmer.get("preferred_language") or "en").strip().lower()
     if lang not in ("en", "te"):
         lang = "en"
+
+    weather_data = None
+    if lat is not None and lon is not None:
+        try:
+            weather_data = context_service.fetch_environmental_weather(lat, lon, timeout=4.0)
+        except Exception:
+            weather_data = None
 
     missing_fields = []
     if not (location or district):
@@ -70,6 +80,9 @@ def _resolve_inputs(payload: Dict[str, Any]) -> Dict[str, Any]:
         "season": season,
         "soil_ph": soil_ph,
         "acres": acres,
+        "lat": lat,
+        "lon": lon,
+        "weather_data": weather_data,
         "lang": lang,
         "missing_fields": missing_fields,
     }
@@ -100,8 +113,20 @@ def advisor_compare():
         custom_cost_per_acre=_to_float_or_none(payload.get("custom_cost_per_acre")),
         custom_yield_qtl_per_acre=_to_float_or_none(payload.get("custom_yield_qtl_per_acre")),
         custom_price_per_qtl=_to_float_or_none(payload.get("custom_price_per_qtl")),
+        custom_output_qtl=_to_float_or_none(payload.get("custom_output_qtl")),
+        weather_data=inputs.get("weather_data"),
     )
     report["missing_fields"] = inputs["missing_fields"]
+    report["weather_context"] = (
+        {
+            "temp_c": inputs["weather_data"].get("temp_c"),
+            "rainfall_7d_mm": inputs["weather_data"].get("rainfall_7d_mm"),
+            "condition": inputs["weather_data"].get("condition"),
+            "source": inputs["weather_data"].get("source", "Open-Meteo"),
+        }
+        if isinstance(inputs.get("weather_data"), dict) and inputs["weather_data"].get("state") in ("loaded", "cached")
+        else None
+    )
     report["lang"] = inputs["lang"]
 
     is_te = inputs["lang"] == "te"
@@ -151,8 +176,20 @@ def advisor_profit():
         custom_cost_per_acre=_to_float_or_none(payload.get("custom_cost_per_acre")),
         custom_yield_qtl_per_acre=_to_float_or_none(payload.get("custom_yield_qtl_per_acre")),
         custom_price_per_qtl=_to_float_or_none(payload.get("custom_price_per_qtl")),
+        custom_output_qtl=_to_float_or_none(payload.get("custom_output_qtl")),
+        weather_data=inputs.get("weather_data"),
     )
     report["missing_fields"] = inputs["missing_fields"]
+    report["weather_context"] = (
+        {
+            "temp_c": inputs["weather_data"].get("temp_c"),
+            "rainfall_7d_mm": inputs["weather_data"].get("rainfall_7d_mm"),
+            "condition": inputs["weather_data"].get("condition"),
+            "source": inputs["weather_data"].get("source", "Open-Meteo"),
+        }
+        if isinstance(inputs.get("weather_data"), dict) and inputs["weather_data"].get("state") in ("loaded", "cached")
+        else None
+    )
     report["lang"] = inputs["lang"]
     return jsonify(report)
 
