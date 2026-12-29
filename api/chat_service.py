@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 
 import chat_symptom_rules
 import context_service
+import crop_advisor_service
 import market_price
 import storage
 import weather_alert
@@ -147,6 +148,65 @@ def _profile_field_display(profile: Dict[str, Any], key: str) -> str:
     return str(val).strip()
 
 
+def extract_stated_season(message: str, history: Any = None) -> str:
+    """Detect Kharif/Rabi/Zaid season explicitly stated in the current message or recent chat history."""
+    texts = [str(message or "")]
+    if isinstance(history, list):
+        for item in reversed(history[-4:]):
+            if (item or {}).get("role") == "user":
+                texts.append(str((item or {}).get("content") or ""))
+    for txt in texts:
+        low = txt.lower()
+        if "rabi" in low or "రబీ" in low:
+            return "Rabi"
+        if "kharif" in low or "ఖరీఫ్" in low:
+            return "Kharif"
+        if "zaid" in low or "జైద్" in low:
+            return "Zaid"
+    return ""
+
+
+def _build_zone_suitability_context(profile: Dict[str, Any]) -> str:
+    """Summarize documented crop suitability for the farmer's location/soil/season/water without network calls."""
+    loc = _profile_field_display(profile, "location")
+    dist = _profile_field_display(profile, "district")
+    soil = _profile_field_display(profile, "soil_type")
+    season = _profile_field_display(profile, "season")
+    water = _profile_field_display(profile, "water_availability")
+    if loc == "Not provided" and dist == "Not provided":
+        return "Zone suitability: Waiting for farm location."
+    if soil == "Not provided" and season == "Not provided":
+        return "Zone suitability: Waiting for soil type or season."
+
+    try:
+        ph_val = float(profile.get("soil_ph")) if profile.get("soil_ph") not in (None, "") else None
+    except (TypeError, ValueError):
+        ph_val = None
+
+    suit_list, excl_list = [], []
+    for crop in crop_advisor_service.CATALOG_CROPS:
+        res = crop_advisor_service.evaluate_crop_suitability(
+            crop=crop,
+            district="" if dist == "Not provided" else dist,
+            location="" if loc == "Not provided" else loc,
+            soil="" if soil == "Not provided" else soil,
+            season="" if season == "Not provided" else season,
+            water="" if water == "Not provided" else water,
+            soil_ph=ph_val,
+        )
+        if res.get("suitable"):
+            suit_list.append(f"{res['crop']} ({res.get('suitability_score', 0)}%)")
+        else:
+            excl_list.append(f"{res['crop']} ({res.get('reason', 'unsuitable')})")
+
+    suit_txt = ", ".join(suit_list[:6]) if suit_list else "None matched"
+    excl_txt = "; ".join(excl_list[:4]) if excl_list else "None"
+    return (
+        f"Zone suitability summary ({crop_advisor_service.resolve_agro_zone(district='' if dist == 'Not provided' else dist, location='' if loc == 'Not provided' else loc)}, season={season}): "
+        f"Suitable=[{suit_txt}]. Excluded=[{excl_txt}]."
+    )
+
+
 def build_chat_system_prompt(
     *,
     profile: Dict[str, Any],
@@ -167,13 +227,14 @@ def build_chat_system_prompt(
     loc_disp = _profile_field_display(profile, "location")
     name_disp = _profile_field_display(profile, "name")
     missing = context_service.compute_missing_profile_fields(profile)
+    zone_suit = _build_zone_suitability_context(profile)
 
     return (
         "You are an expert agricultural scientist AI for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity.\n"
         f"Reply in {'Telugu' if requested_language == 'te' else 'English'}. The farmer may mix Telugu and English; reply in {'Telugu' if requested_language == 'te' else 'English'}.\n"
         "CRITICAL: Answer directly and concisely (under 4 sentences). Do NOT output greetings unless greeted, and NEVER emit <think> tags, reasoning, or system text.\n"
         "CRITICAL STRICT DATA RULE: Use ONLY the farmer profile values below. NEVER assume, guess, or invent a crop (never say 'your wheat crop' or 'rice' if Crop is 'Not provided' or another crop). "
-        "If required fields are 'Not provided', ask the farmer to update Edit Profile or clarify them.\n"
+        "If the farmer states a season or detail in conversation (e.g. 'its rabi'), answer immediately using that stated season and their profile instead of telling them to fill Edit Profile first.\n"
         "CRITICAL CITATION & DOSE RULE: When retrieved excerpts exist, cite [Source: document, Page N]. NEVER invent pesticide dosages not written in retrieved sources.\n\n"
         f"{rag_section}"
         "LOGGED-IN FARMER PROFILE (AUTHORITATIVE SQLITE CONTEXT):\n"
@@ -187,13 +248,14 @@ def build_chat_system_prompt(
         f"- Land Size (acres): {acres_disp}\n"
         f"- Location: {loc_disp}\n"
         f"- Missing profile fields: {', '.join(missing) if missing else 'None'}\n"
+        f"- {zone_suit}\n"
         f"- Current Weather: {weather_summary}\n"
         f"- 7-Day Forecast:\n{forecast_summary}\n"
         f"- Mandi context: {mandi_context}\n\n"
         "INSTRUCTIONS FOR MANDI QUESTIONS:\n"
         "- Only quote a live market price if Mandi context says 'LIVE AGMARKNET price'. Otherwise state clearly that live mandi pricing is currently unavailable.\n"
         "INSTRUCTIONS FOR CROP RECOMMENDATION QUESTIONS:\n"
-        "- Compare crops using the farmer's actual location, soil type, pH, water availability, season, and acreage. If soil/location/water are 'Not provided', ask the farmer to complete their profile.\n"
+        "- Compare suitable vs excluded crops from the Zone suitability summary above along with the farmer's actual soil, pH, water, season, and acreage. If their currently saved crop is listed in Excluded, politely note why and recommend the top 1-2 suitable crops instead.\n"
     )
 
 
@@ -225,6 +287,40 @@ def profile_aware_crop_recommendation_fallback(
     ph_txt = f"pH {ph}" if ph not in (None, "") else "soil pH not recorded"
     acres_txt = f"{acres} acres" if acres not in (None, "") else "land size not recorded"
     season_txt = season if season != "not provided" else "current season"
+
+    dist = _profile_field_display(profile, "district")
+    try:
+        ph_val = float(ph) if ph not in (None, "") else None
+    except (TypeError, ValueError):
+        ph_val = None
+
+    suitable_crops = []
+    for crop in crop_advisor_service.CATALOG_CROPS:
+        res = crop_advisor_service.evaluate_crop_suitability(
+            crop=crop,
+            district="" if dist == "Not provided" else dist,
+            location=loc,
+            soil=soil,
+            season="" if season == "not provided" else season,
+            water=water,
+            soil_ph=ph_val,
+        )
+        if res.get("suitable"):
+            suitable_crops.append(res)
+    suitable_crops.sort(key=lambda r: r.get("suitability_score", 0), reverse=True)
+
+    if suitable_crops:
+        top_names = [r["crop"] for r in suitable_crops[:3]]
+        c_list = ", ".join(top_names)
+        if lang == "te":
+            return (
+                f"మీ {loc} ప్రాంతంలోని {soil} నేల ({ph_txt}), {water} నీటి వసతి, {season_txt} ({acres_txt}) ఆధారంగా "
+                f"{c_list} పంటలు అనుకూలంగా ఉంటాయి. మీ జిల్లాకు తగిన విత్తన రకం కోసం స్థానిక RSK అధికారితో ధృవీకరించుకోండి."
+            )
+        return (
+            f"For your {loc} farm ({soil} soil, {ph_txt}, {water} water availability, {season_txt}, {acres_txt}), "
+            f"strong documented options are {c_list}. Confirm the best variety for your mandal with your local RSK officer."
+        )
 
     if "alluvial" in soil or "loamy" in soil or "clay" in soil:
         if "low" in water:

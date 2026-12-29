@@ -185,6 +185,9 @@ def main():
     )
     kcc_res = ingest_kcc_directory(kcc_dir=args.kcc_dir, vector_dir=args.vector_dir)
     out = {"pdfs": pdf_res, "kcc": kcc_res}
+    if pdf_res.get("pdfs_ingested", 0) > 0:
+        from doc_verifier import verify_suitability_csv_from_docs
+        out["suitability_verification"] = verify_suitability_csv_from_docs(knowledge_dir=args.knowledge_dir)
     if pdf_res.get("warning") or kcc_res.get("warning"):
         logger.warning(pdf_res.get("warning") or kcc_res.get("warning"))
     print(json.dumps(out, indent=2))

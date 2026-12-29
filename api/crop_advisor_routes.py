@@ -155,3 +155,15 @@ def advisor_profit():
     report["missing_fields"] = inputs["missing_fields"]
     report["lang"] = inputs["lang"]
     return jsonify(report)
+
+
+@crop_advisor_bp.route("/api/advisor/verify-from-docs", methods=["POST", "GET"])
+def advisor_verify_from_docs():
+    """Verify crop_suitability.csv against real PDF/TXT documents present in knowledge/."""
+    import doc_verifier
+
+    dry_run = str(request.args.get("dry_run", "")).strip().lower() in ("1", "true", "yes")
+    if request.method == "GET":
+        dry_run = True
+    res = doc_verifier.verify_suitability_csv_from_docs(dry_run=dry_run)
+    return jsonify(res), (200 if res.get("ok") else 400)

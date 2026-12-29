@@ -892,19 +892,22 @@ def get_local_fallback_response(message, profile=None, lang="en", mandi_info=Non
         )
 
     # 5. Weather/Rain questions use live Open-Meteo data for the saved farm location.
-    if any(term in msg for term in ("rain", "weather", "forecast", "temperature", "humidity", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")):
+    if any(term in msg for term in ("rain", "weather", "forecast", "temperature", "humidity", "varsham", "vaatavaranam", "repu", "eroju", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")):
         return live_weather_answer()
 
-    # 6. Crop recommendation / suitability questions (strictly from real profile fields)
+    # 6. Crop recommendation / suitability questions (English + Tanglish + Telugu) or season follow-up ("its rabi")
     if (
-        ("crop" in msg or "land" in msg or "soil" in msg or "పంట" in msg or "నేల" in msg)
-        and ("grow" in msg or "profit" in msg or "better" in msg or "recommend" in msg or "labham" in msg or "best" in msg or "suitable" in msg or "suit" in msg or "fits" in msg or "ఏది" in msg or "మంచి" in msg or "సరిపోత" in msg)
+        (
+            any(w in msg for w in ("crop", "land", "soil", "grow", "sow", "panta", "bhumi", "polam", "pandinch", "పంట", "నేల", "భూమి"))
+            and any(w in msg for w in ("grow", "profit", "better", "recommend", "labham", "best", "suitable", "suit", "fits", "good", "which", "what", "em", "enti", "edi", "chesthe", "manchidi", "ఏది", "మంచి", "సరిపోత"))
+        )
+        or any(tok in msg for tok in ("rabi", "kharif", "zaid", "రబీ", "ఖరీఫ్", "జైద్"))
     ):
         return chat_service.profile_aware_crop_recommendation_fallback(profile, response_language)
 
     # 7. Greetings
-    if re.match(r"^(h+i+|h+e+l+o+|h+e+y+|namaste+|namaskaram+|good\s+(morning|afternoon|evening))[\s!.,?]*$", msg) or any(
-        w in {"helo", "hello", "hi", "hii", "hey", "namaskaram", "నమస్కారం", "హాయ్"}
+    if re.match(r"^(h+i+|h+e+l+o+|h+l+o+|h+e+y+|namasth?e+|namaska+ram+|vanakkam+|good\s+(morning|afternoon|evening|night))[\s!.,?]*$", msg) or any(
+        w in {"helo", "hello", "hlo", "hi", "hii", "hey", "namaste", "namasthe", "namaskaram", "namaskaaram", "నమస్కారం", "నమస్తే", "హాయ్", "హలో"}
         for w in re.findall(r"[\w\u0c00-\u0c7f]+", msg)
     ):
         return localized(
@@ -945,6 +948,11 @@ def chat_query():
 
     # Resolve authoritative farmer profile from SQLite (or logged-in session token); no silent defaults
     profile = chat_service.resolve_authoritative_chat_profile(data, request.headers)
+    effective_profile = dict(profile)
+    if not str(effective_profile.get("season") or "").strip():
+        stated_season = chat_service.extract_stated_season(message, history)
+        if stated_season:
+            effective_profile["season"] = stated_season
 
     weather_summary = "Live weather unavailable for this request."
     forecast_summary = "Forecast data unavailable."
@@ -982,7 +990,7 @@ def chat_query():
     rag_stat = get_rag_status()
     rag_res = retrieve_knowledge(message, top_k=4)
     chunks = rag_res.get("chunks", [])
-    live_query = is_live_weather_or_profile_query(message)
+    live_query = is_live_weather_or_profile_query(message, history=history)
     symptom_hit = chat_symptom_rules.match_symptom_rule(message, crop=crop_name, lang=requested_language)
     citations = [
         {"source": c["source"], "page": c["page"], "score": c["score"], "excerpt": c["text"][:160]}
@@ -1003,7 +1011,7 @@ def chat_query():
     # If no relevant PDF chunks exist AND query is not live weather/profile/greeting/symptom rule,
     # surface explicit indexed document count + instructions naming knowledge/ and ingest_knowledge.py
     if not rag_res.get("found") and not live_query and not symptom_hit:
-        fallback_reply = get_local_fallback_response(message, profile, requested_language, mandi_info=mandi_info)
+        fallback_reply = get_local_fallback_response(message, effective_profile, requested_language, mandi_info=mandi_info)
         generic_en = "I could not fully process that request."
         generic_te = "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను."
         is_generic = generic_en in fallback_reply or generic_te in fallback_reply
@@ -1053,7 +1061,7 @@ def chat_query():
         )
 
     system_prompt = chat_service.build_chat_system_prompt(
-        profile=profile,
+        profile=effective_profile,
         requested_language=requested_language,
         rag_section=rag_section,
         weather_summary=weather_summary,
@@ -1103,7 +1111,7 @@ def chat_query():
             reply = symptom_hit["text"]
             source_mode = "symptom_rule_fallback"
         else:
-            reply = get_local_fallback_response(message, profile, requested_language, mandi_info=mandi_info)
+            reply = get_local_fallback_response(message, effective_profile, requested_language, mandi_info=mandi_info)
             source_mode = "rule_based_fallback"
 
     reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)

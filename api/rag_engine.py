@@ -442,30 +442,56 @@ def enforce_pesticide_guardrails(
     }
 
 
-def is_live_weather_or_profile_query(message: str) -> bool:
-    """Identify queries answered directly from Open-Meteo weather, farmer profile, or greetings."""
+def is_live_weather_or_profile_query(message: str, history: Optional[list] = None) -> bool:
+    """Identify queries answered directly from Open-Meteo weather, farmer profile, greetings, or short follow-ups."""
     msg = (message or "").lower().strip()
-    if re.match(r"^(h+i+|h+e+l+o+|h+e+y+|namaste+|namaskaram+|good\s+(morning|afternoon|evening)|thanks?|thank\s+you)[\s!.,?]*$", msg):
+    if re.match(
+        r"^(h+i+|h+e+l+o+|h+l+o+|h+e+y+|namasth?e+|namaska+ram+|vanakkam+|good\s+(morning|afternoon|evening|night)|thanks?|thank\s+you)[\s!.,?]*$",
+        msg,
+    ):
         return True
     words = set(re.findall(r"[\w\u0c00-\u0c7f]+", msg))
-    greetings = {"hello", "hi", "hii", "hiii", "hey", "helo", "namaskaram", "namaste", "నమస్కారం", "హాయ్"}
-    if words & greetings and len(words) <= 4:
+    greetings = {
+        "hello", "hi", "hii", "hiii", "hey", "helo", "hlo",
+        "namaste", "namasthe", "namaskaram", "namaskaaram", "vanakkam",
+        "నమస్కారం", "నమస్తే", "హాయ్", "హలో",
+    }
+    if words & greetings and len(words) <= 5:
         return True
 
-    weather_terms = ("rain", "weather", "forecast", "temperature", "humidity", "today", "tomorrow", "week", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")
+    weather_terms = (
+        "rain", "weather", "forecast", "temperature", "humidity", "today", "tomorrow", "week",
+        "varsham", "vaatavaranam", "eroju", "ee roju", "ivaala", "repu",
+        "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు",
+    )
     if any(t in msg for t in weather_terms):
         return True
 
-    mandi_terms = ("mandi", "market price", "market rate", "crop price", "quintal", "మండి", "మార్కెట్", "ధర", "రేటు")
+    mandi_terms = ("mandi", "market price", "market rate", "crop price", "quintal", "dhara", "ammakam", "మండి", "మార్కెట్", "ధర", "రేటు")
     if any(t in msg for t in mandi_terms):
         return True
 
     profile_terms = (
         "my land", "my soil", "my farm", "my crop", "fits my land", "for my land",
-        "recommend", "which crop", "market", "price", "mandi", "water", "irrigation", "soil ph",
+        "recommend", "which crop", "best crop", "suited", "suitable", "market", "price",
+        "mandi", "water", "irrigation", "soil ph", "kharif", "rabi", "zaid", "season",
         "నా భూమి", "నా పొలం", "నా పంట", "ఏ పంట", "మార్కెట్", "ధర", "నీరు",
+        "రబీ", "ఖరీఫ్", "జైద్", "సీజన్",
     )
     if any(t in msg for t in profile_terms):
         return True
+
+    # Flexible English & Tanglish crop-advice questions (e.g. "nenu em crop grow chesthe best?")
+    crop_farm_words = ("crop", "crops", "land", "soil", "farm", "grow", "sow", "plant", "cultivate", "panta", "bhumi", "polam", "pandinch", "vesukovali", "పంట", "భూమి", "పొలం", "నేల")
+    intent_words = ("best", "good", "better", "which", "what", "fit", "fits", "profit", "yield", "suggest", "em", "emi", "enti", "edi", "ela", "chesthe", "manchidi", "labham", "బాగుం", "మంచి", "ఏది", "లాభం")
+    if any(cw in msg for cw in crop_farm_words) and any(iw in msg for iw in intent_words):
+        return True
+
+    # Follow-up turns (e.g., "its rabi", "2 acres", "yes") within an active weather/profile conversation
+    if history and len(words) <= 6:
+        for prev in reversed(history[-4:]):
+            prev_txt = str((prev or {}).get("content") or "").lower()
+            if any(t in prev_txt for t in ("edit profile", "season", "soil", "crop", "weather", "mandi", "kharif", "rabi", "పంట", "వాతావరణ", "సీజన్")):
+                return True
 
     return False

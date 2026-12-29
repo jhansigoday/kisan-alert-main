@@ -2507,6 +2507,100 @@ def test_mandi_csv_import_populates_cached_official_prices(client, monkeypatch):
     assert mkt["history_count"] >= 2
 
 
+def test_chat_namasthe_and_rabi_followup_never_dump_indexed_documents_zero(client):
+    profile = {
+        "name": "Jhansi",
+        "location": "Visakhapatnam, Andhra Pradesh",
+        "district": "Visakhapatnam",
+        "soil_type": "Alluvial",
+        "soil_ph": 6.5,
+        "water_availability": "Medium",
+        "crop_type": "Wheat",
+    }
+
+    with patch("groq.Groq", side_effect=RuntimeError("offline")):
+        r_greet = client.post("/api/chat", json={"message": "namasthe", "lang": "en", "profile": profile}).get_json()
+        assert "indexed documents: 0" not in r_greet["reply"].lower()
+        assert "hello" in r_greet["reply"].lower() or "assist" in r_greet["reply"].lower() or "help" in r_greet["reply"].lower()
+
+        r_rabi = client.post(
+            "/api/chat",
+            json={
+                "message": "its rabi",
+                "lang": "en",
+                "profile": profile,
+                "history": [
+                    {"role": "user", "content": "what crop is best suited for my land?"},
+                    {"role": "assistant", "content": "Please specify the Season (Rabi or Kharif)."},
+                ],
+            },
+        ).get_json()
+        assert "indexed documents: 0" not in r_rabi["reply"].lower()
+        # Should recommend suitable Visakhapatnam Rabi crops instead of failing on 'its rabi'
+        assert any(c in r_rabi["reply"] for c in ("Chilli", "Tomato", "Groundnut", "Maize", "Rice", "Chickpea"))
+
+        # Tanglish split-word crop question must also match profile suitability, never dump indexed_documents=0
+        r_tanglish = client.post(
+            "/api/chat",
+            json={"message": "nenu em crop grow chesthe best?", "lang": "en", "profile": {**profile, "season": "Rabi"}},
+        ).get_json()
+        assert "indexed documents: 0" not in r_tanglish["reply"].lower()
+        assert any(c in r_tanglish["reply"] for c in ("Chilli", "Tomato", "Groundnut", "Maize", "Rice", "Chickpea"))
+
+
+def test_doc_verifier_auto_verifies_from_real_pdf_and_preserves_unverified_when_empty(tmp_path):
+    import csv
+    import fitz
+    import doc_verifier
+
+    csv_file = tmp_path / "crop_suitability.csv"
+    csv_file.write_text(
+        "crop,district_zone,soil,season,water,ph_min,ph_max,suitable,reason_unsuitable,source_note,verification_status\n"
+        "Maize,North Coastal AP;All AP,alluvial;loamy,Kharif;Rabi,High;Medium,5.8,7.5,yes,,UNVERIFIED - missing,UNVERIFIED\n"
+        "Wheat,North Coastal AP,alluvial,Kharif;Rabi,Medium,6.0,7.5,no,Coastal Andhra Pradesh winters are too warm/humid for wheat grain filling.,UNVERIFIED - missing,UNVERIFIED\n"
+        "Potato,Rayalaseema,loamy,Rabi,Medium,5.2,6.8,yes,,UNVERIFIED - missing,UNVERIFIED\n",
+        encoding="utf-8",
+    )
+
+    k_empty = tmp_path / "knowledge_empty"
+    k_empty.mkdir()
+    (k_empty / "README.md").write_text("Maize Rabi Alluvial Visakhapatnam", encoding="utf-8")
+
+    # 1. README.md must NEVER count as an agronomy source
+    empty_rep = doc_verifier.verify_suitability_csv_from_docs(csv_path=str(csv_file), knowledge_dir=str(k_empty))
+    assert empty_rep["docs_scanned"] == 0
+    assert empty_rep["verified_rows"] == 0
+    assert empty_rep["unverified_rows"] == 3
+
+    # 2. Real PDF with ANGRAU crop calendar notes -> auto-verifies matching rows with Page citation, keeps unmatched UNVERIFIED
+    k_real = tmp_path / "knowledge_real"
+    k_real.mkdir()
+    pdf_path = k_real / "angrau_ap_crop_calendar.pdf"
+    doc = fitz.open()
+    p1 = doc.new_page()
+    p1.insert_text((72, 72), "North Coastal AP (Visakhapatnam): Maize grows well in Alluvial and loamy soils during Kharif and Rabi seasons.")
+    p2 = doc.new_page()
+    p2.insert_text((72, 72), "North Coastal AP advisory: Wheat is unsuitable because Coastal Andhra Pradesh winters are too warm and humid for wheat grain filling.")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    real_rep = doc_verifier.verify_suitability_csv_from_docs(csv_path=str(csv_file), knowledge_dir=str(k_real))
+    assert real_rep["ok"] is True
+    assert real_rep["docs_scanned"] == 1
+    assert real_rep["verified_rows"] == 2
+    assert real_rep["unverified_rows"] == 1
+    assert real_rep["updated_csv"] is True
+
+    with open(csv_file, "r", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert rows[0]["verification_status"] == "VERIFIED"
+    assert rows[0]["source_note"] == "angrau_ap_crop_calendar.pdf (Page 1)"
+    assert rows[1]["verification_status"] == "VERIFIED"
+    assert rows[1]["source_note"] == "angrau_ap_crop_calendar.pdf (Page 2)"
+    assert rows[2]["verification_status"] == "UNVERIFIED"
+
+
+
 
 
 
