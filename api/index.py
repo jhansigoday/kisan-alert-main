@@ -136,12 +136,35 @@ def vit_status():
     return jsonify(get_vit_status())
 
 
+@app.route("/api/crop-doctor/catalog", methods=["GET"])
+def crop_doctor_catalog():
+    from vit_inference import get_catalog_payload
+    return jsonify(get_catalog_payload())
+
+
 @app.route("/api/vit-diagnose", methods=["POST"])
 def vit_diagnose():
     if "image" not in request.files:
-        return jsonify({"error": "No image file provided"}), 400
+        return jsonify({"error": "No image file provided", "error_code": "MISSING_IMAGE"}), 400
 
-    image_path = _save_upload(request.files["image"], subdir="images")
+    file_obj = request.files["image"]
+    orig_name = (file_obj.filename or "").strip()
+    ext = os.path.splitext(orig_name)[1].lower()
+    if orig_name and ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        return jsonify({
+            "error": f"Unsupported file type '{ext}'. Please upload JPG, JPEG, PNG, or WEBP.",
+            "error_code": "UNSUPPORTED_FILE_TYPE",
+        }), 400
+
+    file_obj.stream.seek(0, os.SEEK_END)
+    byte_len = file_obj.stream.tell()
+    file_obj.stream.seek(0)
+    if byte_len <= 0:
+        return jsonify({"error": "Uploaded image is empty (0 bytes).", "error_code": "EMPTY_FILE"}), 400
+    if byte_len > 10 * 1024 * 1024:
+        return jsonify({"error": "Image size exceeds 10 MB limit.", "error_code": "FILE_TOO_LARGE"}), 400
+
+    image_path = _save_upload(file_obj, subdir="images")
     lang = request.form.get("lang", "en").strip()
     target_mode = request.form.get("target_mode", "").strip().lower()
     registered_crop = "" if target_mode == "auto" else request.form.get("registered_crop", "").strip()
@@ -158,14 +181,14 @@ def vit_diagnose():
             image_path=image_path,
             lang=lang,
             registered_crop=registered_crop,
-            original_filename=request.files["image"].filename or "",
+            original_filename=orig_name,
             query_text=request.form.get("query", "").strip(),
         )
         return jsonify(result)
     except Exception as error:
         import traceback
         logger.error("ViT diagnosis failed: %s", traceback.format_exc())
-        return jsonify({"error": f"ViT diagnosis error: {repr(error)}"}), 500
+        return jsonify({"error": f"ViT diagnosis error: {repr(error)}", "error_code": "INFERENCE_ERROR"}), 500
     finally:
         if os.path.exists(image_path):
             os.remove(image_path)

@@ -2154,3 +2154,58 @@ input:focus, select:focus {
     width: 300px;
   }
 }
+
+.doctor-feedback-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #b91c1c;
+}
+.doctor-feedback-ok {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #065f46;
+}
+.sensitivity-legend-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sensitivity-legend-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #1d4ed8 0%, #06b6d4 35%, #facc15 70%, #ef4444 100%);
+}
+.top-pred-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.top-pred-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.top-pred-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.top-pred-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+.top-pred-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--primary);
+}
+

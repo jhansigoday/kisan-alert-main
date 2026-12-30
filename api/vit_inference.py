@@ -1,7 +1,7 @@
 """
-vit_inference.py — ONNX Runtime inference, split conformal prediction sets,
-OOD rejection, and attention-map visualization for the fine-tuned Vision Transformer
-(DeiT-Tiny / MobileViT) plant disease classifier.
+vit_inference.py — ONNX Runtime inference, image validation/EXIF/alpha preprocessing,
+split conformal prediction sets, OOD & ambiguity rejection, supported-crop derivation,
+and spatially aligned sensitivity/attention visualization.
 """
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ import logging
 import math
 import os
 from io import BytesIO
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 
 logger = logging.getLogger(__name__)
 
@@ -25,52 +25,183 @@ DEFAULT_META_PATH = os.path.join(REPO_ROOT, "models", "vit_metadata.json")
 CATALOG_PATH = os.path.join(os.path.dirname(__file__), "disease_catalog.json")
 EXTRA_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "vit_extra_catalog.json")
 
-LOW_CONFIDENCE_THRESHOLD = 0.50
+# Documented thresholds:
+# - OOD_MSP_THRESHOLD (0.45): rejects out-of-distribution/non-PlantVillage objects (e.g., cotton bolls).
+# - LOW_CONFIDENCE_THRESHOLD (0.55): peak probability below this is marked uncertain rather than confident.
+# - AMBIGUITY_MARGIN_THRESHOLD (0.12): top-1 minus top-2 gap below this is flagged ambiguous/uncertain.
+# - HIGH_CONFIDENCE_THRESHOLD (0.85): strong in-domain match (with sufficient margin).
+DEFAULT_OOD_MSP_THRESHOLD = 0.45
+LOW_CONFIDENCE_THRESHOLD = 0.55
+AMBIGUITY_MARGIN_THRESHOLD = 0.12
 HIGH_CONFIDENCE_THRESHOLD = 0.85
+
+ALLOWED_PIL_FORMATS = {"JPEG", "PNG", "WEBP"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 
 _session = None
 _session_path = None
 _catalog_cache = None
 
 
-def _validate_image(image_path: str) -> Optional[dict]:
-    """Lightweight image quality/leaf-likeness check before ViT inference."""
+def _encode_rgb_png_data_url(rgb_arr: np.ndarray) -> str:
+    pil_out = Image.fromarray(np.clip(rgb_arr, 0, 255).astype(np.uint8))
+    buf = BytesIO()
+    pil_out.save(buf, format="PNG")
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def _open_clean_rgb(image_path: str) -> Tuple[Optional[Image.Image], Optional[dict], dict]:
+    """Decode JPG/JPEG/PNG/WEBP safely, apply EXIF orientation, and composite transparency."""
+    if not os.path.exists(image_path) or os.path.getsize(image_path) <= 0:
+        return None, {
+            "state": "invalid",
+            "error_code": "EMPTY_FILE",
+            "message": "Uploaded image file is empty. Please choose a valid JPG, PNG, or WEBP leaf photo.",
+            "message_te": "అప్‌లోడ్ చేసిన ఫైల్ ఖాళీగా ఉంది. దయచేసి సరైన JPG, PNG లేదా WEBP ఆకు ఫోటోను ఎంచుకోండి.",
+        }, {}
+
+    if os.path.getsize(image_path) > MAX_IMAGE_BYTES:
+        return None, {
+            "state": "invalid",
+            "error_code": "FILE_TOO_LARGE",
+            "message": "Image exceeds 10 MB limit. Please upload a smaller leaf photo.",
+            "message_te": "చిత్రం పరిమాణం 10 MB కంటే ఎక్కువగా ఉంది. దయచేసి చిన్న ఫోటోను అప్‌లోడ్ చేయండి.",
+        }, {}
+
     try:
-        image = Image.open(image_path).convert("RGB")
-    except (UnidentifiedImageError, OSError, ValueError):
+        with Image.open(image_path) as raw:
+            fmt = (raw.format or "").upper()
+            if fmt and fmt not in ALLOWED_PIL_FORMATS:
+                return None, {
+                    "state": "invalid",
+                    "error_code": "UNSUPPORTED_FORMAT",
+                    "message": f"Unsupported image format ({fmt}). Please upload a JPG, JPEG, PNG, or WEBP image.",
+                    "message_te": f"మద్దతు లేని చిత్ర ఫార్మాట్ ({fmt}). దయచేసి JPG, PNG లేదా WEBP చిత్రాన్ని అప్‌లోడ్ చేయండి.",
+                }, {}
+            raw.load()
+            oriented = ImageOps.exif_transpose(raw)
+            if oriented.mode in ("RGBA", "LA") or (oriented.mode == "P" and "transparency" in oriented.info):
+                rgba = oriented.convert("RGBA")
+                bg = Image.new("RGBA", rgba.size, (245, 245, 245, 255))
+                bg.paste(rgba, (0, 0), rgba)
+                rgb_img = bg.convert("RGB")
+            else:
+                rgb_img = oriented.convert("RGB")
+            return rgb_img, None, {"width": rgb_img.width, "height": rgb_img.height, "format": fmt or "UNKNOWN"}
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        logger.warning("Failed to decode uploaded image (%s): %s", os.path.basename(image_path), exc)
+        return None, {
+            "state": "invalid",
+            "error_code": "CORRUPT_IMAGE",
+            "message": "Could not decode image file. It may be corrupted or not a valid JPG/PNG/WEBP photo.",
+            "message_te": "చిత్రాన్ని చదవలేకపోయాము. ఫైల్ పాడైపోయి ఉండవచ్చు; దయచేసి మరో ఫోటోను అప్‌లోడ్ చేయండి.",
+        }, {}
+
+
+def _assess_image_quality(rgb_img: Image.Image, base_info: dict) -> Tuple[Optional[dict], dict]:
+    """Validate dimensions, exposure, sharpness, and botanical leaf presence separately from classifier confidence."""
+    w, h = rgb_img.size
+    quality: dict = {
+        "width": w,
+        "height": h,
+        "format": base_info.get("format", "UNKNOWN"),
+        "warnings": [],
+        "warnings_te": [],
+    }
+
+    if min(w, h) < 96:
         return {
             "state": "invalid",
-            "message": "⚠️ No clear plant leaf detected. Please upload a clear photo of the affected leaf.",
-        }
+            "error_code": "IMAGE_TOO_SMALL",
+            "message": f"Image resolution ({w}x{h}) is too small. Please upload a clearer leaf photo at least 96x96 pixels.",
+            "message_te": f"చిత్రం రిజల్యూషన్ ({w}x{h}) చాలా తక్కువగా ఉంది. కనీసం 96x96 పిక్సెల్స్ ఉన్న స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.",
+        }, quality
 
-    if min(image.size) < 96:
+    if max(w, h) > 8192:
         return {
             "state": "invalid",
-            "message": "⚠️ The image is too small to assess reliably. Please upload a clearer leaf photo.",
-        }
+            "error_code": "IMAGE_TOO_LARGE",
+            "message": "Image resolution exceeds 8192px. Please resize and re-upload.",
+            "message_te": "చిత్రం రిజల్యూషన్ చాలా పెద్దదిగా ఉంది. దయచేసి చిన్న పరిమాణంలో అప్‌లోడ్ చేయండి.",
+        }, quality
 
-    preview = image.copy()
+    preview = rgb_img.copy()
     preview.thumbnail((192, 192))
-    pixels = list(preview.getdata())
-    green_pixels = sum(
-        1 for red, green, blue in pixels if green > red * 1.08 and green > blue * 1.04 and green > 45
-    )
-    green_ratio = green_pixels / max(len(pixels), 1)
+    px_arr = np.asarray(preview, dtype=np.float32).reshape(-1, 3)
+    n_px = max(len(px_arr), 1)
+
+    r_ch, g_ch, b_ch = px_arr[:, 0], px_arr[:, 1], px_arr[:, 2]
+    green_mask = (g_ch > r_ch * 1.06) & (g_ch > b_ch * 1.02) & (g_ch > 40.0)
+    chlorotic_mask = (r_ch > 65.0) & (g_ch > 50.0) & (r_ch > b_ch * 1.15) & (np.abs(r_ch - g_ch) <= 85.0)
+    green_ratio = float(np.sum(green_mask)) / n_px
+    botanical_ratio = float(np.sum(green_mask | chlorotic_mask)) / n_px
+
     border = max(2, min(preview.size) // 20)
     centre = preview.crop((border, border, preview.width - border, preview.height - border))
-    edge_variance = sum(ImageStat.Stat(centre.filter(ImageFilter.FIND_EDGES)).var) / 3
-    colour_variance = sum(ImageStat.Stat(centre).var) / 3
-    if green_ratio < 0.004:
+    edge_variance = sum(ImageStat.Stat(centre.filter(ImageFilter.FIND_EDGES)).var) / 3.0
+    colour_variance = sum(ImageStat.Stat(centre).var) / 3.0
+    mean_brightness = float(sum(ImageStat.Stat(preview).mean) / 3.0)
+
+    quality.update(
+        {
+            "mean_brightness": round(mean_brightness, 1),
+            "edge_sharpness": round(edge_variance, 1),
+            "colour_variance": round(colour_variance, 1),
+            "green_ratio": round(green_ratio, 4),
+            "botanical_ratio": round(botanical_ratio, 4),
+        }
+    )
+
+    if edge_variance < 2.8 or colour_variance < 3.5:
         return {
             "state": "invalid",
-            "message": "⚠️ No clear plant leaf detected. Please upload a clear photo of the affected leaf.",
-        }
-    if edge_variance < 3 or colour_variance < 4:
+            "error_code": "BLURRY_OR_BLANK",
+            "message": "The uploaded image appears blank or severely blurry. Please take a focused close-up of a single leaf.",
+            "message_te": "చిత్రం చాలా అస్పష్టంగా లేదా ఖాళీగా ఉంది. దయచేసి స్పష్టమైన ఆకు ఫోటోను తీసి అప్‌లోడ్ చేయండి.",
+        }, quality
+
+    if mean_brightness < 22 or mean_brightness > 243:
         return {
             "state": "invalid",
-            "message": "⚠️ The image is too blurry to diagnose reliably. Please upload a clearer photo of the affected leaf.",
-        }
-    return None
+            "error_code": "POOR_LIGHTING",
+            "message": "The image is too dark or washed out to inspect leaf symptoms reliably. Please retake in even daylight.",
+            "message_te": "వెలుతురు చాలా తక్కువగా లేదా ఎక్కువగా ఉంది. దయచేసి సరైన పగటి వెలుతురులో ఫోటో తీయండి.",
+        }, quality
+
+    if botanical_ratio < 0.012:
+        return {
+            "state": "invalid",
+            "error_code": "NO_LEAF_DETECTED",
+            "message": "No clear plant leaf foliage detected in this photo. Please upload a close-up of the affected plant leaf.",
+            "message_te": "ఈ ఫోటోలో స్పష్టమైన మొక్క ఆకు గుర్తించబడలేదు. దయచేసి వ్యాధి సోకిన ఆకు యొక్క దగ్గరి ఫోటోను అప్‌లోడ్ చేయండి.",
+        }, quality
+
+    if min(w, h) < 224:
+        quality["warnings"].append(f"Low input resolution ({w}x{h}) may obscure fine leaf lesions.")
+        quality["warnings_te"].append(f"తక్కువ రిజల్యూషన్ ({w}x{h}) వల్ల చిన్న మచ్చలు స్పష్టంగా కనిపించకపోవచ్చు.")
+    if edge_variance < 18.0:
+        quality["warnings"].append("Image appears slightly soft/unsharp; hold camera steady for closer inspection.")
+        quality["warnings_te"].append("చిత్రం కొంచెం అస్పష్టంగా ఉంది; స్పష్టమైన ఫోటో మరింత మెరుగైన అంచనా ఇస్తుంది.")
+    if mean_brightness < 55 or mean_brightness > 210:
+        quality["warnings"].append("Suboptimal lighting (shadows or glare) can shift leaf color tones.")
+        quality["warnings_te"].append("వెలుతురు/నీడల వల్ల ఆకు రంగు కొద్దిగా మారవచ్చు.")
+
+    aspect = max(w, h) / max(min(w, h), 1)
+    if aspect > 1.35:
+        quality["warnings"].append("Non-square framing: center region was cropped to 224x224 for model analysis.")
+        quality["warnings_te"].append("చతురస్రాకారంలో లేని చిత్రం: విశ్లేషణ కోసం మధ్య భాగాన్ని 224x224 కు కత్తిరించాము.")
+
+    return None, quality
+
+
+def _validate_image(image_path: str) -> Optional[dict]:
+    """Backwards-compatible validation wrapper returning an error dict if invalid, else None."""
+    rgb, decode_err, info = _open_clean_rgb(image_path)
+    if decode_err:
+        return decode_err
+    quality_err, _ = _assess_image_quality(rgb, info)
+    return quality_err
 
 
 def _load_catalog() -> dict:
@@ -105,9 +236,66 @@ def _load_metadata(meta_path: str) -> dict:
             logger.warning("Could not parse ViT metadata (%s): %s", meta_path, exc)
     return {
         "architecture": "deit_tiny_patch16_224",
+        "num_classes": 38,
         "image_size": 224,
         "mean": [0.485, 0.456, 0.406],
         "std": [0.229, 0.224, 0.225],
+    }
+
+
+def get_supported_crops_summary(meta: Optional[dict] = None, catalog: Optional[dict] = None) -> List[dict]:
+    """Derive exact supported crops and disease counts strictly from active model metadata + catalog."""
+    if meta is None:
+        _, meta_path = _get_model_paths()
+        meta = _load_metadata(meta_path)
+    if catalog is None:
+        catalog = _load_catalog()
+
+    num_classes = int(meta.get("num_classes") or len(meta.get("idx_to_catalog_id") or {}) or 38)
+    idx_to_catalog = meta.get("idx_to_catalog_id")
+    invalid_set = {int(x) for x in (meta.get("invalid_class_indices") or [])}
+
+    grouped: Dict[str, dict] = {}
+    for idx in range(num_classes):
+        if idx in invalid_set:
+            continue
+        raw_cid = idx_to_catalog.get(str(idx)) if isinstance(idx_to_catalog, dict) else str(idx)
+        if raw_cid is None:
+            continue
+        entry = catalog.get(str(raw_cid))
+        if not entry:
+            continue
+        crop_en = entry["crop"]["en"]
+        crop_te = entry["crop"]["te"]
+        dis_en = entry["disease"]["en"]
+        item = grouped.setdefault(
+            crop_en,
+            {"crop": crop_en, "crop_te": crop_te, "diseases": [], "has_healthy_class": False},
+        )
+        item["diseases"].append(dis_en)
+        if "healthy" in dis_en.lower():
+            item["has_healthy_class"] = True
+
+    return sorted(grouped.values(), key=lambda x: x["crop"])
+
+
+def get_catalog_payload() -> dict:
+    """Expose verified catalog entries and model-supported crop list for ViT & CNN parity."""
+    _, meta_path = _get_model_paths()
+    meta = _load_metadata(meta_path)
+    catalog = _load_catalog()
+    supported = get_supported_crops_summary(meta, catalog)
+    idx_to_catalog = meta.get("idx_to_catalog_id") or {str(i): str(i) for i in range(38)}
+    return {
+        "num_classes": int(meta.get("num_classes", 38)),
+        "idx_to_catalog_id": idx_to_catalog,
+        "supported_crops": supported,
+        "unsupported_indian_crops_note": (
+            "Current PlantVillage weights (38 classes) cover 14 crops (including Tomato, Potato, Corn/Maize, "
+            "Bell Pepper, Apple, Grape). Crops such as Cotton, Rice, Wheat, Groundnut, and Chilli Leaf Curl Virus "
+            "are NOT in this trained label set."
+        ),
+        "entries": {str(i): catalog.get(str(i)) for i in range(38) if str(i) in catalog},
     }
 
 
@@ -129,6 +317,7 @@ def get_vit_status() -> dict:
     meta = _load_metadata(meta_path) if meta_exists else {}
     cnn_json = os.path.join(REPO_ROOT, "models", "cnn_baseline", "model.json")
     cnn_baseline_ready = os.path.exists(cnn_json)
+    supported_crops = get_supported_crops_summary(meta, _load_catalog())
     return {
         "model_ready": onnx_exists,
         "onnx_exists": onnx_exists,
@@ -149,6 +338,13 @@ def get_vit_status() -> dict:
         "conformal_calibrated": "conformal_prob_threshold" in meta,
         "target_coverage": meta.get("target_coverage"),
         "ood_calibrated": "ood_msp_threshold" in meta or "ood_energy_threshold" in meta,
+        "thresholds": {
+            "ood_msp": float(meta.get("ood_msp_threshold", DEFAULT_OOD_MSP_THRESHOLD)),
+            "low_confidence": float(meta.get("low_confidence_threshold", LOW_CONFIDENCE_THRESHOLD)),
+            "ambiguity_margin": float(meta.get("ambiguity_margin_threshold", AMBIGUITY_MARGIN_THRESHOLD)),
+            "high_confidence": float(meta.get("high_confidence_threshold", HIGH_CONFIDENCE_THRESHOLD)),
+        },
+        "supported_crops": supported_crops,
     }
 
 
@@ -197,6 +393,38 @@ def build_conformal_prediction_set(
     return pred_set
 
 
+def _preprocess_pil(
+    rgb_img: Image.Image,
+    image_size: int,
+    mean: list,
+    std: list,
+    resize_shortest_edge: Optional[int] = None,
+) -> tuple:
+    """Resize/crop EXIF-corrected RGB leaf image and return normalized NCHW float32 tensor + exact cropped RGB."""
+    w, h = rgb_img.size
+    if resize_shortest_edge and min(w, h) > 0 and resize_shortest_edge >= image_size:
+        scale = float(resize_shortest_edge) / float(min(w, h))
+        resized_edge = rgb_img.resize(
+            (max(image_size, round(w * scale)), max(image_size, round(h * scale))),
+            Image.Resampling.BICUBIC,
+        )
+        rw, rh = resized_edge.size
+        left = max(0, (rw - image_size) // 2)
+        top = max(0, (rh - image_size) // 2)
+        analyzed_pil = resized_edge.crop((left, top, left + image_size, top + image_size))
+    else:
+        analyzed_pil = rgb_img.resize((image_size, image_size), Image.Resampling.BICUBIC)
+
+    analyzed_rgb = np.asarray(analyzed_pil, dtype=np.uint8)
+    arr = np.asarray(analyzed_pil, dtype=np.float32) / 255.0
+    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 1, 3)
+    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 1, 3)
+    normed = (arr - mean_arr) / std_arr
+    chw = np.transpose(normed, (2, 0, 1))
+    batched = np.expand_dims(chw, axis=0).astype(np.float32)
+    return batched, analyzed_rgb
+
+
 def _preprocess_image(
     image_path: str,
     image_size: int,
@@ -204,29 +432,14 @@ def _preprocess_image(
     std: list,
     resize_shortest_edge: Optional[int] = None,
 ) -> tuple:
-    pil_img = Image.open(image_path).convert("RGB")
-    orig_rgb = np.array(pil_img)
-    w, h = pil_img.size
-    if resize_shortest_edge and min(w, h) > 0 and resize_shortest_edge >= image_size:
-        scale = float(resize_shortest_edge) / float(min(w, h))
-        resized_edge = pil_img.resize((max(image_size, round(w * scale)), max(image_size, round(h * scale))), Image.Resampling.BICUBIC)
-        rw, rh = resized_edge.size
-        left = max(0, (rw - image_size) // 2)
-        top = max(0, (rh - image_size) // 2)
-        resized = resized_edge.crop((left, top, left + image_size, top + image_size))
-    else:
-        resized = pil_img.resize((image_size, image_size), Image.Resampling.BICUBIC)
-    arr = np.asarray(resized, dtype=np.float32) / 255.0
-    mean_arr = np.asarray(mean, dtype=np.float32).reshape(1, 1, 3)
-    std_arr = np.asarray(std, dtype=np.float32).reshape(1, 1, 3)
-    normed = (arr - mean_arr) / std_arr
-    chw = np.transpose(normed, (2, 0, 1))
-    batched = np.expand_dims(chw, axis=0).astype(np.float32)
-    return batched, orig_rgb
+    rgb_img, decode_err, _ = _open_clean_rgb(image_path)
+    if rgb_img is None:
+        raise ValueError((decode_err or {}).get("message", "Could not open image"))
+    return _preprocess_pil(rgb_img, image_size, mean, std, resize_shortest_edge)
 
 
 def _apply_jet_colormap(norm_map: np.ndarray) -> np.ndarray:
-    """Map [0, 1] float values to JET RGB uint8 colors using NumPy (avoids 138MB OpenCV dependency)."""
+    """Map [0, 1] float values to JET RGB colors in NumPy."""
     x = np.clip(np.asarray(norm_map, dtype=np.float32), 0.0, 1.0)
     r = np.clip(1.5 - np.abs(4.0 * x - 3.0), 0.0, 1.0)
     g = np.clip(1.5 - np.abs(4.0 * x - 2.0), 0.0, 1.0)
@@ -234,24 +447,20 @@ def _apply_jet_colormap(norm_map: np.ndarray) -> np.ndarray:
     return np.stack([r, g, b], axis=-1)
 
 
-def _render_heatmap_overlay(norm_map: np.ndarray, orig_rgb: np.ndarray) -> str:
-    """Resize normalized attention/sensitivity map and blend as a base64 PNG overlay."""
-    h, w = orig_rgb.shape[:2]
+def _render_heatmap_overlay(norm_map: np.ndarray, target_rgb: np.ndarray) -> str:
+    """Resize normalized map to exact target_rgb dimensions and blend as base64 PNG."""
+    h, w = target_rgb.shape[:2]
     map_uint8 = np.clip(np.asarray(norm_map, dtype=np.float32) * 255.0, 0, 255).astype(np.uint8)
     resized_pil = Image.fromarray(map_uint8, mode="L").resize((w, h), Image.Resampling.BICUBIC)
     resized_norm = np.asarray(resized_pil, dtype=np.float32) / 255.0
     colored_rgb = _apply_jet_colormap(resized_norm) * 255.0
 
-    blended = 0.55 * orig_rgb.astype(np.float32) + 0.45 * colored_rgb.astype(np.float32)
-    out_pil = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
-    buf = BytesIO()
-    out_pil.save(buf, format="PNG")
-    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
+    blended = 0.56 * target_rgb.astype(np.float32) + 0.44 * colored_rgb.astype(np.float32)
+    return _encode_rgb_png_data_url(blended)
 
 
-def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Optional[str]:
-    """Convert transformer attention tensor into a blended heatmap overlay data URL."""
+def _build_attention_overlay(attentions: Optional[np.ndarray], target_rgb: np.ndarray) -> Optional[str]:
+    """Convert transformer self-attention tensor (3D/4D token map) into a spatially aligned overlay."""
     if attentions is None:
         return None
     att = np.asarray(attentions, dtype=np.float32)
@@ -280,38 +489,53 @@ def _build_attention_overlay(attentions: np.ndarray, orig_rgb: np.ndarray) -> Op
     else:
         norm_map = np.zeros_like(patch_att)
 
-    return _render_heatmap_overlay(norm_map, orig_rgb)
+    return _render_heatmap_overlay(norm_map, target_rgb)
 
 
 def _build_occlusion_overlay(
     session,
     input_name: str,
     input_tensor: np.ndarray,
-    orig_rgb: np.ndarray,
+    analyzed_rgb: np.ndarray,
     target_idx: int,
     base_prob: float,
-    grid: int = 4,
+    grid: int = 6,
 ) -> Optional[str]:
-    """Compute a genuine coarse patch-occlusion sensitivity heatmap when ONNX does not output attentions."""
+    """Compute a batched, spatially aligned 6x6 patch-occlusion sensitivity map on the exact 224x224 input."""
     try:
         _, _, h_in, w_in = input_tensor.shape
         step_h = max(1, h_in // grid)
         step_w = max(1, w_in // grid)
-        sens = np.zeros((grid, grid), dtype=np.float32)
+        patches = []
+        coords = []
         for gy in range(grid):
             for gx in range(grid):
-                patched = input_tensor.copy()
-                y0, y1 = gy * step_h, min(h_in, (gy + 1) * step_h)
-                x0, x1 = gx * step_w, min(w_in, (gx + 1) * step_w)
-                patched[:, :, y0:y1, x0:x1] = 0.0
-                out = session.run(None, {input_name: patched})[0]
-                logits = np.asarray(out).squeeze().reshape(-1)
-                p = float(_softmax(logits)[target_idx])
-                sens[gy, gx] = max(0.0, base_prob - p)
+                patched = input_tensor[0].copy()
+                y0, y1 = gy * step_h, (h_in if gy == grid - 1 else (gy + 1) * step_h)
+                x0, x1 = gx * step_w, (w_in if gx == grid - 1 else (gx + 1) * step_w)
+                patched[:, y0:y1, x0:x1] = 0.0
+                patches.append(patched)
+                coords.append((gy, gx))
+
+        batch_arr = np.stack(patches, axis=0).astype(np.float32)
+        logits_batch = np.asarray(session.run(None, {input_name: batch_arr})[0])
+        if logits_batch.ndim == 1 or logits_batch.shape[0] != len(patches):
+            # Fallback for fixed batch-1 mock sessions in tests
+            rows = []
+            for p in patches:
+                out = np.asarray(session.run(None, {input_name: np.expand_dims(p, axis=0)})[0]).squeeze().reshape(-1)
+                rows.append(out)
+            logits_batch = np.stack(rows, axis=0)
+
+        sens = np.zeros((grid, grid), dtype=np.float32)
+        for idx, (gy, gx) in enumerate(coords):
+            p_occluded = float(_softmax(logits_batch[idx].reshape(-1))[target_idx])
+            sens[gy, gx] = max(0.0, base_prob - p_occluded)
+
         max_s = float(sens.max())
         min_s = float(sens.min())
         norm_map = (sens - min_s) / (max_s - min_s) if (max_s - min_s) > 1e-8 else np.zeros_like(sens)
-        return _render_heatmap_overlay(norm_map, orig_rgb)
+        return _render_heatmap_overlay(norm_map, analyzed_rgb)
     except Exception as exc:
         logger.debug("Occlusion overlay skipped: %s", exc)
         return None
@@ -320,7 +544,7 @@ def _build_occlusion_overlay(
 def _is_crop_compatible(registered_crop: str, predicted_crop: str) -> bool:
     reg = (registered_crop or "").strip().lower()
     pred = (predicted_crop or "").strip().lower()
-    if not reg or reg == "other":
+    if not reg or reg in ("other", "auto"):
         return True
     aliases = [
         ("apple", "apple"),
@@ -332,10 +556,11 @@ def _is_crop_compatible(registered_crop: str, predicted_crop: str) -> bool:
         ("orange", "orange"),
         ("citrus", "orange"),
         ("peach", "peach"),
-        ("pepper", "pepper"),
+        ("bell pepper", "pepper"),
+        ("bell_pepper", "pepper"),
+        ("pepper,_bell", "pepper"),
+        ("pepper_bell", "pepper"),
         ("capsicum", "pepper"),
-        ("chilli", "pepper"),
-        ("bell", "pepper"),
         ("potato", "potato"),
         ("raspberry", "raspberry"),
         ("rice", "rice"),
@@ -361,9 +586,13 @@ def diagnose_leaf_vit(
     original_filename: str = "",
     query_text: str = "",
 ) -> dict:
-    """Run ONNX ViT diagnosis with conformal prediction sets, OOD rejection, and attention overlay."""
+    """Run ONNX ViT diagnosis with EXIF/alpha preprocessing, OOD + margin checks, and aligned sensitivity map."""
     is_te = lang == "te"
+    lang_key = "te" if is_te else "en"
     onnx_path, meta_path = _get_model_paths()
+    meta = _load_metadata(meta_path)
+    catalog = _load_catalog()
+    supported_crops = get_supported_crops_summary(meta, catalog)
 
     if not os.path.exists(onnx_path):
         msg_en = (
@@ -373,7 +602,7 @@ def diagnose_leaf_vit(
         )
         msg_te = (
             "ViT ONNX మోడల్ ఫైల్ (models/vit_plant_disease.onnx) ఇంకా అందుబాటులో లేదు. "
-            "మోడల్‌ను శిక్షణ ఇచ్చి ఎగుమతి చేయడానికి 'python train_vit.py' నడపండి, లేదా CNN బేస్‌లైన్ ఎంపికకు మారండి."
+            "మోడల్‌ను ఎగుమతి చేయడానికి 'python train_vit.py' నడపండి, లేదా CNN బేస్‌లైన్ ఎంపికకు మారండి."
         )
         return {
             "model_ready": False,
@@ -382,60 +611,115 @@ def diagnose_leaf_vit(
             "crop_name": None,
             "disease_label": None,
             "confidence": None,
+            "confidence_metrics": None,
+            "image_quality": None,
+            "supported_crops": supported_crops,
+            "top_predictions": [],
             "prediction_set": [],
             "prediction_set_size": 0,
             "ood_rejected": False,
             "consult_officer": True,
             "diagnosis_message": msg_te if is_te else msg_en,
-            "symptoms": msg_te if is_te else msg_en,
+            "uncertainty_reasons": [msg_te if is_te else msg_en],
+            "symptoms": "—",
             "causes": "—",
+            "favorable_conditions": "—",
+            "immediate_actions": "—",
             "treatment": "—",
             "organic_solution": "—",
             "chemical_solution": "—",
             "preventive_measures": "—",
             "advisory_text": msg_te if is_te else msg_en,
             "attention_map_url": None,
+            "analyzed_image_url": None,
             "attention_map_available": False,
+            "explanation_method": "none",
+            "explanation_note": "",
         }
 
-    image_issue = _validate_image(image_path)
-    if image_issue:
-        msg_en = image_issue["message"]
-        msg_te = "⚠️ స్పష్టమైన మొక్క ఆకు గుర్తించబడలేదు. దయచేసి ప్రభావితమైన ఆకు యొక్క స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి."
+    rgb_img, decode_err, base_info = _open_clean_rgb(image_path)
+    if decode_err:
         return {
             "model_ready": True,
-            "model_used": "ViT (ONNX)",
-            "diagnosis_state": image_issue["state"],
+            "model_used": meta.get("architecture", "ViT (ONNX)"),
+            "diagnosis_state": "invalid",
+            "error_code": decode_err.get("error_code", "INVALID_IMAGE"),
             "crop_name": None,
             "disease_label": None,
-            "confidence": 0.0,
+            "confidence": None,
+            "confidence_metrics": None,
+            "image_quality": base_info,
+            "supported_crops": supported_crops,
+            "top_predictions": [],
             "prediction_set": [],
             "prediction_set_size": 0,
             "ood_rejected": True,
             "consult_officer": True,
-            "diagnosis_message": msg_te if is_te else msg_en,
-            "symptoms": msg_te if is_te else msg_en,
+            "diagnosis_message": decode_err.get("message_te" if is_te else "message"),
+            "uncertainty_reasons": [decode_err.get("message_te" if is_te else "message")],
+            "symptoms": "—",
             "causes": "—",
+            "favorable_conditions": "—",
+            "immediate_actions": "—",
             "treatment": "—",
             "organic_solution": "—",
             "chemical_solution": "—",
             "preventive_measures": "—",
-            "advisory_text": msg_te if is_te else msg_en,
+            "advisory_text": decode_err.get("message_te" if is_te else "message"),
             "attention_map_url": None,
+            "analyzed_image_url": None,
             "attention_map_available": False,
+            "explanation_method": "none",
+            "explanation_note": "",
         }
 
-    meta = _load_metadata(meta_path)
+    quality_err, quality_info = _assess_image_quality(rgb_img, base_info)
+    if quality_err:
+        msg = quality_err.get("message_te" if is_te else "message")
+        return {
+            "model_ready": True,
+            "model_used": meta.get("architecture", "ViT (ONNX)"),
+            "diagnosis_state": "invalid",
+            "error_code": quality_err.get("error_code", "QUALITY_REJECTED"),
+            "crop_name": None,
+            "disease_label": None,
+            "confidence": None,
+            "confidence_metrics": None,
+            "image_quality": quality_info,
+            "supported_crops": supported_crops,
+            "top_predictions": [],
+            "prediction_set": [],
+            "prediction_set_size": 0,
+            "ood_rejected": True,
+            "consult_officer": True,
+            "diagnosis_message": msg,
+            "uncertainty_reasons": [msg],
+            "symptoms": "—",
+            "causes": "—",
+            "favorable_conditions": "—",
+            "immediate_actions": "—",
+            "treatment": "—",
+            "organic_solution": "—",
+            "chemical_solution": "—",
+            "preventive_measures": "—",
+            "advisory_text": msg,
+            "attention_map_url": None,
+            "analyzed_image_url": None,
+            "attention_map_available": False,
+            "explanation_method": "none",
+            "explanation_note": "",
+        }
+
     image_size = int(meta.get("image_size", 224))
     mean = meta.get("mean", [0.485, 0.456, 0.406])
     std = meta.get("std", [0.229, 0.224, 0.225])
     arch_label = meta.get("architecture", "ViT (DeiT-Tiny ONNX)")
+    shortest_edge = meta.get("resize_shortest_edge")
 
     session = _get_session(onnx_path)
     input_name = session.get_inputs()[0].name
-    shortest_edge = meta.get("resize_shortest_edge")
-    input_tensor, orig_rgb = _preprocess_image(
-        image_path,
+    input_tensor, analyzed_rgb = _preprocess_pil(
+        rgb_img,
         image_size,
         mean,
         std,
@@ -449,75 +733,40 @@ def diagnose_leaf_vit(
     probs = _softmax(logits)
     energy_score = _energy_score(logits)
 
+    num_cls = max(len(probs), 2)
+    norm_entropy = float(-np.sum(probs * np.log(np.clip(probs, 1e-12, 1.0))) / math.log(num_cls))
+
     attentions = outputs[1] if len(outputs) > 1 else None
     top_indices = np.argsort(probs)[::-1][:3]
     best_idx = int(top_indices[0])
     best_prob = float(probs[best_idx])
-    attention_map_url = _build_attention_overlay(attentions, orig_rgb)
-    if attention_map_url is None:
-        attention_map_url = _build_occlusion_overlay(
-            session, input_name, input_tensor, orig_rgb, best_idx, best_prob
-        )
+    second_prob = float(probs[int(top_indices[1])]) if len(top_indices) > 1 else 0.0
+    margin = best_prob - second_prob
 
-    catalog = _load_catalog()
     idx_to_catalog = meta.get("idx_to_catalog_id")
     raw_mapped = idx_to_catalog.get(str(best_idx)) if isinstance(idx_to_catalog, dict) else str(best_idx)
     catalog_key = str(raw_mapped) if raw_mapped is not None else ""
     entry = catalog.get(catalog_key) if catalog_key else None
 
     invalid_indices = {int(x) for x in (meta.get("invalid_class_indices") or [])}
-    is_invalid_cls = best_idx in invalid_indices or (isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog and raw_mapped is None)
+    is_invalid_cls = best_idx in invalid_indices or (
+        isinstance(idx_to_catalog, dict) and str(best_idx) in idx_to_catalog and raw_mapped is None
+    )
 
     conformal_prob_thr = meta.get("conformal_prob_threshold")
     prediction_set = build_conformal_prediction_set(probs, conformal_prob_thr, catalog, idx_to_catalog, is_te)
 
-    ood_msp_thr = meta.get("ood_msp_threshold")
+    ood_msp_thr = float(meta.get("ood_msp_threshold", DEFAULT_OOD_MSP_THRESHOLD))
+    low_conf_thr = float(meta.get("low_confidence_threshold", LOW_CONFIDENCE_THRESHOLD))
+    margin_thr = float(meta.get("ambiguity_margin_threshold", AMBIGUITY_MARGIN_THRESHOLD))
+    high_conf_thr = float(meta.get("high_confidence_threshold", HIGH_CONFIDENCE_THRESHOLD))
     ood_energy_thr = meta.get("ood_energy_threshold")
+
     ood_rejected = bool(is_invalid_cls)
-    if ood_msp_thr is not None and best_prob < float(ood_msp_thr):
+    if best_prob < ood_msp_thr:
         ood_rejected = True
     if ood_energy_thr is not None and energy_score > float(ood_energy_thr):
         ood_rejected = True
-
-    if is_invalid_cls or not entry:
-        msg_en = (
-            "Not sure — image does not resemble a supported crop leaf. Please upload a clear leaf close-up or consult an agricultural officer (RSK)."
-            if is_invalid_cls else
-            "Not sure — unsupported class index detected. Please consult a local agricultural officer (RSK)."
-        )
-        msg_te = "నమ్మకంగా గుర్తించలేకపోయాము — దయచేసి స్పష్టమైన ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి లేదా సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
-        return {
-            "model_ready": True,
-            "model_used": arch_label,
-            "diagnosis_state": "ood_rejected" if is_invalid_cls else "uncertain",
-            "crop_name": None,
-            "disease_label": None,
-            "confidence": best_prob,
-            "energy_score": round(energy_score, 4),
-            "prediction_set": prediction_set,
-            "prediction_set_size": len(prediction_set),
-            "target_coverage": meta.get("target_coverage"),
-            "ood_rejected": True,
-            "consult_officer": True,
-            "diagnosis_message": msg_te if is_te else msg_en,
-            "symptoms": msg_te if is_te else msg_en,
-            "causes": "—",
-            "treatment": "—",
-            "organic_solution": "—",
-            "chemical_solution": "—",
-            "preventive_measures": "—",
-            "advisory_text": msg_te if is_te else msg_en,
-            "attention_map_url": attention_map_url,
-            "attention_map_available": bool(attention_map_url),
-        }
-
-    predicted_crop_en = entry["crop"]["en"]
-    hint_text = f"{registered_crop} {query_text} {original_filename}".lower()
-    is_chilli_hint = any(k in hint_text for k in ("chilli", "chili", "pepper", "capsicum", "mirapa", "మిరప"))
-    is_chilli_leaf_curl = catalog_key == "35" and is_chilli_hint
-
-    crop_match = True if is_chilli_leaf_curl else _is_crop_compatible(registered_crop, predicted_crop_en)
-    is_low_conf = best_prob < LOW_CONFIDENCE_THRESHOLD
 
     top_predictions = []
     for idx in top_indices:
@@ -528,39 +777,122 @@ def diagnose_leaf_vit(
         c_item = catalog.get(k, {})
         top_predictions.append(
             {
-                "crop": c_item.get("crop", {}).get("te" if is_te else "en", "Unknown"),
-                "disease": c_item.get("disease", {}).get("te" if is_te else "en", f"Class {int(idx)}"),
+                "class_idx": int(idx),
+                "catalog_id": k,
+                "crop": c_item.get("crop", {}).get(lang_key, "Unknown"),
+                "crop_en": c_item.get("crop", {}).get("en", "Unknown"),
+                "disease": c_item.get("disease", {}).get(lang_key, f"Class {int(idx)}"),
+                "probability": round(float(probs[int(idx)]), 4),
                 "confidence": round(float(probs[int(idx)]), 4),
             }
         )
 
-    if ood_rejected or is_low_conf or not crop_match:
-        if not crop_match and registered_crop:
-            msg_en = (
-                f"Not sure — ViT detected {predicted_crop_en}, which does not match your registered crop "
-                f"'{registered_crop}'. Please consult an agricultural officer (RSK)."
-            )
-            msg_te = (
-                f"నమ్మకంగా నిర్ధారించలేకపోయాము — చిత్రం {entry['crop']['te']} ఆకుగా గుర్తించబడింది, "
-                f"కానీ మీ నమోదిత పంట '{registered_crop}'. దయచేసి వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
-            )
-        elif ood_rejected:
-            msg_en = (
-                "Not sure (out-of-distribution / unfamiliar disease or leaf pattern). "
-                "Please consult an agricultural officer (RSK) before applying chemicals."
-            )
-            msg_te = (
-                "నమ్మకంగా గుర్తించలేకపోయాము (కొత్త లేదా తెలియని ఆకు నమూనా). "
-                "మందులు వేసే ముందు దయచేసి వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
-            )
-        else:
-            msg_en = (
-                "Not sure (low confidence). Please upload a clear leaf close-up or consult an agricultural officer (RSK)."
-            )
-            msg_te = (
-                "నమ్మకంగా గుర్తించలేకపోయాము (తక్కువ నమ్మక స్థాయి). దయచేసి స్పష్టమైన ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి లేదా వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
-            )
+    confidence_metrics = {
+        "softmax_probability": round(best_prob, 4),
+        "margin": round(margin, 4),
+        "normalized_entropy": round(norm_entropy, 4),
+        "energy_score": round(energy_score, 4),
+        "calibrated": bool(conformal_prob_thr is not None),
+        "thresholds": {
+            "ood_msp": ood_msp_thr,
+            "low_confidence": low_conf_thr,
+            "ambiguity_margin": margin_thr,
+            "high_confidence": high_conf_thr,
+        },
+        "note": (
+            "Softmax probability is a relative model score, not a calibrated real-world diagnostic guarantee."
+            if not is_te else
+            "సాఫ్ట్‌మ్యాక్స్ సంభావ్యత మోడల్ స్కోరు మాత్రమే — ఇది ఖచ్చితమైన నిజ జీవిత హామీ కాదు."
+        ),
+    }
 
+    analyzed_image_url = _encode_rgb_png_data_url(analyzed_rgb)
+
+    if is_invalid_cls or not entry:
+        msg_en = (
+            "Not sure — image could not be matched to any supported PlantVillage crop leaf class. "
+            "Please check if the crop is among the 14 supported crops or consult an agricultural officer (RSK)."
+        )
+        msg_te = (
+            "నమ్మకంగా గుర్తించలేకపోయాము — చిత్రం మద్దతు ఉన్న 14 PlantVillage పంట తరగతులలో దేనికీ సరిపోలలేదు. "
+            "దయచేసి సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+        )
+        return {
+            "model_ready": True,
+            "model_used": arch_label,
+            "diagnosis_state": "ood_rejected" if is_invalid_cls else "uncertain",
+            "crop_name": None,
+            "disease_label": None,
+            "confidence": best_prob,
+            "confidence_metrics": confidence_metrics,
+            "image_quality": quality_info,
+            "supported_crops": supported_crops,
+            "energy_score": round(energy_score, 4),
+            "prediction_set": prediction_set,
+            "prediction_set_size": len(prediction_set),
+            "target_coverage": meta.get("target_coverage"),
+            "ood_rejected": True,
+            "consult_officer": True,
+            "diagnosis_message": msg_te if is_te else msg_en,
+            "uncertainty_reasons": [msg_te if is_te else msg_en],
+            "symptoms": "—",
+            "causes": "—",
+            "favorable_conditions": "—",
+            "immediate_actions": "—",
+            "treatment": "—",
+            "organic_solution": "—",
+            "chemical_solution": "—",
+            "preventive_measures": "—",
+            "advisory_text": msg_te if is_te else msg_en,
+            "attention_map_url": None,
+            "analyzed_image_url": analyzed_image_url,
+            "attention_map_available": False,
+            "explanation_method": "suppressed_ood",
+            "explanation_note": (
+                "Visual attribution overlay is suppressed because this image was rejected as out-of-distribution."
+                if not is_te else
+                "ఈ చిత్రం OOD గా తిరస్కరించబడినందున విజువల్ మ్యాప్ చూపబడలేదు."
+            ),
+            "top_predictions": top_predictions,
+        }
+
+    predicted_crop_en = entry["crop"]["en"]
+    crop_match = _is_crop_compatible(registered_crop, predicted_crop_en)
+    is_low_conf = best_prob < low_conf_thr
+    is_ambiguous = (margin < margin_thr) and (best_prob < high_conf_thr)
+
+    uncertainty_reasons: List[str] = []
+    if ood_rejected:
+        uncertainty_reasons.append(
+            f"Peak probability ({best_prob*100:.1f}%) is below the out-of-distribution cutoff ({ood_msp_thr*100:.0f}%), suggesting an unfamiliar crop/plant part (e.g. Cotton, Rice, or non-leaf object)."
+            if not is_te else
+            f"గరిష్ట సంభావ్యత ({best_prob*100:.1f}%) OOD పరిమితి ({ood_msp_thr*100:.0f}%) కంటే తక్కువగా ఉంది — ఇది శిక్షణ పొందిన పంట లేదా ఆకు నమూనా కాకపోవచ్చు."
+        )
+    elif is_low_conf:
+        uncertainty_reasons.append(
+            f"Model probability ({best_prob*100:.1f}%) is below the diagnostic threshold ({low_conf_thr*100:.0f}%)."
+            if not is_te else
+            f"మోడల్ సంభావ్యత ({best_prob*100:.1f}%) కనీస నిర్ధారణ పరిమితి ({low_conf_thr*100:.0f}%) కంటే తక్కువగా ఉంది."
+        )
+    if is_ambiguous and top_predictions and len(top_predictions) >= 2:
+        uncertainty_reasons.append(
+            f"Top candidates are too close ({top_predictions[0]['disease']} vs {top_predictions[1]['disease']}, margin {margin*100:.1f}% < {margin_thr*100:.0f}%)."
+            if not is_te else
+            f"మొదటి రెండు అంచనాలు చాలా దగ్గరగా ఉన్నాయి (వ్యత్యాసం {margin*100:.1f}% < {margin_thr*100:.0f}%)."
+        )
+    if not crop_match and registered_crop:
+        uncertainty_reasons.append(
+            f"Model predicted {predicted_crop_en}, which does not match your selected/registered crop '{registered_crop}'. Note: PlantVillage Bell Pepper classes do NOT cover Chilli Leaf Curl Virus."
+            if not is_te else
+            f"మోడల్ అంచనా ({entry['crop']['te']}) మీరు ఎంచుకున్న పంట '{registered_crop}' తో సరిపోలలేదు."
+        )
+
+    if ood_rejected or is_low_conf or is_ambiguous or not crop_match:
+        consult_suffix = (
+            " దయచేసి సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+            if is_te else
+            " Please consult an agricultural officer (RSK)."
+        )
         return {
             "model_ready": True,
             "model_used": arch_label,
@@ -568,76 +900,111 @@ def diagnose_leaf_vit(
             "crop_name": None,
             "disease_label": None,
             "confidence": best_prob,
+            "confidence_metrics": confidence_metrics,
+            "image_quality": quality_info,
+            "supported_crops": supported_crops,
             "energy_score": round(energy_score, 4),
             "prediction_set": prediction_set,
             "prediction_set_size": len(prediction_set),
             "target_coverage": meta.get("target_coverage"),
             "ood_rejected": ood_rejected,
+            "crop_mismatch": not crop_match,
             "consult_officer": True,
-            "diagnosis_message": msg_te if is_te else msg_en,
-            "symptoms": msg_te if is_te else msg_en,
+            "diagnosis_message": (" ".join(uncertainty_reasons) + consult_suffix).strip(),
+            "uncertainty_reasons": uncertainty_reasons,
+            "symptoms": "—",
             "causes": "—",
+            "favorable_conditions": "—",
+            "immediate_actions": "—",
             "treatment": "—",
             "organic_solution": "—",
             "chemical_solution": "—",
             "preventive_measures": "—",
-            "advisory_text": msg_te if is_te else msg_en,
-            "attention_map_url": attention_map_url,
-            "attention_map_available": bool(attention_map_url),
+            "advisory_text": (
+                "No chemical or biological treatment is recommended when identification is uncertain. Please consult your local Rythu Seva Kendra (RSK) / Agricultural Officer with a clear leaf photo."
+                if not is_te else
+                "వ్యాధి నిర్ధారణ ఖచ్చితంగా లేనందున ఎటువంటి మందుల సిఫార్సు ఇవ్వబడలేదు. దయచేసి స్పష్టమైన ఆకు ఫోటోతో మీ సమీప రైతు సేవా కేంద్రం (RSK) అధికారిని సంప్రదించండి."
+            ),
+            "attention_map_url": None,
+            "analyzed_image_url": analyzed_image_url,
+            "attention_map_available": False,
+            "explanation_method": "suppressed_uncertain",
+            "explanation_note": (
+                "Sensitivity overlay is hidden when identification is uncertain or out-of-distribution to avoid misleading lesion highlights."
+                if not is_te else
+                "అంచనా అనిశ్చితంగా లేదా OOD గా ఉన్నప్పుడు తప్పుదారి పట్టించకుండా హీట్‌మ్యాప్ నిలిపివేయబడింది."
+            ),
             "top_predictions": top_predictions,
         }
 
-    diag_state = "high" if best_prob >= HIGH_CONFIDENCE_THRESHOLD else "moderate"
-    lang_key = "te" if is_te else "en"
-    if is_chilli_leaf_curl:
-        crop_display = "మిరప (Chilli / Pepper)" if is_te else "Chilli / Pepper"
-        disease_display = (
-            "మిరప — ఆకు ముడత తెగులు (Chilli Leaf Curl Disease)"
-            if is_te
-            else "Chilli — Leaf Curl Disease (Begomovirus)"
+    # Confident or Moderate in-domain prediction -> compute aligned visualization
+    attention_map_url = _build_attention_overlay(attentions, analyzed_rgb)
+    explanation_method = "self_attention"
+    if attention_map_url is None:
+        attention_map_url = _build_occlusion_overlay(
+            session, input_name, input_tensor, analyzed_rgb, best_idx, best_prob, grid=6
         )
-        diag_msg = (
-            "ఆకు ముడత (Begomovirus Leaf Curl) లక్షణాలు గుర్తించబడ్డాయి; మీ మిరప పంట కోసం సిఫార్సులు ఇవ్వబడ్డాయి."
-            if is_te
-            else "Begomovirus Leaf Curl symptoms detected and adapted for your Chilli/Pepper crop (whitefly vector management applies; confirm with local RSK)."
+        explanation_method = "patch_occlusion_sensitivity" if attention_map_url else "none"
+
+    explanation_note = (
+        (
+            "Self-attention map from the ViT layer (explanatory aid only — does not prove causal diagnosis)."
+            if explanation_method == "self_attention" else
+            "6x6 patch occlusion sensitivity map showing regions of the 224x224 crop that altered the model's score most (explanatory aid only — not proof of causal diagnosis)."
         )
-    else:
-        crop_display = entry["crop"][lang_key]
-        disease_display = entry["disease"][lang_key]
-        if catalog_key == "35":
-            diag_msg = (
-                "టొమాటో ఆకు ముడత (Begomovirus Leaf Curl) గుర్తించబడింది. ఇది మిరప ఆకు ముడత తెగులు (Chilli Leaf Curl) తో సమాన లక్షణాలను కలిగి ఉంటుంది."
-                if is_te
-                else "Detected Leaf Curl Virus (PlantVillage Tomato Yellow Leaf Curl class — visually shares upward leaf curling & whitefly Begomovirus symptoms with Chilli Leaf Curl Disease)."
-            )
-        else:
-            diag_msg = (
-                ("సాధ్యమైన తెగులు మాత్రమే — నిర్ధారణ కోసం స్పష్టమైన చిత్రాన్ని అప్‌లోడ్ చేయండి." if is_te else "Possible disease only. Upload a clearer close-up to confirm.")
-                if diag_state == "moderate" else ""
-            )
+        if not is_te else
+        (
+            "ViT అటెన్షన్ మ్యాప్ (అవగాహన సహాయం మాత్రమే — ఖచ్చితమైన వ్యాధి నిర్ధారణకు రుజువు కాదు)."
+            if explanation_method == "self_attention" else
+            "224x224 చిత్రంలో మోడల్ స్కోరుపై ఎక్కువ ప్రభావం చూపిన భాగాలను చూపే 6x6 ప్యాచ్ సెన్సిటివిటీ మ్యాప్ (సహాయం మాత్రమే)."
+        )
+    )
+
+    diag_state = "high" if (best_prob >= high_conf_thr and margin >= 0.20) else "moderate"
+    diag_msg = (
+        (
+            "శాతం మధ్యస్థంగా ఉన్నందున సాధ్యమైన తెగులుగా భావించండి. రసాయన మందులు వాడే ముందు స్పష్టమైన ఫోటో లేదా RSK అధికారి నిర్ధారణ తీసుకోండి."
+            if is_te else
+            "Moderate confidence match only — confirm symptoms closely or check with a local RSK officer before applying treatments."
+        )
+        if diag_state == "moderate" else ""
+    )
+
     return {
         "model_ready": True,
         "model_used": arch_label,
         "diagnosis_state": diag_state,
-        "crop_name": crop_display,
-        "disease_label": disease_display,
+        "crop_name": entry["crop"][lang_key],
+        "disease_label": entry["disease"][lang_key],
+        "is_healthy": bool(entry.get("is_healthy", "healthy" in entry["disease"]["en"].lower())),
         "severity": entry.get("severity", {}).get(lang_key, ""),
         "confidence": best_prob,
+        "confidence_metrics": confidence_metrics,
+        "image_quality": quality_info,
+        "supported_crops": supported_crops,
         "energy_score": round(energy_score, 4),
         "prediction_set": prediction_set,
         "prediction_set_size": len(prediction_set),
         "target_coverage": meta.get("target_coverage"),
         "ood_rejected": False,
-        "consult_officer": len(prediction_set) > 2,
+        "crop_mismatch": False,
+        "consult_officer": diag_state == "moderate" or len(prediction_set) > 2,
         "diagnosis_message": diag_msg,
+        "uncertainty_reasons": [diag_msg] if diag_msg else [],
         "symptoms": entry["symptoms"][lang_key],
         "causes": entry["causes"][lang_key],
+        "favorable_conditions": (entry.get("favorable_conditions") or {}).get(lang_key, "—"),
+        "immediate_actions": (entry.get("immediate_actions") or {}).get(lang_key, "—"),
         "treatment": entry["treatment"][lang_key],
         "organic_solution": entry["organic_solution"][lang_key],
         "chemical_solution": entry["chemical_solution"][lang_key],
         "preventive_measures": entry["preventive_measures"][lang_key],
         "advisory_text": entry["advisory_text"][lang_key],
+        "treatment_source": entry.get("treatment_source", "PlantVillage extension template"),
         "attention_map_url": attention_map_url,
+        "analyzed_image_url": analyzed_image_url,
         "attention_map_available": bool(attention_map_url),
+        "explanation_method": explanation_method,
+        "explanation_note": explanation_note,
         "top_predictions": top_predictions,
     }

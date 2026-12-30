@@ -16,6 +16,10 @@
     0.225
   ],
   "ood_msp_threshold": 0.45,
+  "low_confidence_threshold": 0.55,
+  "high_confidence_threshold": 0.85,
+  "ambiguity_margin_threshold": 0.12,
+  "supported_crops_note": "Trained strictly on the 38 PlantVillage classes (14 crops: Apple, Blueberry, Cherry, Corn/Maize, Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, Tomato). Crops such as Cotton, Rice, Wheat, Groundnut, and Chilli Leaf Curl Virus are NOT supported by these weights.",
   "idx_to_catalog_id": {
     "0": "0",
     "1": "1",
@@ -56,5 +60,5 @@
     "36": "36",
     "37": "37"
   },
-  "note": "Exact 38 PlantVillage classes matching api/disease_catalog.json indices 0..37. Note: Lab-trained PlantVillage weights; Chilli Leaf Curl shares Begomovirus symptoms with class 35."
+  "note": "Exact 38 PlantVillage classes matching api/disease_catalog.json indices 0..37. Lab-trained PlantVillage weights only; outputs are strictly restricted to those 38 classes."
 }

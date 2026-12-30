@@ -787,41 +787,48 @@
 
             <!-- Model Toggle: ViT (ONNX) vs CNN Baseline (TF.js) -->
             <div class="doctor-model-toggle" style="display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:10px; background:var(--bg-primary); border:1px solid var(--border-color);">
-              <label for="doctorModelSelect" data-translate-key="doctor_model_label" style="font-size:12px; font-weight:700; color:var(--text-main);">Diagnostic Model</label>
+              <span data-translate-key="doctor_model_label" style="font-size:12px; font-weight:700; color:var(--text-main);">Diagnostic Model</span>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" id="modelToggleVitBtn" class="btn primary-btn" data-model="vit" style="padding:8px 12px; font-size:12px; flex:1; justify-content:center;">
-                  <i class="fa-solid fa-eye"></i> <span data-translate-key="model_vit_btn">ViT (ONNX + Attention)</span>
+                  <i class="fa-solid fa-eye"></i> <span data-translate-key="model_vit_btn">ViT (ONNX + Sensitivity Map)</span>
                 </button>
                 <button type="button" id="modelToggleCnnBtn" class="btn secondary-btn" data-model="cnn" style="padding:8px 12px; font-size:12px; flex:1; justify-content:center;">
                   <i class="fa-solid fa-microchip"></i> <span data-translate-key="model_cnn_btn">CNN Baseline (Browser TF.js)</span>
                 </button>
               </div>
               <div id="vitAvailabilityBanner" style="display:none; padding:8px 10px; border-radius:6px; font-size:11px; background:rgba(245,158,11,0.12); color:var(--text-main); border:1px solid rgba(245,158,11,0.35);"></div>
-              <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+              <div id="doctorStatusNote" style="font-size:11px; color:var(--text-muted); line-height:1.4;">Trained on 38 PlantVillage leaf classes (14 crops: Tomato, Potato, Corn/Maize, Bell Pepper, Apple, Grape, etc.). Cotton, Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in this trained label set.</div>
+              <div style="display:flex; align-items:center; gap:8px; margin-top:2px; flex-wrap:wrap;">
                 <label for="doctorTargetCrop" style="font-size:11px; font-weight:600; color:var(--text-muted);">Leaf Crop Validation:</label>
                 <select id="doctorTargetCrop" style="flex:1; min-width:180px; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
-                  <option value="auto" selected>Auto-detect Any Supported Leaf (Tomato, Chilli/Pepper, Potato, Corn, Apple, Grape...)</option>
-                  <option value="profile">Match Profile Crop (strict check against profile)</option>
-                  <option value="Pepper">Strict: Chilli / Pepper</option>
+                  <option value="auto" selected>Auto-detect Supported Leaf (14 PlantVillage Crops)</option>
+                  <option value="profile">Match Profile Crop (strict check when supported)</option>
                   <option value="Tomato">Strict: Tomato</option>
                   <option value="Potato">Strict: Potato</option>
-                  <option value="Maize">Strict: Maize / Corn</option>
+                  <option value="Corn">Strict: Corn / Maize</option>
+                  <option value="Pepper_bell">Strict: Bell Pepper (Bacterial Spot / Healthy only)</option>
                   <option value="Apple">Strict: Apple</option>
                   <option value="Grape">Strict: Grape</option>
+                  <option value="Orange">Strict: Orange</option>
+                  <option value="Peach">Strict: Peach</option>
+                  <option value="Cherry">Strict: Cherry</option>
+                  <option value="Strawberry">Strict: Strawberry</option>
+                  <option value="Squash">Strict: Squash</option>
                 </select>
               </div>
             </div>
             
             <!-- File Upload -->
-            <div class="upload-zone" onclick="document.getElementById('leafImageInput').click();">
+            <div class="upload-zone" id="leafUploadZone" onclick="document.getElementById('leafImageInput').click();">
               <div id="leafPreviewWrap" style="display:none; margin-bottom:8px;">
                 <img id="leafPreviewImg" alt="Selected leaf preview" class="leaf-preview-img" />
               </div>
               <i class="fa-solid fa-cloud-arrow-up"></i>
-              <p data-translate-key="click_to_upload">Click here to upload leaf photo</p>
+              <p data-translate-key="click_to_upload">Click here to upload leaf photo (JPG, PNG, WEBP, max 10 MB)</p>
               <span id="uploadFileName" data-translate-key="no_file_selected">No file selected</span>
-              <input type="file" id="leafImageInput" accept="image/*" style="display:none;" />
+              <input type="file" id="leafImageInput" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none;" />
             </div>
+            <div id="doctorFileFeedback" style="display:none; padding:8px 10px; border-radius:8px; font-size:12px; line-height:1.4;"></div>
             
             <!-- Voice Record -->
             <div class="voice-query-box">

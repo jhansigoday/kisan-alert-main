@@ -29,8 +29,8 @@
       "te": "రాగి లేదా సల్ఫర్ శిలీంద్ర సంహారిణులను పిచికారీ చేయండి, రాలిన ఆకులను నాశనం చేయండి."
     },
     "chemical_solution": {
-      "en": "Apply Myclobutanil or Captan at tight cluster stage.",
-      "te": "మైక్లోబుటానిల్ లేదా క్యాప్టన్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Plant scab-resistant cultivars and prune trees for better air ventilation.",
@@ -39,6 +39,16 @@
     "advisory_text": {
       "en": "Scab infects apple leaves during wet springs. Early treatment prevents crop loss.",
       "te": "తడి వసంతకాలంలో ఆపిల్ ఆకులకు స్కాబ్ సోకుతుంది. ముందస్తు నివారణ ఉత్తమం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "1": {
@@ -71,8 +81,8 @@
       "te": "శీతాకాలంలో సోకిన కొమ్మలను కత్తిరించి నాశనం చేయండి."
     },
     "chemical_solution": {
-      "en": "Apply Thiophanate-methyl or Captan from pink stage onwards.",
-      "te": "థియోఫానేట్-మిథైల్ లేదా క్యాప్టన్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Remove mummified fruit from trees and control insect damage to prevent entry.",
@@ -81,6 +91,16 @@
     "advisory_text": {
       "en": "Pruning out dead wood is critical to control black rot spores.",
       "te": "నల్ల కుళ్ళు తెగులు నివారణకు ఎండిన కొమ్మలను తీసివేయడం చాలా ముఖ్యం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "2": {
@@ -113,8 +133,8 @@
       "te": "దగ్గరలోని జూనిపర్ చెట్లను తొలగించండి. రాగి సోప్ ద్రావణం పిచికారీ చేయండి."
     },
     "chemical_solution": {
-      "en": "Spray Myclobutanil at bud break and every 10 days.",
-      "te": "మైక్లోబుటానిల్ రసాయన మందులను మొగ్గ దశలో పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Grow rust-resistant apple cultivars like Liberty or Redfree.",
@@ -123,6 +143,16 @@
     "advisory_text": {
       "en": "Rust requires two hosts to complete its life cycle. Breaking the chain is effective.",
       "te": "రస్ట్ తెగులు వ్యాప్తికి రెండు రకాల మొక్కలు అవసరం. గొలుసును తెంచడం మేలు చేస్తుంది."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "3": {
@@ -155,8 +185,8 @@
       "te": "చికిత్స అవసరం లేదు. సేంద్రీయ ఎరువులు వేయండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Maintain regular weeding, balanced watering, and soil health monitoring.",
@@ -165,6 +195,16 @@
     "advisory_text": {
       "en": "Your apple crop is in excellent health. Continue routine farming operations.",
       "te": "మీ ఆపిల్ పంట చాలా ఆరోగ్యంగా ఉంది. సాధారణ పద్ధతులు కొనసాగించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "4": {
@@ -197,8 +237,8 @@
       "te": "చికిత్స అవసరం లేదు. మట్టి ఆమ్లత్వం కోసం పైన్ ఆకులను వాడండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Test soil pH annually to keep it acidic for blueberries.",
@@ -207,6 +247,16 @@
     "advisory_text": {
       "en": "Blueberry leaves show good health. Keep soil moist and acidic.",
       "te": "పంట ఆరోగ్యంగా ఉంది. మట్టి తేమ మరియు ఆమ్లత్వాన్ని కాపాడండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "5": {
@@ -239,8 +289,8 @@
       "te": "సల్ఫర్ లేదా వేప నూనె పిచికారీ చేయండి. ఆకులపై నీరు పడకుండా చూడండి."
     },
     "chemical_solution": {
-      "en": "Apply Myclobutanil or Triadimefon at first sign.",
-      "te": "మైక్లోబుటానిల్ లేదా ట్రయాడిమెఫాన్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Prune inside branches to improve air flow and sunlight penetration.",
@@ -249,6 +299,16 @@
     "advisory_text": {
       "en": "Powdery mildew stunts young shoots. Early pruning increases sunlight inside the canopy.",
       "te": "బూడిద తెగులు లేత కొమ్మలను దెబ్బతీస్తుంది. తగినంత గాలి తగిలేలా చూడండి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Warm days, cool nights, and shaded/dense canopies without direct sunlight promote powdery mildew.",
+      "te": "పొడి వెచ్చని పగలు, చల్లని రాత్రులు మరియు దట్టమైన నీడ బూడిద తెగులుకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "6": {
@@ -281,8 +341,8 @@
       "te": "ఏమీ అవసరం లేదు. మట్టి తేమను కాపాడండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Prune during winter dormancy to promote healthy growth in spring.",
@@ -291,6 +351,16 @@
     "advisory_text": {
       "en": "Your cherry tree is healthy. Keep watering during dry summer spells.",
       "te": "చెర్రీ పంట ఆరోగ్యంగా ఉంది. వేసవిలో తగినంత నీరు అందించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "7": {
@@ -323,8 +393,8 @@
       "te": "పంట వ్యర్థాలను దున్నేయండి, వచ్చే కాలంలో సోయాబీన్ పంటతో మార్పిడి చేయండి."
     },
     "chemical_solution": {
-      "en": "Spray Propiconazole or Azoxystrobin early in the season.",
-      "te": "ప్రోపికోనాజోల్ లేదా అజోక్సిస్ట్రోబిన్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Select corn hybrids with high resistance to Gray Leaf Spot.",
@@ -333,6 +403,16 @@
     "advisory_text": {
       "en": "Gray leaf spot reduces photosynthetic area. Rotate crops to break spore cycle.",
       "te": "ఈ తెగులు ఆకుపచ్చదనాన్ని తగ్గిస్తుంది. పంట మార్పిడి చాలా అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "8": {
@@ -365,8 +445,8 @@
       "te": "సేంద్రీయ సల్ఫర్ పొడిని చల్లండి. మొక్కల మధ్య సరైన దూరం ఉంచండి."
     },
     "chemical_solution": {
-      "en": "Spray Pyraclostrobin or Mancozeb if rust appears early.",
-      "te": "పైరాక్లోస్ట్రోబిన్ లేదా మాంకోజెబ్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Plant resistant corn hybrids; plant early to avoid peak spore winds.",
@@ -375,6 +455,16 @@
     "advisory_text": {
       "en": "Common rust thrives in moist weather. Monitor fields weekly during tasseling.",
       "te": "తుప్పు తెగులు తేమతో కూడిన వాతావరణంలో పెరుగుతుంది. పర్యవేక్షణ ముఖ్యం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "9": {
@@ -407,8 +497,8 @@
       "te": "భూమిని లోతుగా దున్నడం ద్వారా వ్యర్థాలను భూమిలో కలపండి."
     },
     "chemical_solution": {
-      "en": "Apply Triazole or Strobilurin fungicides at first sign.",
-      "te": "ట్రయాజోల్ లేదా స్ట్రోబిలురిన్ శిలీంద్ర నాశిని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Use resistant hybrid varieties and manage weed hosts around fields.",
@@ -417,6 +507,16 @@
     "advisory_text": {
       "en": "Northern leaf blight spreads rapidly in wet conditions. Early scouting is key.",
       "te": "Northern leaf blight తడి వాతావరణంలో వ్యాపిస్తుంది. పర్యవేక్షణ ముఖ్యం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "10": {
@@ -449,8 +549,8 @@
       "te": "ఏమీ అవసరం లేదు. కలుపు లేకుండా చూసుకోండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Apply balanced N-P-K fertilizer based on soil tests.",
@@ -459,6 +559,16 @@
     "advisory_text": {
       "en": "Your corn crop is in excellent condition. Ensure water availability during tasseling.",
       "te": "మొక్కలు ఆరోగ్యంగా ఉన్నాయి. పూత దశలో నీటి ఎద్దడి లేకుండా చూడండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "11": {
@@ -491,8 +601,8 @@
       "te": "ఎండిన కాయలను మరియు సోకిన తీగలను కత్తిరించి కాల్చివేయండి."
     },
     "chemical_solution": {
-      "en": "Apply Myclobutanil or Mancozeb starting from bud break.",
-      "te": "మైక్లోబుటానిల్ లేదా మాంకోజెబ్ రసాయనాన్ని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Keep grape vines off the ground, prune lower leaves for ventilation.",
@@ -501,6 +611,16 @@
     "advisory_text": {
       "en": "Black rot can destroy the entire harvest. Maintain strict sanitation in the vineyard.",
       "te": "Black rot తెగులు మొత్తం పంటను నాశనం చేస్తుంది. పరిశుభ్రత చాలా ముఖ్యం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "12": {
@@ -533,8 +653,8 @@
       "te": "కత్తిరించిన కొమ్మల గాయాలకు పూత పూయండి. తీవ్రంగా సోకిన తీగలను తొలగించండి."
     },
     "chemical_solution": {
-      "en": "No chemical cure is highly effective; apply preventative copper paste.",
-      "te": "ఖచ్చితమైన రసాయన చికిత్స లేదు. రాగి పూతలను పూయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Disinfect pruning shears with bleach/alcohol between vines.",
@@ -543,6 +663,16 @@
     "advisory_text": {
       "en": "Esca is a wood-rotting disease. Disinfecting tools prevents spreading spores.",
       "te": "ఇది చెక్కను కుళ్ళింపజేసే తెగులు. పనిముట్ల పరిశుభ్రత అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "13": {
@@ -575,8 +705,8 @@
       "te": "Rake మరియు రాలిన ఆకులను నాశనం చేయండి. మొదట్లోనే నీరు పోయండి."
     },
     "chemical_solution": {
-      "en": "Apply Copper hydroxide or Bordeaux mixture.",
-      "te": "రాగి హైడ్రాక్సైడ్ లేదా బోర్డో మిశ్రమాన్ని వాడండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Ensure proper vine spacing and row orientation to catch morning sun.",
@@ -585,6 +715,16 @@
     "advisory_text": {
       "en": "Leaf blight weakens vine photosynthesis. Prune lower shoots to increase airflow.",
       "te": "ఆకు బ్లైట్ కిరణజన్య సంయోగ క్రియను తగ్గిస్తుంది. గాలి తగిలేలా కొమ్మలు కత్తిరించండి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "14": {
@@ -617,8 +757,8 @@
       "te": "ఏమీ అవసరం లేదు. నేలలో తగినంత తేమ ఉండేలా చూడండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Apply organic compost around vine bases in spring.",
@@ -627,6 +767,16 @@
     "advisory_text": {
       "en": "Vines are in excellent condition. Ensure training wires support the weight.",
       "te": "తీగలు బలంగా ఉన్నాయి. పందిరి సరిగ్గా ఉండేలా చూసుకోండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "15": {
@@ -659,8 +809,8 @@
       "te": "చికిత్స లేదు. మిగతా చెట్లను కాపాడటానికి సోకిన చెట్లను కాల్చివేయండి."
     },
     "chemical_solution": {
-      "en": "Control psyllid vectors with Imidacloprid or Thiamethoxam.",
-      "te": "కీటకాల నివారణకు ఇమిడాక్లోప్రిడ్ లేదా థయామెథాక్సామ్ పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Use certified disease-free grafted trees and monitor for psyllid vectors.",
@@ -669,6 +819,16 @@
     "advisory_text": {
       "en": "Citrus greening is fatal. Early eradication of infected trees prevents orchard collapse.",
       "te": "Citrus greening అత్యంత హానికరం. సోకిన చెట్లను తొలగించడం అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Active insect vectors (such as whiteflies or aphids) or contaminated handling tools spread viral infection rapidly.",
+      "te": "తెల్లదోమ/రసం పీల్చే పురుగులు లేదా కలుషిత పనిముట్లు వైరస్ వ్యాప్తికి ప్రధాన కారణాలు."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "16": {
@@ -701,8 +861,8 @@
       "te": "శరదృతువు మరియు శీతాకాలంలో రాగి పిచికారీలు చేయండి."
     },
     "chemical_solution": {
-      "en": "Spray Oxytetracycline during the growing season.",
-      "te": "పంట కాలంలో ఆక్సిటెట్రాసైక్లిన్ పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Avoid planting peach trees in sandy soils, which predisposes plants.",
@@ -711,6 +871,16 @@
     "advisory_text": {
       "en": "Bacterial spot defoliates trees. Avoid overhead nitrogen sprays which soften tissue.",
       "te": "ఇది ఆకులను రాల్చుతుంది. అధిక నత్రజని ఎరువుల వాడకం తగ్గించండి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Warm, humid conditions, rain splash, overhead irrigation, and contaminated tools or seed accelerate bacterial spread.",
+      "te": "వెచ్చని తేమ వాతావరణం, వర్షపు చినుకులు మరియు పైనుండి నీటి తడులు బ్యాక్టీరియా వ్యాప్తిని పెంచుతాయి."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "17": {
@@ -743,8 +913,8 @@
       "te": "ఏమీ అవసరం లేదు. చెట్ల మొదట్లోనే నీరు పోయండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Apply mulch around tree driplines to retain moisture.",
@@ -753,6 +923,16 @@
     "advisory_text": {
       "en": "Peach tree shows great vigor. Keep monitoring for boring insects.",
       "te": "మొక్క బలంగా ఉంది. కాండం తొలిచే పురుగులను పర్యవేక్షించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "18": {
@@ -785,8 +965,8 @@
       "te": "సోకిన పంట వ్యర్థాలను నాశనం చేయండి, 2 ఏళ్లు పంట మార్పిడి చేయండి."
     },
     "chemical_solution": {
-      "en": "Apply copper-based fungicides at 7-day intervals.",
-      "te": "రాగి ఆధారిత శిలీంద్ర నాశిని ప్రతి 7 రోజులకు పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Use certified disease-free seeds and avoid working in wet fields.",
@@ -795,6 +975,16 @@
     "advisory_text": {
       "en": "Bacterial spot spreads in warm, wet weather. Avoid overhead irrigation.",
       "te": "ఈ తెగులు తడి వేడి వాతావరణంలో పెరుగుతుంది. చిలకరింపు సేద్యం వద్దు."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Warm, humid conditions, rain splash, overhead irrigation, and contaminated tools or seed accelerate bacterial spread.",
+      "te": "వెచ్చని తేమ వాతావరణం, వర్షపు చినుకులు మరియు పైనుండి నీటి తడులు బ్యాక్టీరియా వ్యాప్తిని పెంచుతాయి."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "19": {
@@ -827,8 +1017,8 @@
       "te": "ఏమీ అవసరం లేదు. మొక్క నిలబడటానికి సపోర్ట్ ఇవ్వండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Maintain uniform watering to prevent blossom end rot.",
@@ -837,6 +1027,16 @@
     "advisory_text": {
       "en": "Your pepper plants are healthy. Watch for aphids on new growth.",
       "te": "మొక్కలు ఆరోగ్యంగా ఉన్నాయి. పేనుబంక పురుగులను పర్యవేక్షించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "20": {
@@ -869,8 +1069,8 @@
       "te": "సేంద్రీయ కషాయాలు చల్లండి, కింది ఆకులను కత్తిరించండి."
     },
     "chemical_solution": {
-      "en": "Spray Chlorothalonil or Mancozeb.",
-      "te": "క్లోరోథలోనిల్ లేదా మాంకోజెబ్ రసాయనాన్ని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Rotate crops with non-solanaceous crops, avoid overhead watering.",
@@ -879,6 +1079,16 @@
     "advisory_text": {
       "en": "Early blight spreads on older leaves first. Remove lower leaves to limit soil contact.",
       "te": "ఈ తెగులు కింది ఆకుల నుండి ప్రారంభమవుతుంది. వాటిని తీసివేయడం మంచిది."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "21": {
@@ -911,8 +1121,8 @@
       "te": "సోకిన మొక్కలను వెంటనే పీకేసి కాల్చండి లేదా మట్టిలో పూడ్చండి."
     },
     "chemical_solution": {
-      "en": "Spray Metalaxyl or Chlorothalonil preventatively.",
-      "te": "మెటాలాక్సిల్ లేదా క్లోరోథలోనిల్ రసాయనాన్ని ముందస్తుగా చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Plant certified disease-free seed tubers, avoid late watering.",
@@ -921,6 +1131,16 @@
     "advisory_text": {
       "en": "Late blight can destroy fields in days. Remove all volunteer potatoes.",
       "te": "Late blight కొద్ది రోజుల్లోనే పంటను నాశనం చేస్తుంది. పర్యవేక్షణ అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "22": {
@@ -953,8 +1173,8 @@
       "te": "ఏమీ అవసరం లేదు. మట్టిని తోయడం కొనసాగించండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Keep rows clear of weeds and monitor for Colorado potato beetle.",
@@ -963,6 +1183,16 @@
     "advisory_text": {
       "en": "Potato crop is in optimal health. Ensure proper soil hilling.",
       "te": "పంట ఆరోగ్యంగా ఉంది. దుంపల చుట్టూ మట్టిని కప్పండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "23": {
@@ -995,8 +1225,8 @@
       "te": "ఏమీ అవసరం లేదు. మల్చింగ్ కొనసాగించండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Provide trellis support and prune old canes after fruiting.",
@@ -1005,6 +1235,16 @@
     "advisory_text": {
       "en": "Raspberry foliage looks healthy. Ensure good soil organic matter.",
       "te": "పంట ఆరోగ్యంగా ఉంది. నేలలో సేంద్రీయ ఎరువులు వేయండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "24": {
@@ -1037,8 +1277,8 @@
       "te": "ఏమీ అవసరం లేదు. కలుపును గమనించండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Maintain weed control to avoid nutrient competition.",
@@ -1047,6 +1287,16 @@
     "advisory_text": {
       "en": "Soybeans are healthy. Monitor for leaf-eating caterpillars.",
       "te": "సోయాబీన్ ఆరోగ్యంగా ఉంది. ఆకుతినే పురుగులను గమనించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "25": {
@@ -1079,8 +1329,8 @@
       "te": "పాలు-నీరు (1:9) లేదా వేప నూనె చల్లండి, ఎండ తగిలేలా మొక్కలను నాటండి."
     },
     "chemical_solution": {
-      "en": "Spray Myclobutanil or Potassium bicarbonate.",
-      "te": "మైక్లోబుటానిల్ లేదా పొటాషియం బైకార్బోనేట్ చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Grow powdery-mildew resistant squash varieties, clean tools.",
@@ -1089,6 +1339,16 @@
     "advisory_text": {
       "en": "Powdery mildew limits squash yield. Early spraying stops the white coating.",
       "te": "బూడిద తెగులు దిగుబడిని తగ్గిస్తుంది. ముందస్తు పిచికారీ అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Warm days, cool nights, and shaded/dense canopies without direct sunlight promote powdery mildew.",
+      "te": "పొడి వెచ్చని పగలు, చల్లని రాత్రులు మరియు దట్టమైన నీడ బూడిద తెగులుకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "26": {
@@ -1121,8 +1381,8 @@
       "te": "సోకిన ఆకులను తొలగించండి, గడ్డితో కప్పండి."
     },
     "chemical_solution": {
-      "en": "Apply Captan or copper-based fungicides.",
-      "te": "క్యాప్టన్ లేదా రాగి శిలీంద్ర నాశిని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Plant in full sun, space plants to allow fast leaf drying.",
@@ -1131,6 +1391,16 @@
     "advisory_text": {
       "en": "Scorch weakens plants. Avoid overhead watering in early morning.",
       "te": "ఆకు ఎండడం వల్ల మొక్క బలహీనపడుతుంది. ఉదయాన్నే నీరు చిలకరించవద్దు."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "27": {
@@ -1163,8 +1433,8 @@
       "te": "ఏమీ అవసరం లేదు. బిందు సేద్యం కొనసాగించండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Clean runner plants and mulch with straw to keep fruit clean.",
@@ -1173,6 +1443,16 @@
     "advisory_text": {
       "en": "Strawberry plants are healthy. Watch for gray mold during fruiting.",
       "te": "మొక్కలు ఆరోగ్యంగా ఉన్నాయి. కాయలు కాసేటప్పుడు బూజు తెగులును గమనించండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   },
   "28": {
@@ -1205,8 +1485,8 @@
       "te": "నేల నుండి నీటి తుంపరలు పడకుండా కింది ఆకులను కత్తిరించండి."
     },
     "chemical_solution": {
-      "en": "Apply Copper octanoate or copper-mancozeb mix.",
-      "te": "రాగి ఆధారిత శిలీంద్ర సంహారిణులను పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Rotate tomato crops, avoid overhead watering, use clean seeds.",
@@ -1215,6 +1495,16 @@
     "advisory_text": {
       "en": "Bacterial spot defoliates tomatoes. Avoid working in fields when wet.",
       "te": "ఈ తెగులు ఆకులను రాల్చుతుంది. తడి పొలంలో తిరగవద్దు."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Warm, humid conditions, rain splash, overhead irrigation, and contaminated tools or seed accelerate bacterial spread.",
+      "te": "వెచ్చని తేమ వాతావరణం, వర్షపు చినుకులు మరియు పైనుండి నీటి తడులు బ్యాక్టీరియా వ్యాప్తిని పెంచుతాయి."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "29": {
@@ -1247,8 +1537,8 @@
       "te": "మొక్కలకు కర్రలు కట్టండి, మల్చింగ్ చేయండి, వేప నూనె చల్లండి."
     },
     "chemical_solution": {
-      "en": "Spray Chlorothalonil or Mancozeb preventatively.",
-      "te": "క్లోరోథలోనిల్ లేదా మాంకోజెబ్ రసాయనాన్ని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Provide wide spacing for airflow, irrigate at base of plants.",
@@ -1257,6 +1547,16 @@
     "advisory_text": {
       "en": "Early blight spreads from ground up. Keep lower 12 inches pruned.",
       "te": "ఈ తెగులు కింది ఆకుల నుండి ప్రారంభమవుతుంది. వాటిని తీసివేయండి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "30": {
@@ -1289,8 +1589,8 @@
       "te": "సోకిన మొక్కలను వెంటనే తీసేసి నాశనం చేయండి, కంపోస్ట్ చేయవద్దు."
     },
     "chemical_solution": {
-      "en": "Spray Chlorothalonil or Metalaxyl immediately.",
-      "te": "క్లోరోథలోనిల్ లేదా మెటాలాక్సిల్ రసాయనాన్ని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Plant resistant cultivars, select well-aerated fields.",
@@ -1299,6 +1599,16 @@
     "advisory_text": {
       "en": "Late blight can ruin a tomato field in days. Act fast at first sign.",
       "te": "Late blight కొన్ని రోజుల్లోనే పంటను నాశనం చేస్తుంది. త్వరగా స్పందించండి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "31": {
@@ -1331,8 +1641,8 @@
       "te": "గాలి వెలుతురును పెంచండి, తేమను తగ్గించడానికి ఆకులను కత్తిరించండి."
     },
     "chemical_solution": {
-      "en": "Apply Copper-based fungicides or sulfur dust.",
-      "te": "రాగి ఆధారిత మందులు లేదా సల్ఫర్ పొడిని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Keep relative humidity low, grow resistant tomato varieties.",
@@ -1341,6 +1651,16 @@
     "advisory_text": {
       "en": "Leaf mold thrives in stagnant air. Pruning interior foliage helps.",
       "te": "గాలి ఆడని చోట్ల ఈ తెగులు పెరుగుతుంది. కొమ్మలను కత్తిరించడం మేలు."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "32": {
@@ -1373,8 +1693,8 @@
       "te": "పంట వ్యర్థాలను నాశనం చేయండి, రాగి పిచికారీలు చేయండి."
     },
     "chemical_solution": {
-      "en": "Spray Mancozeb or Chlorothalonil.",
-      "te": "మాంకోజెబ్ లేదా క్లోరోథలోనిల్ రసాయనాన్ని పిచికారీ చేయండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Avoid watering leaves, use straw mulch to block soil-born spores.",
@@ -1383,6 +1703,16 @@
     "advisory_text": {
       "en": "Septoria does not infect fruit but defoliates plants, exposing fruit to sun scald.",
       "te": "ఇది ఆకులను రాల్చి ఎండ దెబ్బ తగిలేలా చేస్తుంది."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "33": {
@@ -1415,8 +1745,8 @@
       "te": "నీటిని ఫోర్స్‌గా పిచికారీ చేసి పురుగులను పడగొట్టండి. వేప నూనె చల్లండి."
     },
     "chemical_solution": {
-      "en": "Apply Abamectin or Bifenthrin if infestation is severe.",
-      "te": "తీవ్రత ఎక్కువగా ఉంటే అబామెక్టిన్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Introduce predatory mites, keep plants well-watered to reduce stress.",
@@ -1425,6 +1755,16 @@
     "advisory_text": {
       "en": "Spider mites multiply rapidly in dry dust. Keep fields weed-free.",
       "te": "సాలీడు పురుగులు పొడి నేలల్లో వేగంగా పెరుగుతాయి. పరిశుభ్రత అవసరం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Hot, dry weather and dusty field margins encourage spider mite multiplication on leaf undersides.",
+      "te": "వేడి మరియు పొడి వాతావరణం ఆకుల అడుగున నల్లి (మైట్స్) పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "34": {
@@ -1457,8 +1797,8 @@
       "te": "సోకిన ఆకులను తీసివేయండి, నీటి పారుదల మెరుగుపరచండి."
     },
     "chemical_solution": {
-      "en": "Apply Azoxystrobin or Chlorothalonil.",
-      "te": "అజోక్సిస్ట్రోబిన్ లేదా క్లోరోథలోనిల్ రసాయనాన్ని చల్లండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Do not plant tomatoes next to papaya or cucumber which share the pathogen.",
@@ -1467,6 +1807,16 @@
     "advisory_text": {
       "en": "Target spot reduces leaf area. Prune lower canopy to keep foliage dry.",
       "te": "కింది ఆకులను కత్తిరించడం వల్ల ఆకులు త్వరగా ఎండిపోతాయి."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "High humidity, prolonged leaf wetness, and poor canopy air circulation favor fungal spore germination.",
+      "te": "అధిక తేమ, ఆకులపై ఎక్కువసేపు తడి ఉండటం మరియు గాలి ప్రసరణ లేకపోవడం శీలీంధ్ర వ్యాధికి అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "35": {
@@ -1499,8 +1849,8 @@
       "te": "సోకిన మొక్కలను పీకి నాశనం చేయండి. సబ్బు ద్రావణాన్ని పిచికారీ చేయండి."
     },
     "chemical_solution": {
-      "en": "Spray systemic insecticides like Acetamiprid to kill whiteflies.",
-      "te": "దోమల నివారణకు ఎసిటామిప్రిడ్ వంటి రసాయనాలను వాడండి."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Use insect-proof netting in nurseries, plant resistant hybrids.",
@@ -1509,6 +1859,16 @@
     "advisory_text": {
       "en": "Whitefly control is critical to stop Yellow Leaf Curl. Protect nurseries.",
       "te": "ఆకు ముడత వైరస్ నివారణకు తెల్లదోమను అరికట్టడం చాలా ముఖ్యం."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Active insect vectors (such as whiteflies or aphids) or contaminated handling tools spread viral infection rapidly.",
+      "te": "తెల్లదోమ/రసం పీల్చే పురుగులు లేదా కలుషిత పనిముట్లు వైరస్ వ్యాప్తికి ప్రధాన కారణాలు."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "36": {
@@ -1541,8 +1901,8 @@
       "te": "సోకిన మొక్కలను పీకేసి కాల్చండి. పనిముట్లను పాలు/సబ్బుతో కడగండి."
     },
     "chemical_solution": {
-      "en": "No chemical viricides exist. Control vector insects.",
-      "te": "వైరస్ నివారణకు ఎలాంటి రసాయన మందులు లేవు."
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled for this PlantVillage class. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any chemical pesticide or fungicide.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. ఏదైనా రసాయన మందు పిచికారీ చేసే ముందు మీ సమీప రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారి సలహా తప్పక తీసుకోండి."
     },
     "preventive_measures": {
       "en": "Sanitize all tools with bleach, avoid smoking near tomato plants.",
@@ -1551,6 +1911,16 @@
     "advisory_text": {
       "en": "Mosaic virus is extremely stable and spreads on hands and tools. Disinfect.",
       "te": "మొజాయిక్ వైరస్ చేతులు మరియు పనిముట్ల ద్వారా త్వరగా వ్యాపిస్తుంది."
+    },
+    "is_healthy": false,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Active insect vectors (such as whiteflies or aphids) or contaminated handling tools spread viral infection rapidly.",
+      "te": "తెల్లదోమ/రసం పీల్చే పురుగులు లేదా కలుషిత పనిముట్లు వైరస్ వ్యాప్తికి ప్రధాన కారణాలు."
+    },
+    "immediate_actions": {
+      "en": "Isolate or prune heavily affected leaves safely, avoid overhead irrigation while foliage is wet, and photograph clear leaf undersides before consulting RSK.",
+      "te": "తీవ్రంగా సోకిన ఆకులను జాగ్రత్తగా వేరు చేయండి, తడి ఆకులపై పైనుండి నీరు పోయవద్దు, మరియు RSK అధికారిని సంప్రదించేందుకు స్పష్టమైన ఫోటోలు తీయండి."
     }
   },
   "37": {
@@ -1583,8 +1953,8 @@
       "te": "ఏమీ అవసరం లేదు. కొమ్మలు కత్తిరించడం, కర్రలు కట్టడం చేయండి."
     },
     "chemical_solution": {
-      "en": "None required.",
-      "te": "ఏమీ అవసరం లేదు."
+      "en": "None required (leaf appears healthy).",
+      "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)."
     },
     "preventive_measures": {
       "en": "Keep lower leaves off the ground and mulch rows with straw.",
@@ -1593,6 +1963,16 @@
     "advisory_text": {
       "en": "Tomato plants are in great health. Ensure regular watering as fruit develops.",
       "te": "టొమాటో మొక్కలు ఆరోగ్యంగా ఉన్నాయి. కాయలు పెరిగేటప్పుడు సరిగ్గా నీరు పెట్టండి."
+    },
+    "is_healthy": true,
+    "treatment_source": "PlantVillage educational extension template (local chemical label registration NOT verified — confirm with RSK)",
+    "favorable_conditions": {
+      "en": "Balanced soil moisture, proper spacing, and low pest/pathogen pressure maintain healthy foliage.",
+      "te": "సమతుల్య తేమ, సరైన మొక్కల ఎడం మరియు తక్కువ చీడపీడల ఒత్తిడి ఆరోగ్యకరమైన పెరుగుదలకు అనుకూలం."
+    },
+    "immediate_actions": {
+      "en": "Continue routine field scouting and avoid unnecessary sprays.",
+      "te": "పంటను క్రమంగా పరిశీలిస్తూ అనవసర మందుల వాడకాన్ని నివారించండి."
     }
   }
 }

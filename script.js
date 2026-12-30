@@ -657,6 +657,16 @@ const langToggleBtn = document.getElementById("langToggleBtn");
 langToggleBtn.addEventListener("click", () => {
   currentLang = currentLang === "en" ? "te" : "en";
   updateLanguageUI();
+  if (typeof refreshVitAvailabilityBanner === "function") {
+    refreshVitAvailabilityBanner();
+  }
+  if (typeof lastDoctorDiagnosis !== "undefined" && lastDoctorDiagnosis) {
+    if (lastDoctorDiagnosis.imageFile) {
+      triggerCropDoctorDiagnosis();
+    } else if (lastDoctorDiagnosis.data) {
+      renderDoctorDiagnosisReport(lastDoctorDiagnosis.data, null);
+    }
+  }
   if (registeredFarmer) {
     updateDashboardWithProfile(registeredFarmer);
     loadMandiForecast();
@@ -4419,29 +4429,173 @@ stopSymptomBtn.addEventListener("click", () => {
 });
 
 let leafPreviewObjectUrl = null;
-leafImageInput.addEventListener("change", () => {
+let validatedLeafFile = null;
+let activeDoctorRequestId = 0;
+let activeDoctorAbortController = null;
+let lastDoctorDiagnosis = null;
+let doctorCatalogCache = null;
+
+function setDoctorFileFeedback(message, isError = false) {
+  const el = document.getElementById("doctorFileFeedback");
+  if (!el) return;
+  if (!message) {
+    el.style.display = "none";
+    el.textContent = "";
+    el.className = "";
+    return;
+  }
+  el.style.display = "block";
+  el.className = isError ? "doctor-feedback-error" : "doctor-feedback-ok";
+  el.textContent = message;
+}
+
+function resetDoctorDiagnosisToPrompt(promptMsg = null) {
+  const resultBox = document.getElementById("diagnosisResultBox");
+  const loading = document.getElementById("diagnosisLoading");
+  if (loading) loading.style.display = "none";
+  lastDoctorDiagnosis = null;
+  if (resultBox) {
+    const msg = promptMsg || (currentLang === "te"
+      ? "దయచేసి రోగ నిర్ధారణ కోసం 'Diagnose Crop Health' క్లిక్ చేయండి."
+      : "Leaf image loaded. Click 'Diagnose Crop Health' to run analysis.");
+    resultBox.innerHTML = `<div class="empty-state"><i class="fa-solid fa-notes-medical"></i><p>${msg}</p></div>`;
+  }
+}
+
+async function decodeAndValidateLeafFile(file) {
+  const isTe = currentLang === "te";
+  if (!file) return { valid: false, error: isTe ? "ఫైల్ ఎంచుకోబడలేదు." : "No file selected." };
+
+  const allowedTypes = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const allowedExts = new Set(["jpg", "jpeg", "png", "webp"]);
+  if ((!allowedTypes.has((file.type || "").toLowerCase())) && !allowedExts.has(ext)) {
+    return {
+      valid: false,
+      error: isTe
+        ? `మద్దతు లేని ఫైల్ (${ext || file.type}). దయచేసి JPG, JPEG, PNG లేదా WEBP ఫోటో అప్‌లోడ్ చేయండి.`
+        : `Unsupported file type (${ext || file.type || "unknown"}). Please upload a JPG, JPEG, PNG, or WEBP leaf photo.`
+    };
+  }
+  if (file.size <= 0) {
+    return { valid: false, error: isTe ? "అప్‌లోడ్ చేసిన ఫైల్ ఖాళీగా ఉంది." : "Uploaded file is empty (0 bytes)." };
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return {
+      valid: false,
+      error: isTe ? "ఫోటో పరిమాణం 10 MB కంటే ఎక్కువగా ఉంది." : "Image size exceeds 10 MB limit. Please upload a smaller image."
+    };
+  }
+
+  let bitmap = null;
+  let width = 0;
+  let height = 0;
+  if (typeof createImageBitmap === "function") {
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      width = bitmap.width;
+      height = bitmap.height;
+    } catch (_) {
+      bitmap = null;
+    }
+  }
+  if (!bitmap) {
+    const tmpUrl = URL.createObjectURL(file);
+    try {
+      const probe = new Image();
+      await new Promise((resolve, reject) => {
+        probe.onload = () => resolve();
+        probe.onerror = () => reject(new Error("decode_failed"));
+        probe.src = tmpUrl;
+      });
+      width = probe.naturalWidth || 0;
+      height = probe.naturalHeight || 0;
+    } catch (_) {
+      URL.revokeObjectURL(tmpUrl);
+      return {
+        valid: false,
+        error: isTe
+          ? "చిత్రాన్ని తెరవలేకపోయాము. ఫైల్ పాడైపోయి ఉండవచ్చు."
+          : "Could not decode image file. It may be corrupted or not a valid photo."
+      };
+    } finally {
+      URL.revokeObjectURL(tmpUrl);
+    }
+  }
+
+  if (Math.min(width, height) < 96) {
+    if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    return {
+      valid: false,
+      error: isTe
+        ? `చిత్రం రిజల్యూషన్ (${width}x${height}) చాలా చిన్నదిగా ఉంది (కనీసం 96x96 అవసరం).`
+        : `Image dimensions (${width}x${height}) are too small. Minimum 96x96 px required.`
+    };
+  }
+  if (bitmap && typeof bitmap.close === "function") bitmap.close();
+  return { valid: true, width, height, ext: ext.toUpperCase() || "IMAGE" };
+}
+
+leafImageInput.addEventListener("change", async () => {
   const file = leafImageInput.files[0];
   const fileNameEl = document.getElementById("uploadFileName");
   const previewWrap = document.getElementById("leafPreviewWrap");
   const previewImg = document.getElementById("leafPreviewImg");
+  const diagBtn = document.getElementById("getDiagnosisBtn");
+
+  activeDoctorRequestId++;
+  if (activeDoctorAbortController) {
+    try { activeDoctorAbortController.abort(); } catch (_) {}
+    activeDoctorAbortController = null;
+  }
+  validatedLeafFile = null;
+
   if (leafPreviewObjectUrl) {
     URL.revokeObjectURL(leafPreviewObjectUrl);
     leafPreviewObjectUrl = null;
   }
-  if (file) {
-    if (fileNameEl) fileNameEl.textContent = file.name;
-    if (previewWrap && previewImg) {
-      leafPreviewObjectUrl = URL.createObjectURL(file);
-      previewImg.src = leafPreviewObjectUrl;
-      previewWrap.style.display = "block";
-    }
-  } else {
+  if (!file) {
     if (fileNameEl) fileNameEl.textContent = "No file selected";
     if (previewWrap && previewImg) {
       previewImg.removeAttribute("src");
       previewWrap.style.display = "none";
     }
+    setDoctorFileFeedback("");
+    if (diagBtn) diagBtn.disabled = false;
+    resetDoctorDiagnosisToPrompt(currentLang === "te"
+      ? "రోగ నిర్ధారణ పొందడానికి వ్యాధి సోకిన ఆకు ఫోటోను అప్‌లోడ్ చేయండి."
+      : "Upload an infected leaf photo to trigger the AI doctor diagnosis recommendations.");
+    return;
   }
+
+  if (fileNameEl) fileNameEl.textContent = file.name;
+  const check = await decodeAndValidateLeafFile(file);
+  if (!check.valid) {
+    if (previewWrap && previewImg) {
+      previewImg.removeAttribute("src");
+      previewWrap.style.display = "none";
+    }
+    setDoctorFileFeedback(check.error, true);
+    if (diagBtn) diagBtn.disabled = true;
+    resetDoctorDiagnosisToPrompt(check.error);
+    return;
+  }
+
+  validatedLeafFile = file;
+  if (diagBtn) diagBtn.disabled = false;
+  if (previewWrap && previewImg) {
+    leafPreviewObjectUrl = URL.createObjectURL(file);
+    previewImg.src = leafPreviewObjectUrl;
+    previewWrap.style.display = "block";
+  }
+  const sizeKb = Math.max(1, Math.round(file.size / 1024));
+  setDoctorFileFeedback(
+    currentLang === "te"
+      ? `చిత్రం సిద్ధంగా ఉంది: ${check.ext} · ${check.width}x${check.height}px · ${sizeKb} KB`
+      : `Valid leaf photo ready: ${check.ext} · ${check.width}×${check.height} px · ${sizeKb} KB`,
+    false
+  );
+  resetDoctorDiagnosisToPrompt();
 });
 
 const CROP_DISEASE_DB = {
@@ -4927,82 +5081,177 @@ function isCropCompatible(registeredCrop, predictedCrop) {
   return false;
 }
 
+async function getDoctorCatalog() {
+  if (doctorCatalogCache) return doctorCatalogCache;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/crop-doctor/catalog`);
+    if (res.ok) {
+      doctorCatalogCache = await res.json();
+      return doctorCatalogCache;
+    }
+  } catch (err) {
+    console.warn("Could not fetch shared crop-doctor catalog:", err);
+  }
+  return null;
+}
+
 async function runLocalDiseaseDiagnosis(imageFile) {
   const isTe = currentLang === "te";
+  const langKey = isTe ? "te" : "en";
   const profile = registeredFarmer || {};
   const registeredCrop = profile.crop_type || "";
-  
-  // Create an image element dynamically
-  const img = document.createElement("img");
-  img.src = URL.createObjectURL(imageFile);
-  
-  await new Promise((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = (err) => reject(new Error("Failed to load image file."));
-  });
-
-  // Explicitly set dimensions to ensure tf.browser.fromPixels reads it correctly
-  img.width = img.naturalWidth || 224;
-  img.height = img.naturalHeight || 224;
 
   if (typeof tf === "undefined") {
-    throw new Error("TensorFlow.js is not loaded. Please check your internet connection.");
+    throw new Error(isTe ? "TensorFlow.js లోడ్ కాలేదు. ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేయండి." : "TensorFlow.js runtime is not loaded.");
   }
 
-  // Load local offline CNN baseline first; fall back to remote URL only if not yet downloaded
-  let cnnWeightSource = "local offline weights";
+  // Strictly load local offline CNN baseline (no remote unverified GitHub fallback)
+  const cnnWeightSource = "local offline weights";
   if (!localDiseaseModel) {
     try {
       localDiseaseModel = await tf.loadLayersModel(`${BACKEND_URL}/models/cnn_baseline/model.json`);
     } catch (localErr) {
-      cnnWeightSource = "remote TF.js fallback";
-      localDiseaseModel = await tf.loadLayersModel('https://raw.githubusercontent.com/rexsimiloluwah/PLANT-DISEASE-CLASSIFIER-WEB-APP-TENSORFLOWJS/master/tensorflowjs-model/model.json');
+      throw new Error(
+        isTe
+          ? "లోకల్ CNN మోడల్ ఫైల్స్ (models/cnn_baseline/model.json) లోడ్ కాలేదు."
+          : "Local CNN baseline weights (models/cnn_baseline/model.json) failed to load."
+      );
     }
   }
 
-  // Preprocess the image
-  const tensor = tf.browser.fromPixels(img)
-    .resizeBilinear([224, 224])
-    .toFloat();
-    
-  // Standard MobileNet V2 preprocessing: scale pixels to [-1, 1]
-  const offset = tf.scalar(127.5);
-  const normalized = tensor.sub(offset).div(offset);
-  const batched = normalized.expandDims(0);
+  const catalogPayload = await getDoctorCatalog();
+  const catalogEntries = (catalogPayload && catalogPayload.entries) || {};
+  const supportedCrops = (catalogPayload && catalogPayload.supported_crops) || [];
 
-  // Run inference
-  const prediction = await localDiseaseModel.predict(batched).data();
+  // Decode with EXIF orientation and composite transparent PNGs onto neutral gray canvas
+  let sourceDrawable = null;
+  let imgW = 0;
+  let imgH = 0;
+  let cleanupObjUrl = null;
+  let bitmapRef = null;
 
-  // Cleanup tensors
-  tensor.dispose();
-  offset.dispose();
-  normalized.dispose();
-  batched.dispose();
-
-  // Find class with highest probability
-  let maxIdx = -1;
-  let maxVal = -1;
-  for (let i = 0; i < prediction.length; i++) {
-    if (prediction[i] > maxVal) {
-      maxVal = prediction[i];
-      maxIdx = i;
+  if (typeof createImageBitmap === "function") {
+    try {
+      bitmapRef = await createImageBitmap(imageFile, { imageOrientation: "from-image" });
+      sourceDrawable = bitmapRef;
+      imgW = bitmapRef.width;
+      imgH = bitmapRef.height;
+    } catch (_) {
+      bitmapRef = null;
     }
   }
-
-  const classData = CROP_DISEASE_DB[maxIdx];
-  if (!classData) {
-    throw new Error("Invalid classification index.");
+  if (!sourceDrawable) {
+    const img = document.createElement("img");
+    cleanupObjUrl = URL.createObjectURL(imageFile);
+    img.src = cleanupObjUrl;
+    await new Promise((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("Failed to decode leaf image."));
+    });
+    imgW = img.naturalWidth || 224;
+    imgH = img.naturalHeight || 224;
+    sourceDrawable = img;
   }
 
-  const predictedCropName = classData.crop.en;
+  const canvas = document.createElement("canvas");
+  canvas.width = 224;
+  canvas.height = 224;
+  const ctx2d = canvas.getContext("2d");
+  ctx2d.fillStyle = "#f5f5f5";
+  ctx2d.fillRect(0, 0, 224, 224);
+  ctx2d.drawImage(sourceDrawable, 0, 0, 224, 224);
+  const analyzedDataUrl = canvas.toDataURL("image/png");
+
+  // Quality telemetry from drawn pixels
+  const pxData = ctx2d.getImageData(0, 0, 224, 224).data;
+  let greenPx = 0;
+  let chloroticPx = 0;
+  let brightSum = 0;
+  const totalPx = pxData.length / 4;
+  for (let i = 0; i < pxData.length; i += 4) {
+    const r = pxData[i], g = pxData[i + 1], b = pxData[i + 2];
+    brightSum += (r + g + b) / 3;
+    if (g > r * 1.06 && g > b * 1.02 && g > 40) greenPx++;
+    else if (r > 65 && g > 50 && r > b * 1.15 && Math.abs(r - g) <= 85) chloroticPx++;
+  }
+  const botanicalRatio = (greenPx + chloroticPx) / Math.max(totalPx, 1);
+  const meanBrightness = brightSum / Math.max(totalPx, 1);
+
+  if (bitmapRef && typeof bitmapRef.close === "function") bitmapRef.close();
+  if (cleanupObjUrl) URL.revokeObjectURL(cleanupObjUrl);
+
+  if (meanBrightness < 22 || meanBrightness > 243 || botanicalRatio < 0.012) {
+    return {
+      model_ready: true,
+      diagnosis_state: "invalid",
+      crop_name: null,
+      disease_label: null,
+      confidence: null,
+      image_quality: { width: imgW, height: imgH, mean_brightness: Math.round(meanBrightness), botanical_ratio: Number(botanicalRatio.toFixed(4)) },
+      supported_crops: supportedCrops,
+      top_predictions: [],
+      ood_rejected: true,
+      consult_officer: true,
+      diagnosis_message: isTe
+        ? "ఈ ఫోటోలో స్పష్టమైన మొక్క ఆకు లేదా సరైన వెలుతురు గుర్తించబడలేదు."
+        : "No clear plant leaf foliage or adequate daylight detected. Please upload a focused close-up leaf photo.",
+      uncertainty_reasons: [isTe ? "ఆకు గుర్తించబడలేదు." : "No clear leaf detected in image."],
+      symptoms: "—", causes: "—", favorable_conditions: "—", immediate_actions: "—",
+      treatment: "—", organic_solution: "—", chemical_solution: "—", preventive_measures: "—",
+      advisory_text: isTe ? "దయచేసి స్పష్టమైన ఆకు ఫోటో అప్‌లోడ్ చేయండి." : "Upload a clearer close-up photo of an affected leaf.",
+      model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
+      analyzed_image_url: analyzedDataUrl,
+      attention_map_url: null,
+      attention_map_available: false,
+      explanation_method: "none",
+      explanation_note: ""
+    };
+  }
+
+  // Standard MobileNetV2 preprocessing: [-1, 1] float32 NHWC
+  const prediction = tf.tidy(() => {
+    const t = tf.browser.fromPixels(canvas).toFloat();
+    const norm = t.sub(127.5).div(127.5).expandDims(0);
+    return localDiseaseModel.predict(norm).dataSync();
+  });
+
+  const indexed = Array.from(prediction).map((p, idx) => ({ idx, p: Number(p) }));
+  indexed.sort((a, b) => b.p - a.p);
+
+  const maxIdx = indexed[0].idx;
+  const maxVal = indexed[0].p;
+  const secondVal = indexed[1] ? indexed[1].p : 0;
+  const margin = maxVal - secondVal;
+
+  const entry = catalogEntries[String(maxIdx)] || CROP_DISEASE_DB[maxIdx];
+  if (!entry) {
+    throw new Error("Invalid CNN classification index.");
+  }
+
+  const topPredictions = indexed.slice(0, 3).map(item => {
+    const e = catalogEntries[String(item.idx)] || CROP_DISEASE_DB[item.idx] || {};
+    return {
+      class_idx: item.idx,
+      catalog_id: String(item.idx),
+      crop: e.crop ? e.crop[langKey] : "Unknown",
+      crop_en: e.crop ? e.crop.en : "Unknown",
+      disease: e.disease ? e.disease[langKey] : `Class ${item.idx}`,
+      probability: Number(item.p.toFixed(4)),
+      confidence: Number(item.p.toFixed(4))
+    };
+  });
+
+  const predictedCropName = entry.crop.en;
   const targetSel = document.getElementById("doctorTargetCrop");
-  const targetMode = targetSel ? targetSel.value : "profile";
+  const targetMode = targetSel ? targetSel.value : "auto";
   const modelSupportedCrops = [
-    "apple", "blueberry", "cherry", "corn", "grape", "orange", 
-    "peach", "pepper", "potato", "raspberry", "soybean", "squash", 
+    "apple", "blueberry", "cherry", "corn", "grape", "orange",
+    "peach", "pepper", "potato", "raspberry", "soybean", "squash",
     "strawberry", "tomato"
   ];
-  const isRegisteredCropSupported = registeredCrop ? modelSupportedCrops.some(c => registeredCrop.toLowerCase().includes(c) || (registeredCrop.toLowerCase().includes("maize") && c === "corn") || (registeredCrop.toLowerCase().includes("chilli") && c === "pepper")) : true;
+  const isRegisteredCropSupported = registeredCrop
+    ? modelSupportedCrops.some(c => registeredCrop.toLowerCase().includes(c) || (registeredCrop.toLowerCase().includes("maize") && c === "corn"))
+    : true;
 
   let activeCropFilter = "";
   let unsupportedProfileNotice = "";
@@ -5014,80 +5263,131 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     } else if (registeredCrop) {
       activeCropFilter = "";
       unsupportedProfileNotice = isTe
-        ? `గమనిక: మీ ప్రొఫైల్ పంట (${translateMandiTerm(registeredCrop)}) PlantVillage లో లేదు కాబట్టి ఆకు ఆధారంగా అంచనా వేయబడింది.`
-        : `Note: Your registered crop (${registeredCrop}) is not in PlantVillage, so this diagnosis matched the uploaded leaf directly.`;
+        ? `గమనిక: మీ ప్రొఫైల్ పంట (${translateMandiTerm(registeredCrop)}) PlantVillage 14 పంటలలో లేదు కాబట్టి చిత్రం స్వయంచాలకంగా పరిశీలించబడింది.`
+        : `Note: Your registered crop (${registeredCrop}) is outside the 14 PlantVillage crops, so leaf classification ran without strict profile crop filtering.`;
     }
   } else {
     activeCropFilter = targetMode;
   }
 
-  // Validate crop compatibility against active filter (if strict/supported)
-  const hintForChilli = `${activeCropFilter} ${registeredCrop}`.toLowerCase();
-  const isChilliLeafCurlCnn = maxIdx === 35 && (hintForChilli.includes("chilli") || hintForChilli.includes("chili") || hintForChilli.includes("pepper") || hintForChilli.includes("capsicum"));
   let isCropMatch = true;
-  if (isChilliLeafCurlCnn) {
-    isCropMatch = true;
-  } else if (activeCropFilter && activeCropFilter.trim().toLowerCase() !== "other") {
+  if (activeCropFilter && activeCropFilter.trim().toLowerCase() !== "other") {
     isCropMatch = isCropCompatible(activeCropFilter, predictedCropName);
   }
 
-  const confidenceThreshold = 0.45;
-  const isLowConfidence = maxVal < confidenceThreshold;
+  const OOD_MSP_THR = 0.45;
+  const LOW_CONF_THR = 0.55;
+  const MARGIN_THR = 0.12;
+  const HIGH_CONF_THR = 0.85;
+  const isOodRejected = maxVal < OOD_MSP_THR;
+  const isLowConf = maxVal < LOW_CONF_THR;
+  const isAmbiguous = margin < MARGIN_THR && maxVal < HIGH_CONF_THR;
 
-  // Handle low-confidence or crop mismatch cases
-  if (isLowConfidence || !isCropMatch) {
-    let msgEn = "Unable to confidently identify disease.";
-    let msgTe = "వ్యాధిని నమ్మకంగా గుర్తించలేకపోయాము.";
-    
-    if (!isCropMatch && activeCropFilter) {
-      msgEn = `Unable to confidently identify disease (Predicted ${predictedCropName} leaf, expected ${activeCropFilter}).`;
-      msgTe = `వ్యాధిని గుర్తించలేకపోయాము (పంట సరిపోలలేదు: ఆకు రకం ${translateMandiTerm(predictedCropName)}, కానీ ఎంచుకున్న పంట ${translateMandiTerm(activeCropFilter)}).`;
-    } else {
-      msgEn = "Low model confidence score — please upload a clearer close-up of the affected leaf.";
-      msgTe = "నమ్మక స్థాయి తక్కువగా ఉంది — దయచేసి వ్యాధి సోకిన ఆకు స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి.";
-    }
+  const uncertaintyReasons = [];
+  if (isOodRejected) {
+    uncertaintyReasons.push(isTe
+      ? `గరిష్ట సంభావ్యత (${(maxVal * 100).toFixed(1)}%) OOD పరిమితి (45%) కంటే తక్కువగా ఉంది.`
+      : `Peak probability (${(maxVal * 100).toFixed(1)}%) is below the 45% OOD cutoff — unfamiliar crop or leaf pattern.`);
+  } else if (isLowConf) {
+    uncertaintyReasons.push(isTe
+      ? `మోడల్ సంభావ్యత (${(maxVal * 100).toFixed(1)}%) కనీస నిర్ధారణ పరిమితి (55%) కంటే తక్కువగా ఉంది.`
+      : `Model probability (${(maxVal * 100).toFixed(1)}%) is below the 55% diagnostic threshold.`);
+  }
+  if (isAmbiguous && topPredictions.length >= 2) {
+    uncertaintyReasons.push(isTe
+      ? `మొదటి రెండు అంచనాలు చాలా దగ్గరగా ఉన్నాయి (వ్యత్యాసం ${(margin * 100).toFixed(1)}%).`
+      : `Top candidates are too close (${topPredictions[0].disease} vs ${topPredictions[1].disease}, margin ${(margin * 100).toFixed(1)}% < 12%).`);
+  }
+  if (!isCropMatch && activeCropFilter) {
+    uncertaintyReasons.push(isTe
+      ? `చిత్రం ${entry.crop.te} ఆకుగా అంచనా వేయబడింది, కానీ ఎంచుకున్న పంట '${activeCropFilter}'.`
+      : `Predicted ${predictedCropName}, which does not match selected crop '${activeCropFilter}'.`);
+  }
 
+  const confidenceMetrics = {
+    softmax_probability: Number(maxVal.toFixed(4)),
+    margin: Number(margin.toFixed(4)),
+    calibrated: false,
+    thresholds: { ood_msp: OOD_MSP_THR, low_confidence: LOW_CONF_THR, ambiguity_margin: MARGIN_THR, high_confidence: HIGH_CONF_THR },
+    note: isTe
+      ? "సాఫ్ట్‌మ్యాక్స్ సంభావ్యత మోడల్ స్కోరు మాత్రమే — ఇది ఖచ్చితమైన నిజ జీవిత హామీ కాదు."
+      : "Softmax probability is a relative model score, not a calibrated real-world diagnostic guarantee."
+  };
+
+  if (isOodRejected || isLowConf || isAmbiguous || !isCropMatch) {
     return {
       model_ready: true,
-      diagnosis_state: "uncertain",
+      diagnosis_state: isOodRejected ? "ood_rejected" : "uncertain",
       crop_name: null,
       disease_label: null,
       confidence: maxVal,
-      symptoms: isTe ? "లక్షణాలు అందుబాటులో లేవు." : "Symptoms unavailable.",
-      causes: "—",
-      treatment: "—",
-      organic_solution: "—",
-      chemical_solution: "—",
-      preventive_measures: "—",
-      advisory_text: (isTe ? msgTe : msgEn) + (isTe ? " దయచేసి స్పష్టమైన వ్యాధి సోకిన ఆకు చిత్రాన్ని మంచి వెలుతురులో అప్‌లోడ్ చేయండి." : " Please ensure the leaf image is clear, well-lit, and matches the selected crop."),
+      confidence_metrics: confidenceMetrics,
+      image_quality: { width: imgW, height: imgH, warnings: imgW < 224 || imgH < 224 ? ["Low input resolution (<224px)."] : [] },
+      supported_crops: supportedCrops,
+      top_predictions: topPredictions,
+      ood_rejected: isOodRejected,
+      crop_mismatch: !isCropMatch,
+      consult_officer: true,
+      diagnosis_message: uncertaintyReasons.join(" "),
+      uncertainty_reasons: uncertaintyReasons,
+      symptoms: "—", causes: "—", favorable_conditions: "—", immediate_actions: "—",
+      treatment: "—", organic_solution: "—", chemical_solution: "—", preventive_measures: "—",
+      advisory_text: isTe
+        ? "వ్యాధి నిర్ధారణ ఖచ్చితంగా లేనందున మందుల సిఫార్సు ఇవ్వబడలేదు. దయచేసి స్పష్టమైన ఫోటోతో RSK అధికారిని సంప్రదించండి."
+        : "No chemical or biological treatment recommended while identification is uncertain. Please consult your local RSK officer.",
       model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
+      analyzed_image_url: analyzedDataUrl,
+      attention_map_url: null,
+      attention_map_available: false,
+      explanation_method: "none",
+      explanation_note: isTe
+        ? "బ్రౌజర్ CNN బేస్‌లైన్‌లో అటెన్షన్ హీట్‌మ్యాప్ ఉత్పత్తి చేయబడదు."
+        : "Browser MobileNetV2 CNN baseline does not output spatial attention heatmaps.",
       audio_reply_url: null
     };
   }
 
-  const confidenceLevel = maxVal >= 0.85 ? "high" : "moderate";
+  const confidenceLevel = (maxVal >= HIGH_CONF_THR && margin >= 0.20) ? "high" : "moderate";
   const noteSuffix = unsupportedProfileNotice ? ` ${unsupportedProfileNotice}` : "";
-  const finalCropName = isChilliLeafCurlCnn
-    ? (isTe ? "మిరప (Chilli / Pepper)" : "Chilli / Pepper")
-    : (isTe ? classData.crop.te : classData.crop.en);
-  const finalDiseaseLabel = isChilliLeafCurlCnn
-    ? (isTe ? "మిరప — ఆకు ముడత తెగులు (Chilli Leaf Curl Disease)" : "Chilli — Leaf Curl Disease (Begomovirus)")
-    : (isTe ? classData.disease.te : classData.disease.en);
+  const chemFallback = isTe
+    ? "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి మరియు ఖచ్చితమైన మోతాదు డేటా ఇంకా ధృవీకరించబడలేదు. రసాయన మందు వాడే ముందు RSK అధికారిని సంప్రదించండి."
+    : "Verified Indian CIB&RC chemical label registration and local dosage are not bundled. Consult your local RSK Agricultural Officer before spraying.";
 
   return {
     model_ready: true,
     diagnosis_state: confidenceLevel,
     model_used: `CNN Baseline (Browser TF.js MobileNetV2 — ${cnnWeightSource})`,
-    crop_name: finalCropName,
-    disease_label: finalDiseaseLabel,
+    crop_name: entry.crop[langKey],
+    disease_label: entry.disease[langKey],
+    is_healthy: Boolean(entry.is_healthy || String(entry.disease.en).toLowerCase().includes("healthy")),
+    severity: entry.severity ? entry.severity[langKey] : "",
     confidence: maxVal,
-    symptoms: isTe ? classData.symptoms.te : classData.symptoms.en,
-    causes: isTe ? classData.causes.te : classData.causes.en,
-    treatment: isTe ? classData.treatment.te : classData.treatment.en,
-    organic_solution: isTe ? classData.organic_solution.te : classData.organic_solution.en,
-    chemical_solution: isTe ? classData.chemical_solution.te : classData.chemical_solution.en,
-    preventive_measures: isTe ? classData.preventive_measures.te : classData.preventive_measures.en,
-    advisory_text: (isTe ? classData.advisory_text.te : classData.advisory_text.en) + noteSuffix,
+    confidence_metrics: confidenceMetrics,
+    image_quality: { width: imgW, height: imgH, warnings: imgW < 224 || imgH < 224 ? ["Low input resolution (<224px)."] : [] },
+    supported_crops: supportedCrops,
+    top_predictions: topPredictions,
+    ood_rejected: false,
+    consult_officer: confidenceLevel === "moderate",
+    diagnosis_message: confidenceLevel === "moderate"
+      ? (isTe ? "మధ్యస్థ నమ్మకం మాత్రమే — రసాయనాలు వాడే ముందు RSK నిర్ధారణ తీసుకోండి." : "Moderate confidence match only — confirm closely with a local RSK officer before treatment.")
+      : "",
+    symptoms: entry.symptoms[langKey],
+    causes: entry.causes[langKey],
+    favorable_conditions: entry.favorable_conditions ? entry.favorable_conditions[langKey] : "—",
+    immediate_actions: entry.immediate_actions ? entry.immediate_actions[langKey] : "—",
+    treatment: entry.treatment[langKey],
+    organic_solution: entry.organic_solution[langKey],
+    chemical_solution: entry.chemical_solution ? entry.chemical_solution[langKey] : chemFallback,
+    preventive_measures: entry.preventive_measures[langKey],
+    advisory_text: `${entry.advisory_text[langKey]}${noteSuffix}`,
+    treatment_source: entry.treatment_source || "PlantVillage extension template",
+    analyzed_image_url: analyzedDataUrl,
+    attention_map_url: null,
+    attention_map_available: false,
+    explanation_method: "none",
+    explanation_note: isTe
+      ? "బ్రౌజర్ CNN బేస్‌లైన్ (MobileNetV2) విజువల్ హీట్‌మ్యాప్‌లను రూపొందించదు."
+      : "No attention map is generated for Browser TF.js MobileNetV2 baseline; switch to ViT (ONNX) for patch sensitivity visualization.",
     audio_reply_url: null
   };
 }
@@ -5099,9 +5399,7 @@ const modelToggleCnnBtn = document.getElementById("modelToggleCnnBtn");
 
 async function refreshVitAvailabilityBanner() {
   const banner = document.getElementById("vitAvailabilityBanner");
-  const vitLoadedEl = document.getElementById("doctorVitLoadedText");
-  const vitMetaEl = document.getElementById("doctorVitMetaText");
-  const activeModelEl = document.getElementById("doctorActiveModelText");
+  const statusNoteEl = document.getElementById("doctorStatusNote");
   const isTe = currentLang === "te";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
@@ -5112,12 +5410,12 @@ async function refreshVitAvailabilityBanner() {
     const status = await res.json();
 
     const onnxPath = status.onnx_path || "models/vit_plant_disease.onnx";
-    const metaPath = status.metadata_path || "models/vit_metadata.json";
-    const metaTag = status.metadata_exists
-      ? (isTe
-          ? `${metaPath} (లోడ్ అయింది ✅${status.conformal_calibrated ? ", Conformal" : ""}${status.ood_calibrated ? ", OOD" : ""})`
-          : `${metaPath} (Loaded ✅${status.conformal_calibrated ? ", Conformal calibrated" : ""}${status.ood_calibrated ? ", OOD calibrated" : ""})`)
-      : (isTe ? `${metaPath} (లభ్యం కాలేదు ❌)` : `${metaPath} (Not present ❌)`);
+    const cropsCount = Array.isArray(status.supported_crops) ? status.supported_crops.length : 14;
+    if (statusNoteEl) {
+      statusNoteEl.textContent = isTe
+        ? `ప్రస్తుత మోడల్ (${status.architecture || "PlantVillage 38-class"}): ${cropsCount} PlantVillage పంటలకు శిక్షణ పొందింది. పత్తి, వరి, గోధుమ, వేరుశనగ మరియు మిరప ఆకు ముడత ఇందులో లేవు.`
+        : `Active model (${status.architecture || "PlantVillage 38-class"}) covers ${cropsCount} PlantVillage crops (Tomato, Potato, Corn/Maize, Bell Pepper, Apple, Grape, etc.). Cotton, Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in this trained label set.`;
+    }
 
     if (!status.model_ready) {
       if (!doctorUserPickedModel && selectedDoctorModel === "vit") {
@@ -5127,51 +5425,22 @@ async function refreshVitAvailabilityBanner() {
           modelToggleCnnBtn.className = "btn primary-btn";
         }
       }
-      if (vitLoadedEl) {
-        vitLoadedEl.textContent = isTe
-          ? `లోడ్ కాలేదు ❌ (${onnxPath})`
-          : `Not loaded ❌ (${onnxPath})`;
-      }
-      if (vitMetaEl) vitMetaEl.textContent = metaTag;
-      if (activeModelEl) {
-        activeModelEl.textContent = isTe
-          ? "CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది"
-          : "Using CNN Baseline (Browser TF.js — ViT ONNX not loaded)";
-      }
       if (banner) {
         banner.style.display = "block";
         banner.textContent = isTe
           ? `గమనిక: ViT ONNX మోడల్ ఫైల్ (${onnxPath}) ఇంకా లేదు కాబట్టి CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది.`
-          : `Note: ViT ONNX file (${onnxPath}) is not loaded — using CNN Baseline (Browser TF.js). Train & export via Colab (see README).`;
+          : `Note: ViT ONNX file (${onnxPath}) is not loaded — using CNN Baseline (Browser TF.js).`;
       }
-    } else {
-      if (vitLoadedEl) {
-        vitLoadedEl.textContent = isTe
-          ? `లోడ్ అయింది ✅ (${onnxPath})`
-          : `Loaded ✅ (${onnxPath} · ${status.architecture || "ViT ONNX"})`;
-      }
-      if (vitMetaEl) vitMetaEl.textContent = metaTag;
-      if (activeModelEl) {
-        activeModelEl.textContent = selectedDoctorModel === "vit"
-          ? (isTe ? "ViT (ONNX + అటెన్షన్)" : "Using ViT (ONNX + Attention)")
-          : (isTe ? "CNN బేస్‌లైన్ (Browser TF.js)" : "Using CNN Baseline (Browser TF.js)");
-      }
-      if (banner) banner.style.display = "none";
+    } else if (banner) {
+      banner.style.display = "none";
     }
   } catch (err) {
     console.warn("ViT status check failed:", err);
-    if (vitLoadedEl) vitLoadedEl.textContent = isTe ? "స్థితి తనిఖీ విఫలమైంది" : "Status check failed";
-    if (vitMetaEl) vitMetaEl.textContent = "models/vit_metadata.json (Unavailable)";
-    if (activeModelEl) {
-      activeModelEl.textContent = isTe
-        ? "CNN బేస్‌లైన్ (Browser TF.js) — ఫాల్‌బ్యాక్"
-        : "Using CNN Baseline (Browser TF.js) fallback";
-    }
     if (banner) {
       banner.style.display = "block";
       banner.textContent = isTe
-        ? "ViT స్థితిని తనిఖీ చేయలేకపోయాము; CNN బేస్‌లైన్ (Browser TF.js) ఉపయోగించబడుతోంది."
-        : "Could not verify ViT ONNX status; using CNN Baseline (Browser TF.js).";
+        ? "ViT స్థితిని తనిఖీ చేయలేకపోయాము; మీరు CNN బేస్‌లైన్ (Browser TF.js) తో ప్రయత్నించవచ్చు."
+        : "Could not verify ViT ONNX backend status; you can still run Browser TF.js CNN Baseline or retry.";
     }
   } finally {
     clearTimeout(timer);
@@ -5184,6 +5453,11 @@ if (modelToggleVitBtn && modelToggleCnnBtn) {
     modelToggleVitBtn.className = isVit ? "btn primary-btn" : "btn secondary-btn";
     modelToggleCnnBtn.className = !isVit ? "btn primary-btn" : "btn secondary-btn";
     refreshVitAvailabilityBanner();
+    if (validatedLeafFile && typeof triggerCropDoctorDiagnosis === "function") {
+      triggerCropDoctorDiagnosis();
+    } else if (lastDoctorDiagnosis) {
+      resetDoctorDiagnosisToPrompt();
+    }
   };
   modelToggleVitBtn.addEventListener("click", () => {
     doctorUserPickedModel = true;
@@ -5197,39 +5471,280 @@ if (modelToggleVitBtn && modelToggleCnnBtn) {
   });
 }
 
-document.getElementById("getDiagnosisBtn").addEventListener("click", async () => {
-  const imageFile = leafImageInput.files[0];
+function renderDoctorDiagnosisReport(data, imageFile) {
+  const resultBox = document.getElementById("diagnosisResultBox");
+  if (!resultBox || !data) return;
+
+  const isTe = currentLang === "te";
+  const lblDisease = isTe ? "కనుగొనబడిన తెగులు" : "Detected Disease";
+  const lblHealthy = isTe ? "ఆరోగ్య స్థితి" : "Plant Status";
+  const lblCrop = isTe ? "గుర్తించిన పంట" : "Crop";
+  const lblConfidence = isTe ? "మోడల్ స్కోరు (Softmax)" : "Model Score (Softmax)";
+  const lblSymptoms = isTe ? "లక్షణాలు" : "Visible Symptoms";
+  const lblCauses = isTe ? "కారణం / వ్యాధికారకం" : "Likely Cause / Pathogen";
+  const lblConditions = isTe ? "అనుకూల పరిస్థితులు" : "Encouraging Conditions";
+  const lblImmediate = isTe ? "తక్షణ చర్యలు" : "Immediate Management Steps";
+  const lblTreatment = isTe ? "నిర్వహణ & చికిత్స" : "Management & Sanitation";
+  const lblOrganic = isTe ? "సేంద్రీయ / రసాయన రహిత పద్ధతులు" : "Organic / Non-Chemical Options";
+  const lblChemical = isTe ? "రసాయన మార్గదర్శకం" : "Chemical Guidance";
+  const lblPreventive = isTe ? "నివారణ & పర్యవేక్షణ" : "Prevention & Monitoring";
+  const lblAiAdvice = isTe ? "సారాంశ సలహా" : "Summary Guidance";
+  const lblVoice = isTe ? "వాయిస్ వివరణ" : "Spoken Explanation";
+  const lblEscalate = isTe ? "వ్యవసాయ అధికారి సలహా (RSK)" : "When to Consult an Agricultural Officer";
+  const valEscalate = isTe
+    ? "లక్షణాలు పెరిగితే లేదా ఏదైనా రసాయనం పిచికారీ చేసే ముందు సమీప రైతు సేవా కేంద్రాన్ని (RSK) సంప్రదించండి"
+    : "Consult your nearest Rythu Seva Kendra (RSK) before applying chemicals or if symptoms spread";
+
+  const diagnosisState = data.diagnosis_state || "unavailable";
+  const isModelUnavailable = diagnosisState === "model_unavailable" || data.model_ready === false;
+  const isInvalidImage = diagnosisState === "invalid";
+  const isUncertainDiagnosis = !["high", "moderate"].includes(diagnosisState);
+  const diagnosisHeading = isModelUnavailable
+    ? (isTe ? "ViT ONNX మోడల్ అందుబాటులో లేదు" : "ViT ONNX Model Not Available")
+    : isInvalidImage
+      ? (isTe ? "చిత్రాన్ని విశ్లేషించలేకపోయాము" : "Image Rejected — Could Not Analyze")
+      : diagnosisState === "moderate"
+        ? (isTe ? "సాధ్యమైన తెగులు" : "Possible Disease")
+        : isUncertainDiagnosis
+          ? (isTe ? "నమ్మకంగా నిర్ధారించలేకపోయాము — అధికారిని సంప్రదించండి" : "Not sure — consult an agricultural officer (RSK)")
+          : (data.is_healthy ? lblHealthy : lblDisease);
+
+  const confidencePercent = data && data.confidence !== null && data.confidence !== undefined
+    ? Number(data.confidence) * 100
+    : NaN;
+  const confidenceText = Number.isFinite(confidencePercent)
+    ? `${confidencePercent.toFixed(1)}% ${lblConfidence}`
+    : (isTe ? "ఖచ్చితత్వం అందుబాటులో లేదు" : "Score unavailable");
+
+  const confMeta = data.confidence_metrics || {};
+  const confDetailsLine = Number.isFinite(confidencePercent)
+    ? (isTe
+        ? `వ్యత్యాసం (Top-1 − Top-2): ${confMeta.margin !== undefined ? (Number(confMeta.margin) * 100).toFixed(1) + "%" : "—"} · ${confMeta.calibrated ? "కాలిబ్రేటెడ్" : "అన్‌కాలిబ్రేటెడ్ సాఫ్ట్‌మ్యాక్స్ (ఖచ్చిత హామీ కాదు)"}`
+        : `Top-2 margin: ${confMeta.margin !== undefined ? (Number(confMeta.margin) * 100).toFixed(1) + "%" : "—"} · ${confMeta.calibrated ? "Conformal calibrated" : "Raw softmax score (not guaranteed accuracy)"}`)
+    : "";
+
+  const topPreds = Array.isArray(data.top_predictions) ? data.top_predictions : [];
+  const topPredHtml = topPreds.length > 0 ? `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-ranking-star"></i> ${isTe ? "మొదటి 3 అంచనాలు (Top-3)" : "Top 3 Model Candidates (Alternatives)"}</strong>
+      <div class="top-pred-list">
+        ${topPreds.map((p, idx) => {
+          const pct = (Number(p.probability ?? p.confidence ?? 0) * 100).toFixed(1);
+          return `
+            <div class="top-pred-item">
+              <div class="top-pred-row">
+                <span>${idx + 1}. <strong>${p.crop || "Unknown"}</strong> — ${p.disease || "—"}</span>
+                <strong>${pct}%</strong>
+              </div>
+              <div class="top-pred-track"><div class="top-pred-fill" style="width:${Math.min(100, Math.max(2, Number(pct)))}%;"></div></div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  ` : "";
+
+  const predSetItems = Array.isArray(data.prediction_set) ? data.prediction_set : [];
+  const targetCovPct = data.target_coverage ? Math.round(Number(data.target_coverage) * 100) : 90;
+  const predSetHtml = predSetItems.length > 0 ? `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-layer-group"></i> ${isTe ? `కన్ఫార్మల్ ప్రిడిక్షన్ సెట్ (${targetCovPct}% కవరేజ్)` : `Conformal Prediction Set (${targetCovPct}% Target Coverage)`}</strong>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+        ${predSetItems.map(item => `<span style="background:var(--primary-glow); color:var(--primary); padding:4px 10px; border-radius:14px; font-size:12px; font-weight:600;">${item.crop}: ${item.disease} (${(Number(item.probability) * 100).toFixed(1)}%)</span>`).join("")}
+      </div>
+    </div>
+  ` : "";
+
+  const iq = data.image_quality || {};
+  const iqWarnings = isTe ? (iq.warnings_te || iq.warnings || []) : (iq.warnings || []);
+  const iqDims = (iq.width && iq.height) ? `${iq.width}×${iq.height} px${iq.format ? ` (${iq.format})` : ""}` : "";
+  const supportedListText = Array.isArray(data.supported_crops) && data.supported_crops.length
+    ? data.supported_crops.map(c => isTe ? c.crop_te : c.crop).join(", ")
+    : "Apple, Blueberry, Cherry, Corn (Maize), Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, Tomato";
+
+  const visualTitle = data.explanation_method === "self_attention"
+    ? (isTe ? "ViT సెల్ఫ్-అటెన్షన్ మ్యాప్" : "ViT Self-Attention Map")
+    : (isTe ? "ప్యాచ్ ఆక్లూజన్ సెన్సిటివిటీ మ్యాప్ (సహాయక దృశ్యం)" : "Patch Occlusion Sensitivity Overlay (Explanatory Aid)");
+
+  const cropImgSrc = data.analyzed_image_url || (imageFile ? URL.createObjectURL(imageFile) : "");
+  const heatmapHtml = (data.attention_map_available && data.attention_map_url && !isUncertainDiagnosis) ? `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-eye"></i> ${visualTitle}</strong>
+      <p style="margin: 4px 0 10px 0; font-size: 12px; color: var(--text-muted);">${data.explanation_note || ""}</p>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+        <div style="text-align:center;">
+          <img src="${cropImgSrc}" alt="Analyzed 224x224 leaf crop" style="width:100%; max-height:190px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
+          <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "మోడల్ విశ్లేషించిన 224×224 భాగం" : "Analyzed 224×224 Model Crop"}</div>
+        </div>
+        <div style="text-align:center;">
+          <img src="${data.attention_map_url}" alt="Sensitivity overlay" style="width:100%; max-height:190px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
+          <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "సెన్సిటివిటీ ఓవర్‌లే" : "Sensitivity Overlay"}</div>
+        </div>
+      </div>
+      <div class="sensitivity-legend-wrap">
+        <span>${isTe ? "తక్కువ ప్రభావం" : "Low Impact"}</span>
+        <div class="sensitivity-legend-bar" aria-hidden="true"></div>
+        <span>${isTe ? "అధిక ప్రభావం" : "High Impact"}</span>
+      </div>
+    </div>
+  ` : (data.explanation_note ? `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); font-size:12px; color:var(--text-muted);">
+      <i class="fa-solid fa-eye-slash"></i> ${data.explanation_note}
+    </div>
+  ` : "");
+
+  if (!isUncertainDiagnosis && data.disease_label) {
+    try {
+      const history = JSON.parse(localStorage.getItem("krushakseva_diagnosis_history") || "[]");
+      history.push({
+        date: new Date().toISOString(),
+        crop: data.crop_name || (registeredFarmer ? registeredFarmer.crop_type : "Unknown"),
+        disease: data.disease_label,
+        location: registeredFarmer ? registeredFarmer.location : "Unknown"
+      });
+      localStorage.setItem("krushakseva_diagnosis_history", JSON.stringify(history.slice(-30)));
+    } catch (_) {}
+  }
+
+  const diagnosisMessage = data.diagnosis_message || "";
+  const agronomicSectionsHtml = !isUncertainDiagnosis ? `
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-circle-info"></i> ${lblSymptoms}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.symptoms || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-bug"></i> ${lblCauses}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.causes || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-cloud-sun"></i> ${lblConditions}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.favorable_conditions || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-bolt"></i> ${lblImmediate}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.immediate_actions || data.treatment || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-kit-medical"></i> ${lblTreatment}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.treatment || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-seedling"></i> ${lblOrganic}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.organic_solution || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-flask"></i> ${lblChemical}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.chemical_solution || "—"}</p>
+      </div>
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-shield-halved"></i> ${lblPreventive}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.preventive_measures || "—"}</p>
+      </div>
+    </div>
+  ` : `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-triangle-exclamation"></i> ${isTe ? "అనిశ్చితి కారణం & మద్దతు ఉన్న పంటలు" : "Why Identification Was Not Confirmed & Model Scope"}</strong>
+      <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+        ${isTe ? "రసాయన లేదా చికిత్స సిఫార్సులు ఖచ్చితమైన నిర్ధారణ లేకుండా చూపబడవు." : "Treatment prescriptions are withheld whenever identification is uncertain or out-of-distribution."}
+        <br/><strong>${isTe ? "మద్దతు ఉన్న 14 పంటలు:" : "Supported 14 PlantVillage crops:"}</strong> ${supportedListText}.
+      </p>
+      <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" onclick="document.getElementById('leafImageInput').click();" class="inline-action-btn-small" style="margin-top:0;">${isTe ? "మరో ఆకు ఫోటో ఎంచుకోండి" : "Upload Clearer Leaf Photo"}</button>
+      </div>
+    </div>
+  `;
+
+  resultBox.innerHTML = `
+    <div class="diagnosis-report" style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; box-sizing: border-box;">
+      <div class="report-header-badge" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--border-color); padding-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <strong style="font-size: 16px; color: ${isUncertainDiagnosis ? "#d97706" : (data.is_healthy ? "#10b981" : "var(--primary)")};"><i class="fa-solid ${isUncertainDiagnosis ? "fa-circle-question" : "fa-leaf"}"></i> ${isUncertainDiagnosis ? diagnosisHeading : `${diagnosisHeading}: ${data.disease_label || "—"}`}</strong>
+          ${data.crop_name ? `<span style="font-size:13px; color:var(--text-muted); font-weight:600;">${lblCrop}: ${data.crop_name}${data.severity ? ` · ${data.severity}` : ""}</span>` : ""}
+          ${data.model_used ? `<span style="font-size:11px; color:var(--text-muted);">${isTe ? "మోడల్" : "Model"}: ${data.model_used}</span>` : ""}
+          ${confDetailsLine ? `<span style="font-size:11px; color:var(--text-muted);">${confDetailsLine}</span>` : ""}
+        </div>
+        <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
+      </div>
+      ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
+      ${topPredHtml}
+      ${predSetHtml}
+      ${heatmapHtml}
+      ${agronomicSectionsHtml}
+
+      <div class="report-section-details" style="background: var(--primary-glow); padding: 14px; border-radius: 8px; border: 1px solid var(--primary-glow);">
+        <strong style="color: var(--primary); font-size: 13.5px;"><i class="fa-solid fa-wand-magic-sparkles"></i> ${lblAiAdvice}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-main); line-height: 1.5; font-weight: 500;">${data.advisory_text || "—"}</p>
+      </div>
+
+      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-camera"></i> ${isTe ? "చిత్ర నాణ్యత & పరిమితులు" : "Image Quality & Limitations"}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5;">
+          ${iqDims ? `${isTe ? "రిజల్యూషన్" : "Resolution"}: ${iqDims}. ` : ""}
+          ${iqWarnings.length ? iqWarnings.join(" ") : (isTe ? "చిత్ర నాణ్యత ఆమోదయోగ్యంగా ఉంది; అయినప్పటికీ ప్రయోగశాల నమూనాలపై శిక్షణ పొందిన మోడల్ అంచనాలకు మించి క్షేత్రస్థాయి పరిస్థితులు మారవచ్చు." : "Input image quality passed checks; field lighting/angles outside PlantVillage lab conditions can still reduce real-world accuracy.")}
+        </p>
+      </div>
+
+      ${data.audio_reply_url ? `
+        <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+          <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-volume-high"></i> ${lblVoice}</strong>
+          <audio controls src="${data.audio_reply_url.startsWith('data:') ? data.audio_reply_url : (BACKEND_URL + data.audio_reply_url)}" style="width:100%; margin-top:8px;"></audio>
+        </div>
+      ` : ""}
+
+      <div class="report-section-details" style="background: rgba(239, 68, 68, 0.05); padding: 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.15);">
+        <strong style="color: #ef4444; font-size: 13px;"><i class="fa-solid fa-phone-volume"></i> ${lblEscalate}</strong>
+        <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+          ${valEscalate}: <span id="rsk-escalation-contact">${
+            _formatExtensionOfficeHtml(data.nearest_office)
+            || (currentLang === "te" ? "సమీప RSK వివరాలు లోడ్ అవుతున్నాయి..." : "Locating nearest Rythu Seva Kendra...")
+          }</span>
+        </p>
+      </div>
+    </div>
+  `;
+  if (!_formatExtensionOfficeHtml(data.nearest_office)) {
+    const rskLat = (registeredFarmer && registeredFarmer.latitude) || detectedLat || 17.6868;
+    const rskLon = (registeredFarmer && registeredFarmer.longitude) || detectedLon || 83.2185;
+    populateNearestExtensionOffice("rsk-escalation-contact", rskLat, rskLon);
+  }
+}
+
+async function triggerCropDoctorDiagnosis() {
+  const imageFile = validatedLeafFile || leafImageInput.files[0];
   const audioBlob = doctorBlob;
-  
+  const isTe = currentLang === "te";
+
   if (!imageFile && !audioBlob) {
-    alert("Please select a leaf photo or record a voice symptom description first.");
+    alert(isTe ? "దయచేసి ముందు ఆకు ఫోటోను అప్‌లోడ్ చేయండి లేదా వాయిస్ రికార్డ్ చేయండి." : "Please select a valid leaf photo or record a voice symptom description first.");
     return;
   }
-  
+
+  if (imageFile && !validatedLeafFile) {
+    const check = await decodeAndValidateLeafFile(imageFile);
+    if (!check.valid) {
+      setDoctorFileFeedback(check.error, true);
+      resetDoctorDiagnosisToPrompt(check.error);
+      return;
+    }
+    validatedLeafFile = imageFile;
+  }
+
+  const reqId = ++activeDoctorRequestId;
+  if (activeDoctorAbortController) {
+    try { activeDoctorAbortController.abort(); } catch (_) {}
+  }
+  const controller = new AbortController();
+  activeDoctorAbortController = controller;
+
   const loading = document.getElementById("diagnosisLoading");
   const resultBox = document.getElementById("diagnosisResultBox");
-  
   loading.style.display = "block";
   resultBox.innerHTML = "";
-  
+
   try {
     let response, data;
     const formData = new FormData();
-    const isTe = currentLang === "te";
-    const lblDisease = isTe ? "కనుగొనబడిన తెగులు" : "Detected Disease";
-    const lblCrop = isTe ? "గుర్తించిన పంట" : "Detected Crop";
-    const lblConfidence = isTe ? "ఖచ్చితత్వం" : "Confidence";
-    const lblSymptoms = isTe ? "లక్షణాలు" : "Symptoms";
-    const lblCauses = isTe ? "కారణాలు" : "Causes";
-    const lblTreatment = isTe ? "చికిత్స" : "Treatment";
-    const lblOrganic = isTe ? "సేంద్రీయ నివారణ" : "Organic Solution";
-    const lblChemical = isTe ? "రసాయన నివారణ" : "Chemical Solution";
-    const lblPreventive = isTe ? "నివారణ చర్యలు" : "Preventive Measures";
-    const lblAiAdvice = isTe ? "AI సిఫార్సులు" : "AI Recommendations";
-    const lblVoice = isTe ? "వాయిస్ వివరణ (ప్లే ఆడియో)" : "Spoken Explanation (Play Audio)";
-    const lblEscalate = isTe ? "సహాయం అవసరమా?" : "Need Assistance?";
-    const valEscalate = isTe ? "సమీప రైతు సేవా కేంద్రాన్ని (RSK) సంప్రదించండి" : "Contact nearest Rythu Seva Kendra (RSK) or Soil Lab";
-
     formData.append("lang", currentLang);
     formData.append("phone", registeredFarmer ? registeredFarmer.phone : "");
     if (registeredFarmer) {
@@ -5252,13 +5767,12 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
         formData.append("image", imageFile);
         formData.append("target_mode", vitTargetMode);
         formData.append("registered_crop", vitCropFilter);
-        const diagCtrl = new AbortController();
-        const diagTimer = setTimeout(() => diagCtrl.abort(), 15000);
+        const diagTimer = setTimeout(() => controller.abort(), 20000);
         try {
           response = await fetch(`${BACKEND_URL}/api/vit-diagnose`, {
             method: "POST",
             body: formData,
-            signal: diagCtrl.signal
+            signal: controller.signal
           });
         } finally {
           clearTimeout(diagTimer);
@@ -5275,13 +5789,12 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
       }
     } else {
       formData.append("audio", audioBlob, "voice.webm");
-      const voiceCtrl = new AbortController();
-      const voiceTimer = setTimeout(() => voiceCtrl.abort(), 15000);
+      const voiceTimer = setTimeout(() => controller.abort(), 20000);
       try {
         response = await fetch(`${BACKEND_URL}/api/voice-query`, {
           method: "POST",
           body: formData,
-          signal: voiceCtrl.signal
+          signal: controller.signal
         });
       } finally {
         clearTimeout(voiceTimer);
@@ -5290,156 +5803,38 @@ document.getElementById("getDiagnosisBtn").addEventListener("click", async () =>
       if (responseType.includes("application/json")) {
         data = await response.json();
       } else {
-        data = { error: "Crop Doctor is temporarily unavailable. Please try again in a moment." };
+        data = { error: isTe ? "వాయిస్ సలహా సేవ తాత్కాలికంగా అందుబాటులో లేదు." : "Crop Doctor voice endpoint is temporarily unavailable." };
       }
     }
+
+    if (reqId !== activeDoctorRequestId) return; // Discard stale response
     loading.style.display = "none";
-    
+
     if (!response.ok) {
-      resultBox.innerHTML = `<div class="report-section-details color-red">Error: ${data.error || "Failed to get advice."}</div>`;
+      resultBox.innerHTML = `
+        <div class="report-section-details doctor-feedback-error" style="padding:14px; border-radius:10px;">
+          <strong><i class="fa-solid fa-circle-xmark"></i> ${isTe ? "లోపం" : "Diagnosis Error"}:</strong> ${data.error || "Failed to diagnose leaf image."}
+          <div style="margin-top:8px;"><button type="button" id="retryDoctorBtn" class="inline-action-btn-small" style="margin-top:0;">${isTe ? "మళ్లీ ప్రయత్నించండి" : "Retry"}</button></div>
+        </div>`;
+      document.getElementById("retryDoctorBtn")?.addEventListener("click", triggerCropDoctorDiagnosis);
       return;
     }
-    const diagnosisState = data.diagnosis_state || "unavailable";
-    const isModelUnavailable = diagnosisState === "model_unavailable" || data.model_ready === false;
-    const isUncertainDiagnosis = !["high", "moderate"].includes(diagnosisState);
-    const diagnosisHeading = isModelUnavailable
-      ? (isTe ? "ViT ONNX మోడల్ అందుబాటులో లేదు" : "ViT ONNX Model Not Available")
-      : diagnosisState === "moderate"
-        ? (isTe ? "సాధ్యమైన తెగులు" : "Possible Disease")
-        : isUncertainDiagnosis
-          ? (isTe ? "నమ్మకంగా నిర్ధారించలేకపోయాము — అధికారిని సంప్రదించండి" : "Not sure — consult an agricultural officer (RSK)")
-          : lblDisease;
-    const confidencePercent = data && data.confidence !== null && data.confidence !== undefined
-      ? Number(data.confidence) * 100
-      : NaN;
-    const confidenceText = Number.isFinite(confidencePercent)
-      ? `${Number.isInteger(confidencePercent) ? confidencePercent : confidencePercent.toFixed(1)}% ${lblConfidence}`
-      : (isTe ? "ఖచ్చితత్వం అందుబాటులో లేదు" : "Confidence unavailable");
-    const diagnosisMessage = data.diagnosis_message || (diagnosisState === "moderate"
-      ? (isTe ? "నిర్ధారణ కోసం మరింత స్పష్టమైన ఫోటోను అప్‌లోడ్ చేయండి." : "Please upload a clearer image for confirmation.")
-      : "");
-    const predSetItems = Array.isArray(data.prediction_set) ? data.prediction_set : [];
-    const targetCovPct = data.target_coverage ? Math.round(Number(data.target_coverage) * 100) : 90;
-    const predSetHtml = predSetItems.length > 0 ? `
-      <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-        <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-layer-group"></i> ${isTe ? `కన్ఫార్మల్ ప్రిడిక్షన్ సెట్ (${targetCovPct}% కవరేజ్)` : `Conformal Prediction Set (${targetCovPct}% Target Coverage)`}</strong>
-        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
-          ${predSetItems.map(item => `<span style="background:var(--primary-glow); color:var(--primary); padding:4px 10px; border-radius:14px; font-size:12px; font-weight:600;">${item.crop}: ${item.disease} (${(Number(item.probability) * 100).toFixed(1)}%)</span>`).join("")}
-        </div>
-      </div>
-    ` : "";
 
-    if (!isUncertainDiagnosis && data.disease_label) {
-      try {
-        const history = JSON.parse(localStorage.getItem("krushakseva_diagnosis_history") || "[]");
-        history.push({
-          date: new Date().toISOString(),
-          crop: data.crop_name || (registeredFarmer ? registeredFarmer.crop_type : "Unknown"),
-          disease: data.disease_label,
-          location: registeredFarmer ? registeredFarmer.location : "Unknown"
-        });
-        localStorage.setItem("krushakseva_diagnosis_history", JSON.stringify(history));
-      } catch (e) {
-        console.log("Could not save diagnosis to history:", e);
-      }
-    }
-    
-    resultBox.innerHTML = `
-      <div class="diagnosis-report" style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px; margin-top: 16px; box-sizing: border-box;">
-        <div class="report-header-badge" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--border-color); padding-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-          <div style="display:flex; flex-direction:column; gap:4px;">
-            <strong style="font-size: 16px; color: var(--primary);"><i class="fa-solid fa-leaf"></i> ${isUncertainDiagnosis ? diagnosisHeading : `${diagnosisHeading}: ${data.disease_label || "—"}`}</strong>
-            ${data.crop_name ? `<span style="font-size:13px; color:var(--text-muted); font-weight:600;">${lblCrop}: ${data.crop_name}</span>` : ""}
-            ${data.model_used ? `<span style="font-size:11px; color:var(--text-muted);">${isTe ? "మోడల్" : "Model"}: ${data.model_used}</span>` : ""}
-          </div>
-          <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
-        </div>
-        ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
-        ${predSetHtml}
-
-        ${data.attention_map_url && imageFile ? `
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-eye"></i> ${isTe ? "ViT అటెన్షన్ మ్యాప్ విజువలైజేషన్" : "ViT Attention Map Visualization"}</strong>
-            <p style="margin: 4px 0 10px 0; font-size: 12px; color: var(--text-muted);">${isTe ? "వ్యాధి నిర్ధారణలో మోడల్ దృష్టి పెట్టిన ఆకు భాగాలు ఎరుపు/పసుపు రంగులో చూపబడ్డాయి." : "Highlighted regions (red/yellow) show where the Vision Transformer focused to classify this leaf."}</p>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-              <div style="text-align:center;">
-                <img src="${URL.createObjectURL(imageFile)}" alt="Original leaf" style="width:100%; max-height:180px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
-                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "అసలు ఆకు" : "Original Leaf"}</div>
-              </div>
-              <div style="text-align:center;">
-                <img src="${data.attention_map_url}" alt="Attention heatmap" style="width:100%; max-height:180px; object-fit:contain; border-radius:8px; border:1px solid var(--border-color);" />
-                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${isTe ? "అటెన్షన్ హీట్‌మ్యాప్" : "Attention Heatmap"}</div>
-              </div>
-            </div>
-          </div>
-        ` : ""}
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-circle-info"></i> ${lblSymptoms}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.symptoms || "—"}</p>
-          </div>
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-bug"></i> ${lblCauses}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.causes || "—"}</p>
-          </div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-kit-medical"></i> ${lblTreatment}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.treatment || "—"}</p>
-          </div>
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-seedling"></i> ${lblOrganic}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.organic_solution || "—"}</p>
-          </div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-flask"></i> ${lblChemical}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.chemical_solution || "—"}</p>
-          </div>
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-shield-halved"></i> ${lblPreventive}</strong>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.preventive_measures || "—"}</p>
-          </div>
-        </div>
-
-        <div class="report-section-details" style="background: var(--primary-glow); padding: 16px; border-radius: 8px; border: 1px solid var(--primary-glow);">
-          <strong style="color: var(--primary); font-size: 14px;"><i class="fa-solid fa-wand-magic-sparkles"></i> ${lblAiAdvice}</strong>
-          <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-main); line-height: 1.5; font-weight: 500;">${data.advisory_text || "—"}</p>
-        </div>
-
-        ${data.audio_reply_url ? `
-          <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-volume-high"></i> ${lblVoice}</strong>
-            <audio controls src="${data.audio_reply_url.startsWith('data:') ? data.audio_reply_url : (BACKEND_URL + data.audio_reply_url)}" style="width:100%; margin-top:8px;"></audio>
-          </div>
-        ` : ""}
-
-        <div class="report-section-details" style="background: rgba(239, 68, 68, 0.05); padding: 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.15);">
-          <strong style="color: #ef4444; font-size: 13px;"><i class="fa-solid fa-phone-volume"></i> ${lblEscalate}</strong>
-          <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
-            ${valEscalate}: <span id="rsk-escalation-contact">${
-              _formatExtensionOfficeHtml(data.nearest_office)
-              || (currentLang === "te" ? "సమీప RSK వివరాలు లోడ్ అవుతున్నాయి..." : "Locating nearest Rythu Seva Kendra...")
-            }</span>
-          </p>
-        </div>
-      </div>
-    `;
-    if (!_formatExtensionOfficeHtml(data.nearest_office)) {
-      const rskLat = (registeredFarmer && registeredFarmer.latitude) || detectedLat || 17.6868;
-      const rskLon = (registeredFarmer && registeredFarmer.longitude) || detectedLon || 83.2185;
-      populateNearestExtensionOffice("rsk-escalation-contact", rskLat, rskLon);
-    }
+    lastDoctorDiagnosis = { data, imageFile: imageFile || null };
+    renderDoctorDiagnosisReport(data, imageFile || null);
   } catch (err) {
+    if (reqId !== activeDoctorRequestId || err.name === "AbortError") return;
     loading.style.display = "none";
-    resultBox.innerHTML = `<div class="report-section-details color-red">Connection error: ${err.message}</div>`;
+    resultBox.innerHTML = `
+      <div class="report-section-details doctor-feedback-error" style="padding:14px; border-radius:10px;">
+        <strong><i class="fa-solid fa-triangle-exclamation"></i> ${isTe ? "కనెక్షన్ లేదా మోడల్ లోపం" : "Inference / Connection Error"}:</strong> ${err.message}
+        <div style="margin-top:8px;"><button type="button" id="retryDoctorBtn" class="inline-action-btn-small" style="margin-top:0;">${isTe ? "మళ్లీ ప్రయత్నించండి" : "Retry"}</button></div>
+      </div>`;
+    document.getElementById("retryDoctorBtn")?.addEventListener("click", triggerCropDoctorDiagnosis);
   }
-});
+}
+
+document.getElementById("getDiagnosisBtn").addEventListener("click", triggerCropDoctorDiagnosis);
 
 // ---------- SMART IVR PHONE SIMULATOR ----------
 let ivrSessionId = null;

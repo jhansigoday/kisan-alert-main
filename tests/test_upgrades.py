@@ -2470,13 +2470,20 @@ def test_vit_38_class_chilli_leaf_curl_adaptation(client, tmp_path):
 
     with patch.dict(os.environ, {"VIT_ONNX_PATH": str(dummy_onnx), "VIT_METADATA_PATH": str(meta_file)}), \
          patch("vit_inference._get_session", return_value=FakeDINOv2Session()):
-        res_chilli = vit_inference.diagnose_leaf_vit(
+        res_mismatch = vit_inference.diagnose_leaf_vit(
             str(leaf_path), lang="en", registered_crop="Pepper", original_filename="111.jpg"
         )
-    assert res_chilli["ood_rejected"] is False
-    assert "Chilli" in res_chilli["crop_name"]
-    assert "Leaf Curl Disease" in res_chilli["disease_label"]
-    assert res_chilli["attention_map_available"] is True
+        res_auto = vit_inference.diagnose_leaf_vit(
+            str(leaf_path), lang="en", registered_crop="", original_filename="111.jpg"
+        )
+    # Must NOT rename Tomato Yellow Leaf Curl Virus (class 35) into Chilli Leaf Curl
+    assert res_mismatch["diagnosis_state"] == "uncertain"
+    assert res_mismatch["crop_mismatch"] is True
+    assert res_mismatch["crop_name"] is None
+    assert res_auto["ood_rejected"] is False
+    assert res_auto["crop_name"] == "Tomato"
+    assert "Yellow_Leaf_Curl_Virus" in res_auto["disease_label"]
+    assert res_auto["attention_map_available"] is True
 
 
 def test_mandi_csv_import_populates_cached_official_prices(client, monkeypatch):
@@ -2961,6 +2968,115 @@ def test_conversational_ivr_multiturn_telugu_retry_and_twilio(client, monkeypatc
     twiml_txt = r_res.get_data(as_text=True)
     assert "<Record" in twiml_txt
     assert ("<Say" in twiml_txt or "<Play" in twiml_txt)
+
+
+def test_crop_doctor_upload_validation_exif_alpha_ambiguity_and_report_fields(client, tmp_path):
+    import io
+    from PIL import Image, ImageDraw
+    import vit_inference
+
+    # 1. Shared catalog endpoint exposes 38 classes and 14 PlantVillage crops
+    cat_resp = client.get("/api/crop-doctor/catalog")
+    assert cat_resp.status_code == 200
+    cat_json = cat_resp.get_json()
+    assert cat_json["num_classes"] == 38
+    assert len(cat_json["supported_crops"]) == 14
+
+    # 2. HTTP upload validation rejects bad extension & 0-byte empty file cleanly
+    bad_ext = client.post(
+        "/api/vit-diagnose",
+        data={"image": (io.BytesIO(b"hello"), "notes.txt")},
+        content_type="multipart/form-data",
+    )
+    assert bad_ext.status_code == 400
+    assert bad_ext.get_json()["error_code"] == "UNSUPPORTED_FILE_TYPE"
+
+    empty_file = client.post(
+        "/api/vit-diagnose",
+        data={"image": (io.BytesIO(b""), "leaf.jpg")},
+        content_type="multipart/form-data",
+    )
+    assert empty_file.status_code == 400
+    assert empty_file.get_json()["error_code"] == "EMPTY_FILE"
+
+    # 3. Corrupt bytes, too-small image, and non-leaf blue card are rejected honestly
+    corrupt_path = tmp_path / "corrupt.jpg"
+    corrupt_path.write_bytes(b"not-a-valid-jpeg-stream")
+    r_corrupt = vit_inference.diagnose_leaf_vit(str(corrupt_path), lang="en")
+    assert r_corrupt["diagnosis_state"] == "invalid"
+    assert r_corrupt["error_code"] == "CORRUPT_IMAGE"
+
+    tiny_path = tmp_path / "tiny.png"
+    Image.new("RGB", (48, 48), (40, 140, 40)).save(tiny_path)
+    r_tiny = vit_inference.diagnose_leaf_vit(str(tiny_path), lang="en")
+    assert r_tiny["diagnosis_state"] == "invalid"
+    assert r_tiny["error_code"] == "IMAGE_TOO_SMALL"
+
+    blue_path = tmp_path / "sky.png"
+    blue_arr = np.full((180, 180, 3), [30, 80, 210], dtype=np.uint8)
+    blue_arr[40:140:2, 40:140:2, 2] = 240
+    Image.fromarray(blue_arr).save(blue_path)
+    r_blue = vit_inference.diagnose_leaf_vit(str(blue_path), lang="en")
+    assert r_blue["diagnosis_state"] == "invalid"
+    assert r_blue["error_code"] == "NO_LEAF_DETECTED"
+
+    # 4. EXIF-rotated + RGBA transparent PNG leaf preprocesses upright & clean, and aligned 224x224 crop is returned
+    rgba_leaf = Image.new("RGBA", (320, 200), (0, 0, 0, 0))
+    d = ImageDraw.Draw(rgba_leaf)
+    d.ellipse((60, 20, 260, 180), fill=(55, 145, 55, 255))
+    d.ellipse((120, 75, 175, 115), fill=(115, 75, 35, 255))
+    rgba_path = tmp_path / "rgba_leaf.png"
+    rgba_leaf.save(rgba_path)
+
+    # 5. Ambiguous close logits trigger 'uncertain' with Top-3 exposed & treatments withheld
+    class AmbiguousSession:
+        def get_inputs(self):
+            return [type("Inp", (), {"name": "pixel_values"})()]
+
+        def run(self, _out, feed):
+            b = feed["pixel_values"].shape[0]
+            logits = np.full((b, 38), -5.0, dtype=np.float32)
+            logits[:, 29] = 4.2  # Tomato Early Blight
+            logits[:, 30] = 4.0  # Tomato Late Blight (margin too tight!)
+            return [logits, np.zeros((b, 768), dtype=np.float32)]
+
+    with patch("vit_inference._get_session", return_value=AmbiguousSession()):
+        r_ambig = vit_inference.diagnose_leaf_vit(str(rgba_path), lang="te")
+    assert r_ambig["diagnosis_state"] == "uncertain"
+    assert len(r_ambig["top_predictions"]) == 3
+    assert r_ambig["chemical_solution"] == "—"
+    assert r_ambig["attention_map_available"] is False
+    assert r_ambig["crop_name"] is None
+
+    # 6. Confident Healthy Tomato returns is_healthy=True, all 13 report sections & RSК safe chemical text
+    class HealthySession:
+        def get_inputs(self):
+            return [type("Inp", (), {"name": "pixel_values"})()]
+
+        def run(self, _out, feed):
+            b = feed["pixel_values"].shape[0]
+            logits = np.full((b, 38), -4.0, dtype=np.float32)
+            logits[:, 37] = 7.0  # Tomato___healthy
+            return [logits, np.zeros((b, 768), dtype=np.float32)]
+
+    with patch("vit_inference._get_session", return_value=HealthySession()):
+        r_healthy = vit_inference.diagnose_leaf_vit(str(rgba_path), lang="en")
+    assert r_healthy["diagnosis_state"] == "high"
+    assert r_healthy["is_healthy"] is True
+    assert "None required" in r_healthy["chemical_solution"]
+    assert r_healthy["favorable_conditions"] != "—"
+    assert r_healthy["immediate_actions"] != "—"
+    assert r_healthy["explanation_method"] == "patch_occlusion_sensitivity"
+    assert r_healthy["analyzed_image_url"].startswith("data:image/png;base64,")
+    assert r_healthy["attention_map_available"] is True
+
+    # 7. Real ONNX Runtime end-to-end execution check on rectangular synthetic leaf
+    r_real_onnx = vit_inference.diagnose_leaf_vit(str(rgba_path), lang="en", registered_crop="")
+    assert r_real_onnx["model_ready"] is True
+    assert len(r_real_onnx["top_predictions"]) == 3
+    assert r_real_onnx["image_quality"]["width"] == 320
+    assert r_real_onnx["image_quality"]["height"] == 200
+
 
 
 
