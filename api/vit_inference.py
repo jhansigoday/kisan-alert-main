@@ -263,6 +263,11 @@ def _load_cotton_assets() -> Optional[dict]:
             c_cat = json.load(cf)
         pv_global = np.asarray(npz["pv_global_centroid"], dtype=np.float32)
         pv_protos = np.asarray(npz["pv_prototypes"], dtype=np.float32) if "pv_prototypes" in npz else pv_global[None, :]
+        unified_w = np.asarray(npz["unified_W"], dtype=np.float32) if "unified_W" in npz else None
+        unified_b = np.asarray(npz["unified_b"], dtype=np.float32) if "unified_b" in npz else None
+        unified_t = float(np.asarray(npz["unified_T"]).reshape(-1)[0]) if "unified_T" in npz else 1.0
+        all_leaf_protos = np.asarray(npz["all_leaf_prototypes"], dtype=np.float32) if "all_leaf_prototypes" in npz else np.concatenate([pv_protos, np.asarray(npz["cotton_centroids"], dtype=np.float32)], axis=0)
+        pv_field_protos = np.asarray(npz["pv_and_field_prototypes"], dtype=np.float32) if "pv_and_field_prototypes" in npz else pv_protos
         _cotton_assets_cache = {
             "cotton_W": np.asarray(npz["cotton_W"], dtype=np.float32),
             "cotton_b": np.asarray(npz["cotton_b"], dtype=np.float32),
@@ -270,6 +275,11 @@ def _load_cotton_assets() -> Optional[dict]:
             "cotton_centroids": np.asarray(npz["cotton_centroids"], dtype=np.float32),
             "pv_global_centroid": pv_global,
             "pv_prototypes": pv_protos,
+            "pv_and_field_prototypes": pv_field_protos,
+            "all_leaf_prototypes": all_leaf_protos,
+            "unified_W": unified_w,
+            "unified_b": unified_b,
+            "unified_T": unified_t,
             "domain_w": np.asarray(npz["domain_w"], dtype=np.float32),
             "domain_b": float(np.asarray(npz["domain_b"]).reshape(-1)[0]),
             "meta": c_meta,
@@ -610,6 +620,16 @@ def _build_attention_overlay(attentions: Optional[np.ndarray], target_rgb: np.nd
     return _render_heatmap_overlay(norm_map, target_rgb)
 
 
+def _compute_unified_44_probs(feat_norm: np.ndarray, base_logits: np.ndarray, cotton_assets: dict) -> tuple:
+    """Evaluate unified 44-class head over normalized 768-d embedding + softly scaled 38-class PV logits."""
+    scale = float(cotton_assets["meta"].get("pv_logit_scale", 0.05))
+    centered = base_logits - np.mean(base_logits)
+    scaled_l = np.tanh(centered * scale).astype(np.float32)
+    aug = np.concatenate([feat_norm, scaled_l], axis=-1).astype(np.float32)
+    logits_44 = (aug @ cotton_assets["unified_W"] + cotton_assets["unified_b"]) / max(cotton_assets["unified_T"], 0.05)
+    return _softmax(logits_44), logits_44
+
+
 def _build_occlusion_overlay(
     session,
     input_name: str,
@@ -619,6 +639,7 @@ def _build_occlusion_overlay(
     base_prob: float,
     grid: int = 6,
     cotton_assets: Optional[dict] = None,
+    unified_target_idx: Optional[int] = None,
 ) -> Optional[str]:
     """Compute a batched, spatially aligned 6x6 patch-occlusion sensitivity map on the exact 224x224 input."""
     try:
@@ -653,7 +674,16 @@ def _build_occlusion_overlay(
             feats_batch = np.asarray(run_outs[1]) if len(run_outs) > 1 else None
 
         sens = np.zeros((grid, grid), dtype=np.float32)
-        if cotton_assets is not None and feats_batch is not None and feats_batch.shape[-1] == 768:
+        if unified_target_idx is not None and cotton_assets is not None and cotton_assets.get("unified_W") is not None and feats_batch is not None and feats_batch.shape[-1] == 768:
+            fn = feats_batch / (np.linalg.norm(feats_batch, axis=1, keepdims=True) + 1e-12)
+            scale = float(cotton_assets["meta"].get("pv_logit_scale", 0.05))
+            centered_b = logits_batch - np.mean(logits_batch, axis=1, keepdims=True)
+            aug_b = np.concatenate([fn, np.tanh(centered_b * scale).astype(np.float32)], axis=1)
+            u_logits_b = (aug_b @ cotton_assets["unified_W"] + cotton_assets["unified_b"]) / max(cotton_assets["unified_T"], 0.05)
+            for idx, (gy, gx) in enumerate(coords):
+                p_occ = float(_softmax(u_logits_b[idx].reshape(-1))[unified_target_idx])
+                sens[gy, gx] = max(0.0, base_prob - p_occ)
+        elif cotton_assets is not None and feats_batch is not None and feats_batch.shape[-1] == 768:
             fn = feats_batch / (np.linalg.norm(feats_batch, axis=1, keepdims=True) + 1e-12)
             c_logits_b = (fn @ cotton_assets["cotton_W"] + cotton_assets["cotton_b"]) / max(cotton_assets["cotton_T"], 0.05)
             for idx, (gy, gx) in enumerate(coords):
@@ -740,6 +770,8 @@ def _run_cotton_branch(
     force_cotton_requested: bool,
     p_cotton: float,
     pv_cos: float,
+    unified_probs_44: Optional[np.ndarray] = None,
+    leaf_cos: Optional[float] = None,
 ) -> dict:
     lang_key = "te" if is_te else "en"
     c_meta = cotton_assets["meta"]
@@ -747,8 +779,13 @@ def _run_cotton_branch(
 
     cotton_cos_vec = feat_norm @ cotton_assets["cotton_centroids"].T
     max_cotton_cos = float(np.max(cotton_cos_vec))
-    c_logits = (feat_norm @ cotton_assets["cotton_W"] + cotton_assets["cotton_b"]) / max(cotton_assets["cotton_T"], 0.05)
-    c_probs = _softmax(c_logits)
+    if unified_probs_44 is not None:
+        c_probs_raw = np.asarray(unified_probs_44[38:], dtype=np.float64)
+        c_probs_norm = c_probs_raw / max(float(np.sum(c_probs_raw)), 1e-12)
+        c_probs = c_probs_norm if force_cotton_requested else c_probs_raw
+    else:
+        c_logits = (feat_norm @ cotton_assets["cotton_W"] + cotton_assets["cotton_b"]) / max(cotton_assets["cotton_T"], 0.05)
+        c_probs = _softmax(c_logits)
     c_top = np.argsort(c_probs)[::-1][:3]
     best_c_idx = int(c_top[0])
     best_c_prob = float(c_probs[best_c_idx])
@@ -756,10 +793,10 @@ def _run_cotton_branch(
     c_margin = best_c_prob - second_c_prob
     c_entropy = float(-np.sum(c_probs * np.log(np.clip(c_probs, 1e-12, 1.0))) / math.log(max(len(c_probs), 2)))
 
-    cotton_min_cos = float(c_meta.get("cotton_min_cos_threshold", 0.8169))
-    low_thr = float(c_meta.get("cotton_low_conf_threshold", 0.55))
+    cotton_min_cos = float(c_meta.get("cotton_min_cos_threshold", 0.7229))
+    low_thr = float(c_meta.get("cotton_low_conf_threshold", 0.50))
     margin_thr = float(c_meta.get("cotton_margin_threshold", 0.12))
-    high_thr = float(c_meta.get("cotton_high_conf_threshold", 0.80))
+    high_thr = float(c_meta.get("cotton_high_conf_threshold", 0.78))
 
     top_preds = []
     for idx in c_top:
@@ -782,7 +819,8 @@ def _run_cotton_branch(
         "normalized_entropy": round(c_entropy, 4),
         "domain_cotton_prob": round(p_cotton, 4),
         "cotton_cosine_similarity": round(max_cotton_cos, 4),
-        "calibrated": True,
+        "leaf_cosine_similarity": round(float(leaf_cos if leaf_cos is not None else max_cotton_cos), 4),
+        "calibrated": bool("conformal_prob_threshold" in c_meta),
         "thresholds": {
             "cotton_min_cosine": cotton_min_cos,
             "low_confidence": low_thr,
@@ -790,40 +828,40 @@ def _run_cotton_branch(
             "high_confidence": high_thr,
         },
         "note": (
-            "Temperature-scaled score from DINOv2-Small Cotton head; feature cosine similarity checks Cotton leaf OOD."
+            "Raw softmax / temperature-scaled model score over Cotton classes (not conformal calibrated)."
             if not is_te else
-            "DINOv2-Small పత్తి మోడల్ ఉష్ణోగ్రత-కాలిబ్రేటెడ్ స్కోరు మరియు OOD కొసైన్ తనిఖీ."
+            "పత్తి వ్యాధుల మోడల్ సాఫ్ట్‌మ్యాక్స్ స్కోరు (కన్ఫార్మల్ కాలిబ్రేషన్ కాదు)."
         ),
     }
 
     is_ood_cotton = max_cotton_cos < cotton_min_cos
-    is_low = best_c_prob < low_thr
-    is_ambig = (c_margin < margin_thr) and (best_c_prob < high_thr)
-    # If farmer strictly expected another crop (e.g. Tomato) and auto-router detected Cotton
+    is_low = best_c_prob < 0.45
+    # Show best-supported diagnosis with qualification ('moderate') when in-domain >= 0.45 unless nearly tied (< 0.50 & < 0.08 margin)
+    is_deadlocked = best_c_prob < low_thr and c_margin < 0.08
     reg_low = (registered_crop or "").strip().lower()
     crop_mismatch = bool(reg_low and "cotton" not in reg_low and reg_low not in ("auto", "other"))
 
-    if is_ood_cotton or is_low or is_ambig or crop_mismatch:
+    if is_ood_cotton or is_low or is_deadlocked or crop_mismatch:
         reasons = []
         if crop_mismatch:
             reasons.append(
-                f"Detected Cotton leaf pattern (domain score {p_cotton*100:.1f}%), which does not match your selected crop '{registered_crop}'."
+                f"Detected Cotton leaf pattern, which does not match your selected crop '{registered_crop}'."
                 if not is_te else
                 f"చిత్రం పత్తి ఆకుగా గుర్తించబడింది, కానీ మీరు ఎంచుకున్న పంట '{registered_crop}'."
             )
         if is_ood_cotton:
             reasons.append(
-                f"Image does not match validated Cotton leaf patterns closely enough (feature similarity {max_cotton_cos:.2f} < {cotton_min_cos:.2f}; may be a boll, stem, background, or another plant)."
+                f"Image does not resemble a single validated Cotton leaf (feature similarity {max_cotton_cos:.2f} < {cotton_min_cos:.2f}; may be a cotton boll, stem, background, or another crop). Upload a clear close-up of a single Cotton leaf."
                 if not is_te else
-                f"చిత్రం పత్తి ఆకు లక్షణాలతో సరిగ్గా సరిపోలలేదు (సారూప్యత {max_cotton_cos:.2f} < {cotton_min_cos:.2f})."
+                f"చిత్రం పత్తి ఆకుతో సరిపోలలేదు (సారూప్యత {max_cotton_cos:.2f} < {cotton_min_cos:.2f}; ఇది పత్తి కాయ, కాండం లేదా వేరే పంట కావచ్చు). దయచేసి ఒకే పత్తి ఆకు ఫోటోను అప్‌లోడ్ చేయండి."
             )
         elif is_low:
             reasons.append(
-                f"Cotton disease probability ({best_c_prob*100:.1f}%) is below threshold ({low_thr*100:.0f}%)."
+                f"Cotton disease score ({best_c_prob*100:.1f}%) is below the reliable minimum (45%)."
                 if not is_te else
-                f"పత్తి వ్యాధి సంభావ్యత ({best_c_prob*100:.1f}%) కనీస పరిమితి ({low_thr*100:.0f}%) కంటే తక్కువ."
+                f"పత్తి వ్యాధి సంభావ్యత ({best_c_prob*100:.1f}%) కనీస పరిమితి (45%) కంటే తక్కువ."
             )
-        if is_ambig and len(top_preds) >= 2:
+        if is_deadlocked and len(top_preds) >= 2:
             reasons.append(
                 f"Top Cotton candidates are too close ({top_preds[0]['disease']} vs {top_preds[1]['disease']})."
                 if not is_te else
@@ -873,9 +911,17 @@ def _run_cotton_branch(
 
     entry = c_cat[str(best_c_idx)]
     sens_url = _build_occlusion_overlay(
-        session, input_name, input_tensor, analyzed_rgb, best_c_idx, best_c_prob, grid=6, cotton_assets=cotton_assets
+        session,
+        input_name,
+        input_tensor,
+        analyzed_rgb,
+        best_c_idx,
+        best_c_prob,
+        grid=6,
+        cotton_assets=cotton_assets,
+        unified_target_idx=(38 + best_c_idx) if unified_probs_44 is not None else None,
     )
-    diag_state = "high" if (best_c_prob >= high_thr and c_margin >= 0.20) else "moderate"
+    diag_state = "high" if (best_c_prob >= high_thr and c_margin >= margin_thr) else "moderate"
     diag_msg = (
         (
             "మధ్యస్థ నమ్మకం మాత్రమే — రసాయన మందులు వాడే ముందు RSK అధికారి నిర్ధారణ తీసుకోండి."
@@ -1121,11 +1167,14 @@ def diagnose_leaf_vit(
     probs = _softmax(logits)
     energy_score = _energy_score(logits)
 
-    # Check Cotton + Domain Router if default 38-class DINOv2 ONNX emitted non-zero 768-d features
+    # Check Unified 44-class Field+Lab model or fallback Cotton router when default ONNX emitted 768-d features
     feat_vec = np.asarray(outputs[1]).squeeze() if len(outputs) > 1 else None
     cotton_assets = _load_cotton_assets() if os.path.abspath(onnx_path) == os.path.abspath(DEFAULT_ONNX_PATH) else None
     pv_feature_ood = False
     pv_cos_val = None
+    leaf_cos_val = None
+    unified_mode = False
+    unified_target_idx = None
     if (
         cotton_assets is not None
         and feat_vec is not None
@@ -1134,33 +1183,71 @@ def diagnose_leaf_vit(
         and float(np.linalg.norm(feat_vec)) > 1e-6
     ):
         feat_norm = (feat_vec / float(np.linalg.norm(feat_vec))).astype(np.float32)
-        z_dom = float(feat_norm @ cotton_assets["domain_w"] + cotton_assets["domain_b"])
-        p_cotton = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z_dom))))
-        pv_cos_val = float(np.max(feat_norm @ cotton_assets["pv_prototypes"].T))
         c_meta = cotton_assets["meta"]
-        domain_thr = float(c_meta.get("domain_prob_threshold", 0.50))
-        pv_min_cos = float(c_meta.get("pv_min_cos_threshold", 0.6792))
         force_cotton = "cotton" in (registered_crop or "").strip().lower()
 
-        if force_cotton or p_cotton >= domain_thr:
-            return _run_cotton_branch(
-                session=session,
-                input_name=input_name,
-                input_tensor=input_tensor,
-                analyzed_rgb=analyzed_rgb,
-                analyzed_image_url=analyzed_image_url,
-                quality_info=quality_info,
-                supported_crops=supported_crops,
-                cotton_assets=cotton_assets,
-                feat_norm=feat_norm,
-                registered_crop=registered_crop,
-                is_te=is_te,
-                force_cotton_requested=force_cotton,
-                p_cotton=p_cotton,
-                pv_cos=pv_cos_val,
-            )
-        if pv_cos_val < pv_min_cos:
-            pv_feature_ood = True
+        if cotton_assets.get("unified_W") is not None:
+            unified_mode = True
+            probs_44, logits_44 = _compute_unified_44_probs(feat_norm, logits, cotton_assets)
+            leaf_cos_val = float(np.max(feat_norm @ cotton_assets["all_leaf_prototypes"].T))
+            pv_cos_val = float(np.max(feat_norm @ cotton_assets["pv_and_field_prototypes"].T))
+            best_44_idx = int(np.argmax(probs_44))
+            p_cotton_sum = float(np.sum(probs_44[38:]))
+
+            if force_cotton or best_44_idx >= 38:
+                return _run_cotton_branch(
+                    session=session,
+                    input_name=input_name,
+                    input_tensor=input_tensor,
+                    analyzed_rgb=analyzed_rgb,
+                    analyzed_image_url=analyzed_image_url,
+                    quality_info=quality_info,
+                    supported_crops=supported_crops,
+                    cotton_assets=cotton_assets,
+                    feat_norm=feat_norm,
+                    registered_crop=registered_crop,
+                    is_te=is_te,
+                    force_cotton_requested=force_cotton,
+                    p_cotton=p_cotton_sum,
+                    pv_cos=pv_cos_val,
+                    unified_probs_44=probs_44,
+                    leaf_cos=leaf_cos_val,
+                )
+
+            # Use calibrated 44-class slice for PlantVillage/PlantDoc field robustness
+            probs_38 = np.asarray(probs_44[:38], dtype=np.float64)
+            probs = probs_38 / max(float(np.sum(probs_38)), 1e-12)
+            logits = np.asarray(logits_44[:38], dtype=np.float32)
+            energy_score = _energy_score(logits)
+            leaf_min_cos = float(c_meta.get("leaf_min_cos_threshold", 0.5142))
+            pv_min_cos = float(c_meta.get("pv_min_cos_threshold", 0.4956))
+            if leaf_cos_val < leaf_min_cos and pv_cos_val < pv_min_cos:
+                pv_feature_ood = True
+        else:
+            z_dom = float(feat_norm @ cotton_assets["domain_w"] + cotton_assets["domain_b"])
+            p_cotton = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z_dom))))
+            pv_cos_val = float(np.max(feat_norm @ cotton_assets["pv_prototypes"].T))
+            domain_thr = float(c_meta.get("domain_prob_threshold", 0.50))
+            pv_min_cos = float(c_meta.get("pv_min_cos_threshold", 0.6792))
+            if force_cotton or p_cotton >= domain_thr:
+                return _run_cotton_branch(
+                    session=session,
+                    input_name=input_name,
+                    input_tensor=input_tensor,
+                    analyzed_rgb=analyzed_rgb,
+                    analyzed_image_url=analyzed_image_url,
+                    quality_info=quality_info,
+                    supported_crops=supported_crops,
+                    cotton_assets=cotton_assets,
+                    feat_norm=feat_norm,
+                    registered_crop=registered_crop,
+                    is_te=is_te,
+                    force_cotton_requested=force_cotton,
+                    p_cotton=p_cotton,
+                    pv_cos=pv_cos_val,
+                )
+            if pv_cos_val < pv_min_cos:
+                pv_feature_ood = True
 
     num_cls = max(len(probs), 2)
     norm_entropy = float(-np.sum(probs * np.log(np.clip(probs, 1e-12, 1.0))) / math.log(num_cls))
@@ -1185,10 +1272,10 @@ def diagnose_leaf_vit(
     conformal_prob_thr = meta.get("conformal_prob_threshold")
     prediction_set = build_conformal_prediction_set(probs, conformal_prob_thr, catalog, idx_to_catalog, is_te)
 
-    ood_msp_thr = float(meta.get("ood_msp_threshold", DEFAULT_OOD_MSP_THRESHOLD))
-    low_conf_thr = float(meta.get("low_confidence_threshold", LOW_CONFIDENCE_THRESHOLD))
-    margin_thr = float(meta.get("ambiguity_margin_threshold", AMBIGUITY_MARGIN_THRESHOLD))
-    high_conf_thr = float(meta.get("high_confidence_threshold", HIGH_CONFIDENCE_THRESHOLD))
+    ood_msp_thr = float((cotton_assets["meta"].get("ood_msp_threshold") if unified_mode and cotton_assets else None) or meta.get("ood_msp_threshold", DEFAULT_OOD_MSP_THRESHOLD))
+    low_conf_thr = float((cotton_assets["meta"].get("low_confidence_threshold") if unified_mode and cotton_assets else None) or meta.get("low_confidence_threshold", LOW_CONFIDENCE_THRESHOLD))
+    margin_thr = float((cotton_assets["meta"].get("ambiguity_margin_threshold") if unified_mode and cotton_assets else None) or meta.get("ambiguity_margin_threshold", AMBIGUITY_MARGIN_THRESHOLD))
+    high_conf_thr = float((cotton_assets["meta"].get("high_confidence_threshold") if unified_mode and cotton_assets else None) or meta.get("high_confidence_threshold", HIGH_CONFIDENCE_THRESHOLD))
     ood_energy_thr = meta.get("ood_energy_threshold")
 
     ood_rejected = bool(is_invalid_cls or pv_feature_ood)
@@ -1287,14 +1374,15 @@ def diagnose_leaf_vit(
 
     predicted_crop_en = entry["crop"]["en"]
     crop_match = _is_crop_compatible(registered_crop, predicted_crop_en)
-    is_low_conf = best_prob < low_conf_thr
-    is_ambiguous = (margin < margin_thr) and (best_prob < high_conf_thr)
+    # In unified field+lab mode, show plausible leaf diagnoses (>= 0.45 and in-domain) with qualification unless nearly deadlocked
+    is_low_conf = (best_prob < 0.45) if unified_mode else (best_prob < low_conf_thr)
+    is_ambiguous = ((best_prob < low_conf_thr) and (margin < 0.08)) if unified_mode else ((margin < margin_thr) and (best_prob < high_conf_thr))
 
     uncertainty_reasons: List[str] = []
     if ood_rejected:
         if pv_feature_ood and best_prob >= ood_msp_thr:
-            pv_min = float((cotton_assets or {}).get("meta", {}).get("pv_min_cos_threshold", 0.68))
-            pv_sim = float(pv_cos_val or 0.0)
+            pv_min = float((cotton_assets or {}).get("meta", {}).get("leaf_min_cos_threshold", 0.51))
+            pv_sim = float(leaf_cos_val if leaf_cos_val is not None else (pv_cos_val or 0.0))
             uncertainty_reasons.append(
                 f"Image feature similarity ({pv_sim:.2f}) is below validated leaf clusters ({pv_min:.2f}), suggesting an unfamiliar crop, non-leaf part (e.g., cotton boll/stem), or unsupported pattern."
                 if not is_te else
@@ -1381,7 +1469,15 @@ def diagnose_leaf_vit(
     explanation_method = "self_attention"
     if attention_map_url is None:
         attention_map_url = _build_occlusion_overlay(
-            session, input_name, input_tensor, analyzed_rgb, best_idx, best_prob, grid=6
+            session,
+            input_name,
+            input_tensor,
+            analyzed_rgb,
+            best_idx,
+            best_prob,
+            grid=6,
+            cotton_assets=cotton_assets if unified_mode else None,
+            unified_target_idx=best_idx if unified_mode else None,
         )
         explanation_method = "patch_occlusion_sensitivity" if attention_map_url else "none"
 
@@ -1399,7 +1495,7 @@ def diagnose_leaf_vit(
         )
     )
 
-    diag_state = "high" if (best_prob >= high_conf_thr and margin >= 0.20) else "moderate"
+    diag_state = "high" if (best_prob >= high_conf_thr and margin >= margin_thr) else "moderate"
     diag_msg = (
         (
             "శాతం మధ్యస్థంగా ఉన్నందున సాధ్యమైన తెగులుగా భావించండి. రసాయన మందులు వాడే ముందు స్పష్టమైన ఫోటో లేదా RSK అధికారి నిర్ధారణ తీసుకోండి."

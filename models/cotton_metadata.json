@@ -1,11 +1,13 @@
 {
-  "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Multi-Domain Cotton + Multi-Prototype OOD)",
+  "architecture": "Unified 44-Class DINOv2-Small Field+Lab Head (38 PlantVillage/PlantDoc + 6 Cotton)",
+  "unified_mode": true,
   "datasets": [
+    "BrandonFors/Plant-Diseases-PlantVillage-Dataset (38 classes)",
+    "agyaatcoder/PlantDoc (outdoor field leaves)",
     "Project-AgML/cotton_leaf_disease_classification (raw)",
-    "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw: Bacterial Blight, Curl Virus, Healthy Leaf)",
-    "AiJared/Cotton-Plant-Disease-Detection (Bacterial Blight, Healthy leaf)"
+    "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw)",
+    "AiJared/Cotton-Plant-Disease-Detection"
   ],
-  "license": "cc-by-nc-4.0 / open educational research datasets",
   "classes": [
     "Alternaria_Leaf",
     "Bacterial_Blight",
@@ -15,13 +17,19 @@
     "Curl_Virus"
   ],
   "num_classes": 6,
+  "unified_num_classes": 44,
+  "pv_logit_scale": 0.05,
   "l2_reg": 0.0001,
   "temperature": 1.0,
-  "domain_prob_threshold": 0.5,
-  "cotton_min_cos_threshold": 0.7577,
-  "pv_min_cos_threshold": 0.7422,
-  "cotton_low_conf_threshold": 0.55,
-  "cotton_high_conf_threshold": 0.8,
+  "leaf_min_cos_threshold": 0.5142,
+  "cotton_min_cos_threshold": 0.7229,
+  "pv_min_cos_threshold": 0.4956,
+  "ood_msp_threshold": 0.4,
+  "low_confidence_threshold": 0.5,
+  "high_confidence_threshold": 0.78,
+  "ambiguity_margin_threshold": 0.12,
+  "cotton_low_conf_threshold": 0.5,
+  "cotton_high_conf_threshold": 0.78,
   "cotton_margin_threshold": 0.12,
   "head_file": "models/cotton_head.npz"
 }

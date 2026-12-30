@@ -3351,6 +3351,64 @@ def test_telugu_tts_pipeline_preprocessing_api_and_doctor_reasoning(client, tmp_
     assert diag_te.get("when_to_seek_help") and len(diag_te["when_to_seek_help"]) > 15
 
 
+def test_unified_44_class_field_diagnosis_plantdoc_and_cotton_ood_suppression(client, tmp_path):
+    """Verify unified 44-class field inference: accepts real field PlantDoc/Cotton leaves, suppresses bogus OOD candidates, and labels calibration honestly."""
+    import json
+    from pathlib import Path
+    import numpy as np
+    from PIL import Image
+    import vit_inference
+
+    # Reset cache so newly saved unified cotton_head.npz is loaded cleanly
+    vit_inference._cotton_assets_cache = None
+
+    # 1. Random visual noise -> must reject as OOD and withhold treatments; UI hides bogus OOD bars
+    rng = np.random.default_rng(123)
+    noise = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+    noise_path = tmp_path / "random_noise.png"
+    Image.fromarray(noise).save(noise_path)
+    r_noise = vit_inference.diagnose_leaf_vit(str(noise_path), lang="en")
+    assert r_noise["ood_rejected"] is True
+    assert r_noise["chemical_solution"] == "—"
+    js_src = (Path(vit_inference.__file__).resolve().parent.parent / "script.js").read_text(encoding="utf-8")
+    assert "data.ood_rejected" in js_src
+
+    # 2. If local cached datasets exist, verify real PlantDoc outdoor leaves & Cotton field leaves
+    repo_root = Path(vit_inference.__file__).resolve().parent.parent
+    pd_index = repo_root / "datasets" / "cotton_hf_cache" / "plantdoc_test" / "_pd_test_index.json"
+    if pd_index.exists():
+        rows = json.loads(pd_index.read_text(encoding="utf-8"))[:20]
+        diagnosed = 0
+        correct = 0
+        for row in rows:
+            res = vit_inference.diagnose_leaf_vit(row["path"], lang="en", registered_crop="")
+            if res["diagnosis_state"] in ("high", "moderate"):
+                diagnosed += 1
+                assert res.get("reasoning") and res.get("treatment") != "—"
+                assert res["confidence_metrics"]["calibrated"] is False
+                top_cid = res["top_predictions"][0]["catalog_id"] if res["top_predictions"] else ""
+                if str(row["label"]) == str(top_cid):
+                    correct += 1
+        assert diagnosed >= 16, f"Expected >=16/20 PlantDoc field leaves diagnosed (got {diagnosed})"
+        assert correct >= 10, f"Expected >=10/20 correct on first 20 PlantDoc field test images (got {correct})"
+
+    bd_curl = repo_root / "datasets" / "cotton_hf_cache" / "cotton_bangladesh_field" / "Curl_Virus"
+    cot_manifest = repo_root / "models" / "cotton_split_manifest.json"
+    if bd_curl.exists() and cot_manifest.exists():
+        tids = set(json.loads(cot_manifest.read_text(encoding="utf-8"))["test_ids"])
+        curl_imgs = [p for p in sorted(bd_curl.glob("img_*.jpg")) if 100000 + int(p.name.split("_")[1]) in tids][:4]
+        assert curl_imgs
+        curl_hits = []
+        for cp in curl_imgs:
+            r_curl_te = vit_inference.diagnose_leaf_vit(str(cp), lang="te", registered_crop="")
+            if r_curl_te["diagnosis_state"] in ("high", "moderate"):
+                assert "పత్తి" in r_curl_te["crop_name"]
+                assert "ఆకు ముడత" in r_curl_te["disease_label"]
+                assert r_curl_te["confidence_metrics"]["calibrated"] is False
+                curl_hits.append(cp.name)
+        assert len(curl_hits) >= 2, f"Expected >=2/4 held-out Curl Virus field leaves diagnosed (got {curl_hits})"
+
+
 
 
 

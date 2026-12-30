@@ -1,11 +1,12 @@
 {
   "seed": 42,
   "datasets": [
+    "BrandonFors/Plant-Diseases-PlantVillage-Dataset (38 classes)",
+    "agyaatcoder/PlantDoc (outdoor field leaves)",
     "Project-AgML/cotton_leaf_disease_classification (raw)",
-    "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw: Bacterial Blight, Curl Virus, Healthy Leaf)",
-    "AiJared/Cotton-Plant-Disease-Detection (Bacterial Blight, Healthy leaf)"
+    "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw)",
+    "AiJared/Cotton-Plant-Disease-Detection"
   ],
-  "global_sha256_duplicates_removed": 6,
   "train_count": 1512,
   "val_count": 325,
   "test_count": 323,

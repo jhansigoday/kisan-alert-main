@@ -1,0 +1,153 @@
+{
+  "model": "Unified 44-Class DINOv2-Small Field+Lab Head (38 PlantVillage/PlantDoc + 6 Cotton)",
+  "seed": 42,
+  "split_sizes": {
+    "plantvillage": {
+      "train": 1119,
+      "val": 249,
+      "test": 232
+    },
+    "plantdoc": {
+      "train": 1960,
+      "val": 345,
+      "official_test": 236
+    },
+    "cotton": {
+      "train": 1512,
+      "val": 325,
+      "test": 323
+    }
+  },
+  "heldout_comparison": {
+    "plantdoc_official_test_raw_dinov2_acc_no_ood": 0.4025,
+    "plantdoc_official_test_unified_field_acc": 0.6949,
+    "plantdoc_official_test_leaf_accepted_rate": 0.9703,
+    "plantdoc_false_cotton_rate": 0.0085,
+    "plantvillage_test_raw_dinov2_acc": 0.9957,
+    "plantvillage_test_unified_acc": 0.9612,
+    "plantvillage_test_leaf_accepted_rate": 0.9957,
+    "plantvillage_false_cotton_rate": 0.0,
+    "cotton_test_unified_acc": 0.9226,
+    "cotton_test_detected_as_cotton_rate": 0.9938,
+    "random_noise_ood_rejected_rate": 1.0
+  },
+  "per_source_heldout_cotton_test": {
+    "agml_bangladesh_field": {
+      "samples": 139,
+      "accuracy": 0.964,
+      "routed_and_accepted_rate": 1.0
+    },
+    "agml_studio": {
+      "samples": 172,
+      "accuracy": 0.8953,
+      "routed_and_accepted_rate": 1.0
+    },
+    "web_field_aijared": {
+      "samples": 12,
+      "accuracy": 0.8333,
+      "routed_and_accepted_rate": 0.8333
+    }
+  },
+  "cotton_test_metrics": {
+    "total_samples": 323,
+    "accuracy": 0.9288,
+    "macro_precision": 0.9237,
+    "macro_recall": 0.9217,
+    "macro_f1": 0.921,
+    "per_class": {
+      "Alternaria_Leaf": {
+        "support": 26,
+        "precision": 0.9167,
+        "recall": 0.8462,
+        "f1": 0.88
+      },
+      "Bacterial_Blight": {
+        "support": 70,
+        "precision": 0.9524,
+        "recall": 0.8571,
+        "f1": 0.9023
+      },
+      "Fusarium_Wilt": {
+        "support": 48,
+        "precision": 0.9362,
+        "recall": 0.9167,
+        "f1": 0.9263
+      },
+      "Healthy_Leaf": {
+        "support": 70,
+        "precision": 0.9718,
+        "recall": 0.9857,
+        "f1": 0.9787
+      },
+      "Verticillium_Wilt": {
+        "support": 45,
+        "precision": 0.8113,
+        "recall": 0.9556,
+        "f1": 0.8776
+      },
+      "Curl_Virus": {
+        "support": 64,
+        "precision": 0.9538,
+        "recall": 0.9688,
+        "f1": 0.9612
+      }
+    },
+    "confusion_matrix": [
+      [
+        22,
+        0,
+        0,
+        0,
+        4,
+        0
+      ],
+      [
+        0,
+        60,
+        3,
+        0,
+        5,
+        2
+      ],
+      [
+        2,
+        0,
+        44,
+        1,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        69,
+        0,
+        1
+      ],
+      [
+        0,
+        2,
+        0,
+        0,
+        43,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        1,
+        0,
+        62
+      ]
+    ],
+    "ece_calibrated": 0.1464
+  },
+  "thresholds": {
+    "leaf_min_cos_threshold": 0.5142,
+    "cotton_min_cos_threshold": 0.7229,
+    "pv_min_cos_threshold": 0.4956,
+    "temperature": 1.0
+  }
+}

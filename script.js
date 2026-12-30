@@ -5573,11 +5573,16 @@ function renderDoctorDiagnosisReport(data, imageFile) {
     : "";
 
   const topPreds = Array.isArray(data.top_predictions) ? data.top_predictions : [];
-  const topPredHtml = topPreds.length > 0 ? `
+  const altCandidates = data.ood_rejected
+    ? []
+    : (!isUncertainDiagnosis
+        ? topPreds.slice(1).filter(p => Number(p.probability ?? p.confidence ?? 0) >= 0.03).slice(0, 2)
+        : topPreds.filter(p => Number(p.probability ?? p.confidence ?? 0) >= 0.05).slice(0, 2));
+  const topPredHtml = altCandidates.length > 0 ? `
     <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
-      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-ranking-star"></i> ${isTe ? "మొదటి 3 అంచనాలు (Top-3)" : "Top 3 Model Candidates (Alternatives)"}</strong>
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-ranking-star"></i> ${isTe ? (isUncertainDiagnosis ? "సాధ్యమైన అంచనాలు" : "ప్రత్యామ్నాయ అంచనాలు (Important Distinction)") : (isUncertainDiagnosis ? "Closest Supported Candidates" : "Plausible Alternative Diagnoses")}</strong>
       <div class="top-pred-list">
-        ${topPreds.map((p, idx) => {
+        ${altCandidates.map((p, idx) => {
           const pct = (Number(p.probability ?? p.confidence ?? 0) * 100).toFixed(1);
           return `
             <div class="top-pred-item">
@@ -5737,10 +5742,10 @@ function renderDoctorDiagnosisReport(data, imageFile) {
         </div>
       </div>
       ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
-      ${topPredHtml}
-      ${predSetHtml}
-      ${heatmapHtml}
       ${agronomicSectionsHtml}
+      ${topPredHtml}
+      ${heatmapHtml}
+      ${predSetHtml}
 
       <div class="report-section-details" style="background: var(--primary-glow); padding: 14px; border-radius: 8px; border: 1px solid var(--primary-glow);">
         <strong style="color: var(--primary); font-size: 13.5px;"><i class="fa-solid fa-wand-magic-sparkles"></i> ${lblAiAdvice}</strong>
