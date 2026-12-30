@@ -3194,6 +3194,85 @@ def test_cotton_disease_diagnosis_domain_router_ood_and_cnn_static_routes(client
         assert body["attention_map_available"] is True
 
 
+def test_chat_voice_multiturn_no_indexed_zero_and_asr_endpoint(client, monkeypatch, tmp_path):
+    """Ensure chatbot never dumps developer 'indexed documents: 0', clarifies 1-word STT cuts, and STT accumulates multi-word speech."""
+    import io
+    from pathlib import Path
+    from unittest.mock import patch
+    import rag_engine
+
+    empty_v = tmp_path / "no_vec"
+    empty_k = tmp_path / "no_k"
+    empty_k.mkdir()
+    monkeypatch.setattr(rag_engine, "VECTOR_STORE_DIR", str(empty_v))
+    monkeypatch.setattr(rag_engine, "KNOWLEDGE_DIR", str(empty_k))
+    reset_rag_cache()
+
+    profile = {
+        "name": "Jhansi",
+        "location": "Guntur, Andhra Pradesh",
+        "district": "Guntur",
+        "soil_type": "Black",
+        "soil_ph": 7.2,
+        "water_availability": "Medium",
+        "season": "Kharif",
+        "crop_type": "Cotton",
+    }
+
+    # 1. Single cut-off English word ("When") must clarify politely without dumping "indexed documents: 0"
+    with patch("groq.Groq", side_effect=RuntimeError("offline")):
+        r_when = client.post("/api/chat", json={"message": "When", "lang": "en", "profile": profile}).get_json()
+    assert "indexed documents: 0" not in r_when["reply"].lower()
+    assert "ingest_knowledge.py" not in r_when["reply"].lower()
+    assert r_when["source_mode"] == "clarify_short_query"
+    assert "full question" in r_when["reply"].lower()
+
+    # 2. Telugu "పండించాలి" must give crop recommendation fallback in Telugu, never "indexed documents: 0"
+    with patch("groq.Groq", side_effect=RuntimeError("offline")):
+        r_te = client.post("/api/chat", json={"message": "పండించాలి", "lang": "te", "profile": profile}).get_json()
+    assert "indexed documents: 0" not in r_te["reply"].lower()
+    assert "ingest_knowledge.py" not in r_te["reply"].lower()
+    assert "నాలెడ్జ్ బేస్" not in r_te["reply"]
+    assert any(tok in r_te["reply"] for tok in ("పంట", "పత్తి", "జిల్లా", "RSK"))
+
+    # 3. Full general farming question calls Groq LLM cleanly even when no PDFs are indexed
+    class FakeCompletion:
+        choices = [type("C", (), {"message": type("M", (), {"content": "Irrigate Cotton lightly at flowering stage if 7-day rainfall stays dry."})()})()]
+
+    class FakeGroqClient:
+        def __init__(self, api_key=None):
+            self.chat = type("Chat", (), {"completions": type("Comp", (), {"create": lambda *a, **kw: FakeCompletion()})()})()
+
+    with monkeypatch.context() as m:
+        m.setenv("GROQ_API_KEY", "test-key")
+        with patch("groq.Groq", FakeGroqClient):
+            r_llm = client.post(
+                "/api/chat",
+                json={"message": "When should I water Cotton during flowering?", "lang": "en", "profile": profile},
+            ).get_json()
+    assert "Irrigate Cotton" in r_llm["reply"]
+    assert "indexed documents: 0" not in r_llm["reply"].lower()
+
+    # 4. /api/asr handles missing audio (400) and returns clean transcript via transcribe_audio
+    r_asr_400 = client.post("/api/asr")
+    assert r_asr_400.status_code == 400
+    with patch("asr.transcribe_audio", return_value={"transcript": "When should I sow cotton?", "language": "en"}):
+        r_asr_ok = client.post(
+            "/api/asr",
+            data={"audio": (io.BytesIO(b"RIFF\x00\x00\x00\x00WAVE"), "clip.webm"), "lang": "en"},
+            content_type="multipart/form-data",
+        )
+    assert r_asr_ok.status_code == 200
+    assert r_asr_ok.get_json()["transcript"] == "When should I sow cotton?"
+
+    # 5. script.js configures continuous multi-result STT accumulation + Whisper fallback
+    js_src = (Path(rag_engine.__file__).resolve().parent.parent / "script.js").read_text(encoding="utf-8")
+    assert "recognition.continuous = true;" in js_src
+    assert "recognition.interimResults = true;" in js_src
+    assert "isIncompleteSingleWordVoiceFragment" in js_src
+    assert "startChatWhisperFallbackRecorder" in js_src
+
+
 
 
 

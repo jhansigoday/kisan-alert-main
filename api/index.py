@@ -130,6 +130,33 @@ def voice_query():
             os.remove(audio_path)
 
 
+@app.route("/api/asr", methods=["POST"])
+def transcribe_uploaded_audio():
+    """Transcribe browser-recorded audio clips via Groq Whisper / local ASR fallback."""
+    if "audio" not in request.files:
+        return jsonify({"error": "No audio file provided", "transcript": ""}), 400
+
+    audio_path = _save_upload(request.files["audio"], subdir="audio")
+    try:
+        from asr import transcribe_audio
+        asr_result = transcribe_audio(audio_path)
+        transcript = (asr_result.get("transcript") or "").strip()
+        lang = asr_result.get("language") or request.form.get("lang", "en").strip() or "en"
+        if not transcript or transcript.startswith("Demo:"):
+            return jsonify({
+                "transcript": "",
+                "language": lang,
+                "error": "Transcription returned empty or unavailable — please type your question.",
+            }), 200
+        return jsonify({"transcript": transcript, "language": lang})
+    except Exception as exc:
+        logger.warning("/api/asr failed: %s", exc)
+        return jsonify({"transcript": "", "error": "Audio transcription unavailable."}), 200
+    finally:
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
+
+
 @app.route("/api/vit-status", methods=["GET"])
 def vit_status():
     from vit_inference import get_vit_status
@@ -934,13 +961,13 @@ def get_local_fallback_response(message, profile=None, lang="en", mandi_info=Non
     if any(term in msg for term in ("rain", "weather", "forecast", "temperature", "humidity", "varsham", "vaatavaranam", "repu", "eroju", "వర్ష", "వాతావరణ", "రేపు", "ఈరోజు")):
         return live_weather_answer()
 
-    # 6. Crop recommendation / suitability questions (English + Tanglish + Telugu) or season follow-up ("its rabi")
+    # 6. Crop recommendation / sowing / cultivation questions (English + Tanglish + Telugu)
     if (
         (
-            any(w in msg for w in ("crop", "land", "soil", "grow", "sow", "panta", "bhumi", "polam", "pandinch", "పంట", "నేల", "భూమి"))
-            and any(w in msg for w in ("grow", "profit", "better", "recommend", "labham", "best", "suitable", "suit", "fits", "good", "which", "what", "em", "enti", "edi", "chesthe", "manchidi", "ఏది", "మంచి", "సరిపోత"))
+            any(w in msg for w in ("crop", "land", "soil", "grow", "sow", "plant", "cultivat", "panta", "bhumi", "polam", "pandinch", "saagu", "పంట", "నేల", "భూమి", "పండించ", "పండిస్త", "వెయ్యాలి", "సాగు", "విత్త"))
+            and any(w in msg for w in ("grow", "sow", "plant", "cultivat", "profit", "better", "recommend", "labham", "best", "suitable", "suit", "fits", "good", "which", "what", "when", "em", "enti", "edi", "chesthe", "manchidi", "epudu", "eppudu", "ఏది", "మంచి", "సరిపోత", "ఎప్పుడు", "పండించాలి", "పండిస్తే", "వెయ్యాలి"))
         )
-        or any(tok in msg for tok in ("rabi", "kharif", "zaid", "రబీ", "ఖరీఫ్", "జైద్"))
+        or any(tok in msg for tok in ("rabi", "kharif", "zaid", "రబీ", "ఖరీఫ్", "జైద్", "పండించాలి"))
     ):
         return chat_service.profile_aware_crop_recommendation_fallback(profile, response_language)
 
@@ -954,9 +981,18 @@ def get_local_fallback_response(message, profile=None, lang="en", mandi_info=Non
             "నమస్కారం! నేను పంట ఎంపిక మరియు వ్యవసాయ ఉత్పాదకత నిర్ణయ సహాయ AIని. మీ వ్యవసాయ ప్రశ్నలకు ఎలా సహాయం చేయగలను?"
         )
 
+    # 8. Truncated 1-word voice fragment guard (e.g. "when", "what", "ఎప్పుడు")
+    clean_tokens = re.findall(r"[\w\u0c00-\u0c7f]+", msg)
+    if len(clean_tokens) == 1 and clean_tokens[0] in {"when", "what", "where", "why", "how", "which", "who", "can", "should", "tell", "is", "ఎప్పుడు", "ఏది", "ఎలా", "ఎక్కడ", "ఎందుకు"}:
+        crop_hint = crop or ("పత్తి / వరి" if response_language == "te" else "Cotton / Paddy")
+        return localized(
+            f"It looks like only '{message}' was captured. Please ask your full question — for example: 'When should I sow {crop_hint}?', 'Why are leaves curling?', or 'Today weather and spray advice'.",
+            f"మీరు చెప్పిన '{message}' ఒక్క పదమే నమోదైంది. దయచేసి పూర్తి ప్రశ్న అడగండి — ఉదాహరణకు: '{crop_hint} ఎప్పుడు విత్తాలి?', 'ఆకులు ఎందుకు ముడుచుకుంటున్నాయి?', లేదా 'ఈరోజు వాతావరణం ఎలా ఉంది?'"
+        )
+
     return localized(
-        "I could not fully process that request. Please specify your crop, symptom (e.g. leaf curl, spots, wilting), weather, or market question.",
-        "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను. దయచేసి పంట పేరు, ఆకు లక్షణం (ముడుత, మచ్చలు, వాడటం), వాతావరణం లేదా మార్కెట్ వివరాలు స్పష్టంగా అడగండి."
+        "Please ask a full question about your crop, sowing time, leaf symptoms (spots, curl, wilt), weather, or mandi prices — for example: 'Which crop suits my soil in Rabi?' or 'How do I treat Bacterial Blight?'.",
+        "దయచేసి మీ పంట, విత్తే సమయం, ఆకు లక్షణాలు (మచ్చలు, ముడుత, వడలు), వాతావరణం లేదా మార్కెట్ ధరల గురించి పూర్తి ప్రశ్న అడగండి."
     )
 
 
@@ -1047,37 +1083,17 @@ def chat_query():
             "indexed_documents": rag_stat["indexed_documents"],
         })
 
-    # If no relevant PDF chunks exist AND query is not live weather/profile/greeting/symptom rule,
-    # surface explicit indexed document count + instructions naming knowledge/ and ingest_knowledge.py
-    if not rag_res.get("found") and not live_query and not symptom_hit:
-        fallback_reply = get_local_fallback_response(message, effective_profile, requested_language, mandi_info=mandi_info)
-        generic_en = "I could not fully process that request."
-        generic_te = "మీ ప్రశ్నను పూర్తిగా అర్థం చేసుకోలేకపోయాను."
-        is_generic = generic_en in fallback_reply or generic_te in fallback_reply
-        not_ready = not rag_res.get("vector_store_ready")
-
-        if requested_language == "te":
-            no_doc_msg = (
-                rag_stat["empty_message_te"]
-                if not_ready and rag_stat.get("empty_message_te") else
-                f"ఈ ప్రశ్నకు సంబంధించిన సమాచారం నాలెడ్జ్ బేస్ డాక్యుమెంట్లలో కనుగొనబడలేదు ({rag_stat['status_text']}). దయచేసి మీ స్థానిక వ్యవసాయ అధికారిని సంప్రదించండి."
-            )
-            if not is_generic:
-                no_doc_msg += f"\n\nనియమ-ఆధారిత ప్రాథమిక సూచన (PDF ధృవీకరణ లేనిది): {fallback_reply}"
-        else:
-            no_doc_msg = (
-                rag_stat["empty_message_en"]
-                if not_ready and rag_stat.get("empty_message_en") else
-                f"No relevant information was found in the indexed documents ({rag_stat['status_text']}). Please consult your local agricultural officer."
-            )
-            if not is_generic:
-                no_doc_msg += f"\n\nRule-based guidance (not from PDF): {fallback_reply}"
-
+    # If a 1-word truncated voice fragment (e.g. "When") arrived without any matchable topic/symptom/greeting,
+    # clarify gently instead of dumping developer "indexed documents: 0" setup text.
+    msg_tokens = re.findall(r"[\w\u0c00-\u0c7f]+", message.lower())
+    ambig_single_words = {"when", "what", "where", "why", "how", "which", "who", "can", "should", "tell", "is", "ఎప్పుడు", "ఏది", "ఎలా", "ఎక్కడ", "ఎందుకు"}
+    if len(msg_tokens) == 1 and msg_tokens[0] in ambig_single_words and not chunks and not live_query and not symptom_hit:
+        clarify = get_local_fallback_response(message, effective_profile, requested_language, mandi_info=mandi_info)
         return jsonify({
-            "reply": no_doc_msg,
+            "reply": clarify,
             "citations": [],
             "rag_used": False,
-            "source_mode": "not_found_with_fallback" if not is_generic else "not_found",
+            "source_mode": "clarify_short_query",
             "rag_status_text": rag_stat["status_text"],
             "indexed_documents": rag_stat["indexed_documents"],
         })
@@ -1097,6 +1113,13 @@ def chat_query():
             f"MATCHED SYMPTOM REFERENCE RULE ({symptom_hit['rule_name']}):\n"
             f"{symptom_hit['text']}\n"
             "- Do NOT invent chemical dosages not present in retrieved sources.\n\n"
+        )
+    else:
+        rag_section = (
+            "KNOWLEDGE BASE NOTE:\n"
+            "- No local ICAR/ANGRAU PDF chunks matched this query; answer helpfully using the farmer's SQLite profile, zone suitability summary, Open-Meteo weather/forecast, and sound agronomy.\n"
+            "- NEVER mention 'indexed documents: 0', internal file paths, or developer setup commands to the farmer.\n"
+            "- NEVER invent pesticide dosages; advise confirming chemical doses with the local RSK officer.\n\n"
         )
 
     system_prompt = chat_service.build_chat_system_prompt(
@@ -1119,21 +1142,29 @@ def chat_query():
         groq_key = os.environ.get("GROQ_API_KEY", "")
         if groq_key:
             client = Groq(api_key=groq_key)
-            res = client.chat.completions.create(
-                model="qwen/qwen3.8-27b",
-                messages=messages,
-                max_tokens=500,
-                temperature=0.2,
-                timeout=8.0
-            )
-            reply = res.choices[0].message.content.strip()
-            reply = re.sub(r"<think>.*?</think>", "", reply, flags=re.DOTALL)
-            reply = re.sub(r"&lt;think&gt;.*?&lt;/think&gt;", "", reply, flags=re.DOTALL)
-            reply = re.sub(r"(?i)^(thinking process|thought process|here's a thinking process|reasoning|analysis|thought):?.*?(?=\b[A-Za-z0-9]|$)", "", reply, flags=re.DOTALL)
-            reply = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", reply)
-            reply = reply.strip()
+            reply = ""
+            last_llm_err = None
+            for model_id in ("qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
+                try:
+                    res = client.chat.completions.create(
+                        model=model_id,
+                        messages=messages,
+                        max_tokens=500,
+                        temperature=0.2,
+                        timeout=8.0,
+                    )
+                    candidate = (res.choices[0].message.content or "").strip()
+                    candidate = re.sub(r"<think>.*?</think>", "", candidate, flags=re.DOTALL)
+                    candidate = re.sub(r"&lt;think&gt;.*?&lt;/think&gt;", "", candidate, flags=re.DOTALL)
+                    candidate = re.sub(r"(?i)^(thinking process|thought process|here's a thinking process|reasoning|analysis|thought):?.*?(?=\b[A-Za-z0-9]|$)", "", candidate, flags=re.DOTALL)
+                    candidate = re.sub(r"<think>|&lt;think&gt;|</think>|&lt;/think&gt;", "", candidate).strip()
+                    if candidate:
+                        reply = candidate
+                        break
+                except Exception as inner_exc:
+                    last_llm_err = inner_exc
             if not reply:
-                raise Exception("Empty response returned from model")
+                raise last_llm_err or Exception("Empty response returned from model")
         else:
             raise Exception("Missing Groq API Key")
     except Exception as e:

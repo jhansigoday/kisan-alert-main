@@ -6221,29 +6221,55 @@ document.getElementById("convIvrMicBtn")?.addEventListener("click", () => {
   }
   const rec = new SpeechRec();
   rec.lang = currentLang === "te" ? "te-IN" : "en-IN";
-  rec.interimResults = false;
+  rec.continuous = true;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
   convIvrSpeechRec = rec;
-  micBtn?.classList.add("listening");
-  if (noteEl) noteEl.textContent = currentLang === "te" ? "వింటున్నాను (తెలుగు / English)..." : "Listening (Telugu / English)...";
-  rec.onresult = (e) => {
-    const t = e?.results?.[0]?.[0]?.transcript?.trim() || "";
+  let ivrTranscript = "";
+  let ivrSilenceTimer = null;
+  let ivrSent = false;
+  const finishIvrSpeech = () => {
+    if (ivrSent) return;
+    ivrSent = true;
+    clearTimeout(ivrSilenceTimer);
+    try { rec.stop(); } catch (_) {}
     convIvrSpeechRec = null;
     micBtn?.classList.remove("listening");
+    const t = ivrTranscript.trim();
     if (!t) {
       submitConvIvrTurn({ text: "" });
       return;
     }
     submitConvIvrTurn({ text: t, language: currentLang });
   };
+  micBtn?.classList.add("listening");
+  if (noteEl) noteEl.textContent = currentLang === "te" ? "వింటున్నాను — పూర్తి వాక్యం చెప్పి 2 సెకన్లు ఆగండి..." : "Listening — speak your full question, then pause 2s...";
+  rec.onresult = (e) => {
+    let f = "";
+    let intr = "";
+    for (let i = 0; i < (e?.results?.length || 0); i++) {
+      const r = e.results[i];
+      if (!r?.[0]) continue;
+      if (r.isFinal) f += `${r[0].transcript} `;
+      else intr += `${r[0].transcript} `;
+    }
+    ivrTranscript = `${f}${intr}`.trim();
+    if (noteEl && ivrTranscript) noteEl.textContent = `"${ivrTranscript}"`;
+    clearTimeout(ivrSilenceTimer);
+    if (ivrTranscript) ivrSilenceTimer = setTimeout(finishIvrSpeech, 1800);
+  };
   rec.onerror = () => {
+    clearTimeout(ivrSilenceTimer);
     convIvrSpeechRec = null;
     micBtn?.classList.remove("listening");
     if (noteEl) noteEl.textContent = "Mic error/permission denied — type or upload an audio file instead.";
   };
   rec.onend = () => {
-    convIvrSpeechRec = null;
-    micBtn?.classList.remove("listening");
+    if (!ivrSent && ivrTranscript.trim()) finishIvrSpeech();
+    else {
+      convIvrSpeechRec = null;
+      micBtn?.classList.remove("listening");
+    }
   };
   try { rec.start(); } catch (_) {}
 });
@@ -7762,6 +7788,126 @@ function updateChatSpeakButtonUI() {
     : '<i class="fa-solid fa-volume-xmark"></i>';
 }
 
+let activeVoiceSession = null;
+
+function isIncompleteSingleWordVoiceFragment(text) {
+  const tokens = (text || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length !== 1) return false;
+  const w = tokens[0].toLowerCase().replace(/[?.!,]/g, "");
+  return new Set([
+    "when", "what", "where", "why", "how", "which", "who", "can", "should", "tell", "is",
+    "ఎప్పుడు", "ఏది", "ఎలా", "ఎక్కడ", "ఎందుకు"
+  ]).has(w);
+}
+
+async function startChatWhisperFallbackRecorder({ askBtn, micBtn, chatWindowEl, chatInputEl, sendBtn }) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    chatInputEl?.focus();
+    setVoiceAssistantStatus(
+      currentLang === "te"
+        ? "ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ సపోర్ట్ లేదు — తెలుగు లేదా ఇంగ్లీష్‌లో టైప్ చేయండి."
+        : "Browser microphone input unavailable — type your question below in Telugu or English.",
+      "#d97706"
+    );
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    const recorder = new MediaRecorder(stream);
+    let stopped = false;
+
+    const cleanup = () => {
+      try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      activeVoiceSession = null;
+      askBtn?.classList.remove("listening");
+      micBtn?.classList.remove("listening");
+    };
+
+    const stopAndTranscribe = () => {
+      if (stopped) return;
+      stopped = true;
+      try { if (recorder.state !== "inactive") recorder.stop(); } catch (_) {}
+    };
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    recorder.onstop = async () => {
+      cleanup();
+      if (!chunks.length) {
+        setVoiceAssistantStatus(
+          currentLang === "te" ? "ఆడియో నమోదు కాలేదు — దయచేసి టైప్ చేయండి." : "No audio recorded — please type your question.",
+          "#d97706"
+        );
+        return;
+      }
+      setVoiceAssistantStatus(
+        currentLang === "te" ? "వాయిస్‌ను టెక్స్ట్‌గా మారుస్తున్నాను..." : "Transcribing your voice question...",
+        "#065f46"
+      );
+      try {
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        const fd = new FormData();
+        fd.append("audio", blob, "chat_voice.webm");
+        fd.append("lang", currentLang);
+        const resp = await fetch(`${BACKEND_URL}/api/asr`, { method: "POST", body: fd });
+        const res = await resp.json();
+        const transcript = (res?.transcript || "").trim();
+        if (!transcript) {
+          if (chatWindowEl) chatWindowEl.style.display = "flex";
+          chatInputEl?.focus();
+          setVoiceAssistantStatus(
+            currentLang === "te" ? "మాట స్పష్టంగా వినిపించలేదు — దయచేసి టైప్ చేయండి." : "Could not hear clearly — please type your question.",
+            "#d97706"
+          );
+          return;
+        }
+        setVoiceAssistantStatus("");
+        if (chatWindowEl) chatWindowEl.style.display = "flex";
+        if (chatInputEl) chatInputEl.value = transcript;
+        if (sendBtn && chatInputEl?.value.trim()) sendBtn.click();
+      } catch (_) {
+        if (chatWindowEl) chatWindowEl.style.display = "flex";
+        setVoiceAssistantStatus(
+          currentLang === "te" ? "వాయిస్ అనువాదం విఫలమైంది — దయచేసి టైప్ చేయండి." : "Voice transcription failed — please type in chat.",
+          "#ef4444"
+        );
+      }
+    };
+
+    const maxTimer = setTimeout(stopAndTranscribe, 12000);
+    activeVoiceSession = {
+      stopNow: () => {
+        clearTimeout(maxTimer);
+        stopAndTranscribe();
+      }
+    };
+    askBtn?.classList.add("listening");
+    micBtn?.classList.add("listening");
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    setVoiceAssistantStatus(
+      currentLang === "te"
+        ? "రికార్డింగ్ అవుతోంది... మాట్లాడిన తర్వాత మళ్లీ మైక్ నొక్కండి."
+        : "Recording voice... speak your full question, then tap mic to send.",
+      "#065f46"
+    );
+    recorder.start();
+  } catch (err) {
+    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    chatInputEl?.focus();
+    setVoiceAssistantStatus(
+      currentLang === "te"
+        ? `మైక్ అనుమతి లేదు (${err?.name || "permission"}) — దయచేసి టైప్ చేయండి.`
+        : `Mic unavailable (${err?.name || "permission"}) — please type in chat.`,
+      "#ef4444"
+    );
+  }
+}
+
 function startKisanVoiceQuery({ autoEnableTts = false } = {}) {
   const askBtn = document.getElementById("askKisanAlertBtn");
   const micBtn = document.getElementById("chatMicBtn");
@@ -7774,51 +7920,63 @@ function startKisanVoiceQuery({ autoEnableTts = false } = {}) {
     updateChatSpeakButtonUI();
   }
 
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
-    if (chatWindowEl) chatWindowEl.style.display = "flex";
-    chatInputEl?.focus();
-    setVoiceAssistantStatus(
-      currentLang === "te"
-        ? "ఈ బ్రౌజర్‌లో వాయిస్ ఇన్‌పుట్ సపోర్ట్ లేదు — తెలుగు లేదా ఇంగ్లీష్‌లో టైప్ చేయండి."
-        : "Browser microphone input unavailable — type your question below in Telugu or English.",
-      "#d97706"
-    );
+  if (activeVoiceSession) {
+    activeVoiceSession.stopNow();
     return;
   }
 
-  if (activeSpeechRecognition) {
-    try { activeSpeechRecognition.stop(); } catch (_) {}
-    activeSpeechRecognition = null;
-    askBtn?.classList.remove("listening");
-    micBtn?.classList.remove("listening");
-    setVoiceAssistantStatus("");
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    startChatWhisperFallbackRecorder({ askBtn, micBtn, chatWindowEl, chatInputEl, sendBtn });
     return;
   }
 
   const recognition = new SpeechRec();
   recognition.lang = currentLang === "te" ? "te-IN" : "en-IN";
-  recognition.interimResults = false;
+  recognition.continuous = true;
+  recognition.interimResults = true;
   recognition.maxAlternatives = 1;
-  activeSpeechRecognition = recognition;
 
-  askBtn?.classList.add("listening");
-  micBtn?.classList.add("listening");
-  setVoiceAssistantStatus(
-    currentLang === "te"
-      ? "వింటున్నాను (తెలుగు / English)... మీ వ్యవసాయ ప్రశ్న అడగండి."
-      : "Listening (Telugu / English)... Ask your farming question.",
-    "#065f46"
-  );
+  let finalTranscript = "";
+  let latestCombined = "";
+  let silenceTimer = null;
+  let manualStopped = false;
+  let finalized = false;
 
-  recognition.onresult = (event) => {
-    const transcript = event?.results?.[0]?.[0]?.transcript?.trim() || "";
+  const cleanupUi = () => {
+    clearTimeout(silenceTimer);
+    activeVoiceSession = null;
     activeSpeechRecognition = null;
     askBtn?.classList.remove("listening");
     micBtn?.classList.remove("listening");
+  };
+
+  const commitTranscript = ({ allowPartial = false } = {}) => {
+    if (finalized) return;
+    finalized = true;
+    cleanupUi();
+    try { recognition.stop(); } catch (_) {}
+
+    const transcript = (finalTranscript || latestCombined || "").trim();
     if (!transcript) {
+      if (chatWindowEl) chatWindowEl.style.display = "flex";
+      chatInputEl?.focus();
       setVoiceAssistantStatus(
-        currentLang === "te" ? "మాట స్పష్టంగా వినిపించలేదు. మళ్లీ ప్రయత్నించండి." : "Could not hear clearly. Please try again.",
+        currentLang === "te" ? "మాట స్పష్టంగా వినిపించలేదు — మళ్లీ ప్రయత్నించండి లేదా టైప్ చేయండి." : "Could not hear clearly — try again or type your question.",
+        "#d97706"
+      );
+      return;
+    }
+    if (!allowPartial && isIncompleteSingleWordVoiceFragment(transcript)) {
+      if (chatWindowEl) chatWindowEl.style.display = "flex";
+      if (chatInputEl) {
+        chatInputEl.value = `${transcript} `;
+        chatInputEl.focus();
+      }
+      setVoiceAssistantStatus(
+        currentLang === "te"
+          ? `'${transcript}' ఒక్క పదమే వినబడింది — దయచేసి పూర్తి ప్రశ్న టైప్ చేసి పంపండి లేదా మళ్లీ మైక్ నొక్కండి.`
+          : `Voice paused after 1 word ('${transcript}') — finish typing or tap mic to speak your full question.`,
         "#d97706"
       );
       return;
@@ -7831,32 +7989,79 @@ function startKisanVoiceQuery({ autoEnableTts = false } = {}) {
     }
   };
 
+  activeSpeechRecognition = recognition;
+  activeVoiceSession = {
+    stopNow: () => {
+      manualStopped = true;
+      commitTranscript({ allowPartial: true });
+    }
+  };
+
+  askBtn?.classList.add("listening");
+  micBtn?.classList.add("listening");
+  if (chatWindowEl) chatWindowEl.style.display = "flex";
+  setVoiceAssistantStatus(
+    currentLang === "te"
+      ? "వింటున్నాను (తెలుగు / English)... పూర్తి ప్రశ్న అడిగి 2 సెకన్లు ఆగండి."
+      : "Listening (Telugu / English)... Ask your full question, then pause 2s.",
+    "#065f46"
+  );
+
+  recognition.onresult = (event) => {
+    let f = "";
+    let intr = "";
+    for (let i = 0; i < (event?.results?.length || 0); i++) {
+      const res = event.results[i];
+      if (!res?.[0]) continue;
+      if (res.isFinal) f += `${res[0].transcript} `;
+      else intr += `${res[0].transcript} `;
+    }
+    finalTranscript = f.trim();
+    latestCombined = `${f}${intr}`.trim();
+    if (chatInputEl && latestCombined) {
+      chatInputEl.value = latestCombined;
+    }
+    if (latestCombined) {
+      setVoiceAssistantStatus(
+        currentLang === "te"
+          ? `విన్నది: "${latestCombined}" (పూర్తయ్యాక మైక్ నొక్కండి లేదా 2సె. ఆగండి)`
+          : `Heard: "${latestCombined}" (tap mic to send or pause 2s)`,
+        "#065f46"
+      );
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => commitTranscript({ allowPartial: false }), 2000);
+    }
+  };
+
   recognition.onerror = (event) => {
-    activeSpeechRecognition = null;
-    askBtn?.classList.remove("listening");
-    micBtn?.classList.remove("listening");
+    const errType = event?.error || "error";
+    if (errType === "aborted" && (manualStopped || finalized)) return;
+    cleanupUi();
+    if (errType === "network" || errType === "service-not-allowed" || errType === "not-supported") {
+      startChatWhisperFallbackRecorder({ askBtn, micBtn, chatWindowEl, chatInputEl, sendBtn });
+      return;
+    }
     if (chatWindowEl) chatWindowEl.style.display = "flex";
+    chatInputEl?.focus();
     setVoiceAssistantStatus(
       currentLang === "te"
-        ? `మైక్ లోపం (${event.error || "permission"}) — దయచేసి చాట్‌లో టైప్ చేయండి.`
-        : `Mic unavailable (${event.error || "permission"}) — please type in chat.`,
+        ? `మైక్ లోపం (${errType}) — దయచేసి చాట్‌లో టైప్ చేయండి.`
+        : `Mic unavailable (${errType}) — please type your question in chat.`,
       "#ef4444"
     );
   };
 
   recognition.onend = () => {
-    activeSpeechRecognition = null;
-    askBtn?.classList.remove("listening");
-    micBtn?.classList.remove("listening");
+    if (!finalized) {
+      commitTranscript({ allowPartial: manualStopped });
+    }
   };
 
   try {
     recognition.start();
   } catch (err) {
-    activeSpeechRecognition = null;
-    askBtn?.classList.remove("listening");
-    micBtn?.classList.remove("listening");
-    if (chatWindowEl) chatWindowEl.style.display = "flex";
+    cleanupUi();
+    startChatWhisperFallbackRecorder({ askBtn, micBtn, chatWindowEl, chatInputEl, sendBtn });
   }
 }
 
