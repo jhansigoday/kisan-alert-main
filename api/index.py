@@ -36,7 +36,7 @@ from satellite_monitoring import get_field_health_report
 from extension_office import find_nearest_office
 # Deferring asr import to prevent cold start latency
 from advisory import generate_advisory
-from tts import synthesize_speech, synthesize_speech_data_url
+from tts import synthesize_speech, synthesize_speech_data_url, synthesize_speech_payload
 from market_price import get_market_price
 # Vercel supplies environment variables directly.  Loading a local .env is
 # optional so the server still starts when python-dotenv is not installed.
@@ -1388,6 +1388,37 @@ def _safe_ivr_audio(text, language):
     except Exception as error:
         logger.warning("IVR TTS generation failed: %s", error)
         return None
+
+
+@app.route("/api/tts", methods=["POST"])
+def text_to_speech_endpoint():
+    """Synthesize genuine Telugu or English speech via gTTS without skipping non-ASCII script."""
+    data = request.get_json(force=True, silent=True) or {}
+    text = str(data.get("text") or "").strip()
+    preferred_lang = str(data.get("lang") or "auto").strip().lower()
+    if not text:
+        return jsonify({"error": "No text provided for speech synthesis.", "audio_url": None}), 400
+    try:
+        payload = synthesize_speech_payload(text, language=preferred_lang)
+        return jsonify({
+            "audio_url": payload["audio_url"],
+            "language": payload["language"],
+            "spoken_text": payload["spoken_text"],
+            "chunks": payload["chunks"],
+            "provider": payload["provider"],
+        })
+    except Exception as exc:
+        logger.warning("/api/tts generation failed: %s", exc)
+        from tts import detect_tts_language, preprocess_tts_text
+        det_lang = detect_tts_language(text, preferred_lang)
+        return jsonify({
+            "audio_url": None,
+            "language": det_lang,
+            "spoken_text": preprocess_tts_text(text, det_lang),
+            "provider": "unavailable",
+            "fallback": "browser_or_text",
+            "error": str(exc),
+        })
 
 
 @app.route("/api/ivr/web/start", methods=["POST"])

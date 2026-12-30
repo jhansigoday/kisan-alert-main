@@ -5362,6 +5362,12 @@ async function runLocalDiseaseDiagnosis(imageFile) {
       consult_officer: true,
       diagnosis_message: uncertaintyReasons.join(" "),
       uncertainty_reasons: uncertaintyReasons,
+      reasoning: isTe
+        ? `గమనించిన అంశాలు vs అంచనా: చిత్రంలో ఫీచర్ స్కోరు తక్కువగా లేదా మొదటి రెండు అంచనాల మధ్య వ్యత్యాసం తక్కువగా ఉండటంతో ఏ ఒక్క వ్యాధినీ ఖచ్చితంగా నిర్ధారించలేదు.${topPredictions.length >= 2 ? ` (${topPredictions[0].disease}: ${(topPredictions[0].confidence * 100).toFixed(1)}%, ${topPredictions[1].disease}: ${(topPredictions[1].confidence * 100).toFixed(1)}%)` : ""}`
+        : `Observed vs. inferred gap: Visual confidence (${(maxVal * 100).toFixed(1)}%) or class margin (${(margin * 100).toFixed(1)}%) did not meet reliable validation thresholds.${topPredictions.length >= 2 ? ` Top alternatives remained ${topPredictions[0].disease} (${(topPredictions[0].confidence * 100).toFixed(1)}%) and ${topPredictions[1].disease} (${(topPredictions[1].confidence * 100).toFixed(1)}%).` : ""}`,
+      when_to_seek_help: isTe
+        ? "స్పష్టమైన పగటి వెలుతురులో ఒకే ఆకు ముందు/వెనుక ఫోటోలతో సమీప రైతు సేవా కేంద్రం (RSK) అధికారిని సంప్రదించండి."
+        : "Upload a clearer single-leaf daylight close-up or consult your local RSK Agricultural Officer before any spray.",
       symptoms: "—", causes: "—", favorable_conditions: "—", immediate_actions: "—",
       treatment: "—", organic_solution: "—", chemical_solution: "—", preventive_measures: "—",
       advisory_text: isTe
@@ -5403,6 +5409,12 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     diagnosis_message: confidenceLevel === "moderate"
       ? (isTe ? "మధ్యస్థ నమ్మకం మాత్రమే — రసాయనాలు వాడే ముందు RSK నిర్ధారణ తీసుకోండి." : "Moderate confidence match only — confirm closely with a local RSK officer before treatment.")
       : "",
+    reasoning: isTe
+      ? `గమనించిన లక్షణాలు vs అంచనా (${(maxVal * 100).toFixed(1)}%): ${entry.symptoms[langKey]} — ఈ నమూనా '${entry.disease[langKey]}' తో సరిపోలింది.${topPredictions[1] ? ` ప్రత్యామ్నాయ అంచనా '${topPredictions[1].disease}' (${(topPredictions[1].confidence * 100).toFixed(1)}%) కంటే ${(margin * 100).toFixed(1)}% ఆధిక్యంతో ఉంది.` : ""}`
+      : `Observed vs. inferred reasoning (${(maxVal * 100).toFixed(1)}% raw softmax): Visual foliage texture matched '${entry.disease[langKey]}' (${entry.symptoms[langKey]}).${topPredictions[1] ? ` Separated from runner-up '${topPredictions[1].disease}' (${(topPredictions[1].confidence * 100).toFixed(1)}%) by ${(margin * 100).toFixed(1)}%.` : ""} (Visual classification only; not a lab pathogen assay.)`,
+    when_to_seek_help: isTe
+      ? "లక్షణాలు వేగంగా వ్యాపిస్తుంటే లేదా ఏదైనా రసాయనం పిచికారీ చేసే ముందు సమీప RSK / వ్యవసాయ అధికారిని సంప్రదించండి."
+      : "Consult a local RSK / Agricultural Officer if symptoms spread rapidly across plants or before selecting chemical pesticides.",
     symptoms: entry.symptoms[langKey],
     causes: entry.causes[langKey],
     favorable_conditions: entry.favorable_conditions ? entry.favorable_conditions[langKey] : "—",
@@ -5443,10 +5455,14 @@ async function refreshVitAvailabilityBanner() {
 
     const onnxPath = status.onnx_path || "models/vit_plant_disease.onnx";
     const cropsCount = Array.isArray(status.supported_crops) ? status.supported_crops.length : 15;
+    const cottonEntry = Array.isArray(status.supported_crops)
+      ? status.supported_crops.find(c => c.crop === "Cotton")
+      : null;
+    const cottonCount = cottonEntry && Array.isArray(cottonEntry.diseases) ? cottonEntry.diseases.length : 6;
     if (statusNoteEl) {
       statusNoteEl.textContent = isTe
-        ? `ViT మోడల్ (${cropsCount} పంటలు): పత్తి (Cotton — 5 రకాలు) + 14 PlantVillage పంటలకు శిక్షణ పొందింది. వరి, గోధుమ, వేరుశనగ మరియు మిరప ఆకు ముడత ఇందులో లేవు.`
-        : `ViT model covers ${cropsCount} supported crops: Cotton (Alternaria, Bacterial Blight, Fusarium Wilt, Verticillium Wilt, Healthy) + 14 PlantVillage crops. Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in these trained models.`;
+        ? `ViT మోడల్ (${cropsCount} పంటలు): పత్తి ఆకులు (${cottonCount} రకాలు — బాక్టీరియల్ బ్లైట్, ఆకు ముడత వైరస్ మొదలైనవి) + 14 PlantVillage ఆకు పంటలు. ఆకు ఫోటో మాత్రమే అప్‌లోడ్ చేయండి (కాయలు/కాండం కాదు).`
+        : `ViT model covers ${cropsCount} supported leaf crops: Cotton (${cottonCount} classes incl. Bacterial Blight & Leaf Curl Virus) + 14 PlantVillage crops. Upload a clear single-leaf photo (not bolls/stems). Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in these trained models.`;
     }
 
     if (!status.model_ready) {
@@ -5512,7 +5528,8 @@ function renderDoctorDiagnosisReport(data, imageFile) {
   const lblHealthy = isTe ? "ఆరోగ్య స్థితి" : "Plant Status";
   const lblCrop = isTe ? "గుర్తించిన పంట" : "Crop";
   const lblConfidence = isTe ? "మోడల్ స్కోరు (Softmax)" : "Model Score (Softmax)";
-  const lblSymptoms = isTe ? "లక్షణాలు" : "Visible Symptoms";
+  const lblReasoning = isTe ? "విశ్లేషణ & నిర్ధారణ కారణం (లక్షణాలు vs అంచనా)" : "Diagnostic Reasoning (Observed vs. Alternatives)";
+  const lblSymptoms = isTe ? "కనిపిస్తున్న లక్షణాలు" : "Visible Symptoms";
   const lblCauses = isTe ? "కారణం / వ్యాధికారకం" : "Likely Cause / Pathogen";
   const lblConditions = isTe ? "అనుకూల పరిస్థితులు" : "Encouraging Conditions";
   const lblImmediate = isTe ? "తక్షణ చర్యలు" : "Immediate Management Steps";
@@ -5522,10 +5539,10 @@ function renderDoctorDiagnosisReport(data, imageFile) {
   const lblPreventive = isTe ? "నివారణ & పర్యవేక్షణ" : "Prevention & Monitoring";
   const lblAiAdvice = isTe ? "సారాంశ సలహా" : "Summary Guidance";
   const lblVoice = isTe ? "వాయిస్ వివరణ" : "Spoken Explanation";
-  const lblEscalate = isTe ? "వ్యవసాయ అధికారి సలహా (RSK)" : "When to Consult an Agricultural Officer";
-  const valEscalate = isTe
+  const lblEscalate = isTe ? "వ్యవసాయ అధికారిని ఎప్పుడు సంప్రదించాలి (RSK)" : "When to Seek Help (Agricultural Officer / RSK)";
+  const valEscalate = data.when_to_seek_help || (isTe
     ? "లక్షణాలు పెరిగితే లేదా ఏదైనా రసాయనం పిచికారీ చేసే ముందు సమీప రైతు సేవా కేంద్రాన్ని (RSK) సంప్రదించండి"
-    : "Consult your nearest Rythu Seva Kendra (RSK) before applying chemicals or if symptoms spread";
+    : "Consult your nearest Rythu Seva Kendra (RSK) before applying chemicals or if symptoms spread");
 
   const diagnosisState = data.diagnosis_state || "unavailable";
   const isModelUnavailable = diagnosisState === "model_unavailable" || data.model_ready === false;
@@ -5641,7 +5658,15 @@ function renderDoctorDiagnosisReport(data, imageFile) {
   }
 
   const diagnosisMessage = data.diagnosis_message || "";
+  const reasoningHtml = data.reasoning ? `
+    <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+      <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-magnifying-glass-chart"></i> ${lblReasoning}</strong>
+      <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">${data.reasoning}</p>
+    </div>
+  ` : "";
+
   const agronomicSectionsHtml = !isUncertainDiagnosis ? `
+    ${reasoningHtml}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
       <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
         <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-circle-info"></i> ${lblSymptoms}</strong>
@@ -5677,6 +5702,7 @@ function renderDoctorDiagnosisReport(data, imageFile) {
       </div>
     </div>
   ` : `
+    ${reasoningHtml}
     <div class="report-section-details" style="background: var(--bg-card); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
       <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-triangle-exclamation"></i> ${isTe ? "అనిశ్చితి కారణం & మద్దతు ఉన్న పంటలు" : "Why Identification Was Not Confirmed & Model Scope"}</strong>
       <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
@@ -5689,6 +5715,12 @@ function renderDoctorDiagnosisReport(data, imageFile) {
     </div>
   `;
 
+  const spokenDoctorSummary = !isUncertainDiagnosis
+    ? (isTe
+        ? `${lblCrop}: ${data.crop_name || ""}. ${lblDisease}: ${data.disease_label || ""}. ${lblSymptoms}: ${data.symptoms || ""}. ${lblImmediate}: ${data.immediate_actions || data.treatment || ""}. ${lblPreventive}: ${data.preventive_measures || ""}.`
+        : `${lblCrop}: ${data.crop_name || ""}. ${lblDisease}: ${data.disease_label || ""}. ${lblSymptoms}: ${data.symptoms || ""}. ${lblImmediate}: ${data.immediate_actions || data.treatment || ""}. ${lblPreventive}: ${data.preventive_measures || ""}.`)
+    : `${diagnosisHeading}. ${diagnosisMessage || ""} ${data.advisory_text || ""}`.trim();
+
   resultBox.innerHTML = `
     <div class="diagnosis-report" style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; box-sizing: border-box;">
       <div class="report-header-badge" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--border-color); padding-bottom: 12px; flex-wrap: wrap; gap: 8px;">
@@ -5698,7 +5730,11 @@ function renderDoctorDiagnosisReport(data, imageFile) {
           ${data.model_used ? `<span style="font-size:11px; color:var(--text-muted);">${isTe ? "మోడల్" : "Model"}: ${data.model_used}</span>` : ""}
           ${confDetailsLine ? `<span style="font-size:11px; color:var(--text-muted);">${confDetailsLine}</span>` : ""}
         </div>
-        <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+          <span style="background: var(--primary-glow); color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700;">${confidenceText}</span>
+          <button type="button" id="doctorSpeakReportBtn" style="padding:4px 10px; font-size:11.5px; border-radius:16px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); cursor:pointer; font-weight:600;"><i class="fa-solid fa-volume-high"></i> ${isTe ? "నివేదిక వినండి / మళ్లీ వినండి" : "Listen / Play Again"}</button>
+          <span id="doctorTtsStatus" style="font-size:11px; color:var(--text-muted); display:none;"></span>
+        </div>
       </div>
       ${diagnosisMessage ? `<div style="background:${isUncertainDiagnosis ? "rgba(245, 158, 11, 0.12)" : "var(--primary-glow)"}; color:var(--text-main); padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.45;">${diagnosisMessage}</div>` : ""}
       ${topPredHtml}
@@ -5737,6 +5773,17 @@ function renderDoctorDiagnosisReport(data, imageFile) {
       </div>
     </div>
   `;
+  const docSpeakBtn = document.getElementById("doctorSpeakReportBtn");
+  const docTtsStatus = document.getElementById("doctorTtsStatus");
+  if (docSpeakBtn && typeof playKisanTTS === "function") {
+    docSpeakBtn.addEventListener("click", () => {
+      playKisanTTS(spokenDoctorSummary, {
+        lang: isTe ? "te" : "en",
+        statusEl: docTtsStatus,
+        playAgainBtn: docSpeakBtn,
+      });
+    });
+  }
   if (!_formatExtensionOfficeHtml(data.nearest_office)) {
     const rskLat = (registeredFarmer && registeredFarmer.latitude) || detectedLat || 17.6868;
     const rskLon = (registeredFarmer && registeredFarmer.longitude) || detectedLon || 83.2185;
@@ -5899,16 +5946,17 @@ function speakIVRResponse(response, onFinished = null) {
   const speakInBrowser = () => {
     if (browserFallbackStarted) return;
     browserFallbackStarted = true;
-    if (!text || !("speechSynthesis" in window)) {
+    const matchedVoice = typeof findGenuineBrowserVoice === "function" ? findGenuineBrowserVoice(language) : null;
+    if (!text || !("speechSynthesis" in window) || (language === "te" && !matchedVoice)) {
       complete();
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const cleaned = typeof preprocessClientTtsText === "function" ? preprocessClientTtsText(text, language) : text;
+    const utterance = new SpeechSynthesisUtterance(cleaned);
     utterance.lang = language === "te" ? "te-IN" : "en-IN";
-    utterance.rate = 0.92;
-    const matchingVoice = window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith(language === "te" ? "te" : "en-in"));
-    if (matchingVoice) utterance.voice = matchingVoice;
+    utterance.rate = 0.94;
+    if (matchedVoice) utterance.voice = matchedVoice;
     utterance.onend = complete;
     utterance.onerror = complete;
     window.speechSynthesis.speak(utterance);
@@ -6417,8 +6465,27 @@ async function sendMessageChat() {
         aiDiv.appendChild(citeBox);
       }
       chatMessagesBox.appendChild(aiDiv);
+      // Inline Play / Listen button on every assistant message
+      const msgPlayRow = document.createElement("div");
+      msgPlayRow.style.cssText = "margin-top:6px; display:flex; align-items:center; gap:8px;";
+      const msgPlayBtn = document.createElement("button");
+      msgPlayBtn.type = "button";
+      msgPlayBtn.className = "chat-msg-play-btn";
+      msgPlayBtn.style.cssText = "font-size:11px; padding:2px 8px; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--primary); cursor:pointer; font-weight:600;";
+      msgPlayBtn.innerHTML = `<i class="fa-solid fa-volume-high"></i> ${currentLang === "te" ? "వినండి" : "Listen"}`;
+      msgPlayBtn.addEventListener("click", () => {
+        if (typeof speakKisanAlertReply === "function") {
+          speakKisanAlertReply(replyText);
+        }
+      });
+      msgPlayRow.appendChild(msgPlayBtn);
+      aiDiv.appendChild(msgPlayRow);
+
       // Add to history
       chatHistory.push({ role: "assistant", content: replyText });
+      latestChatSpokenText = replyText;
+      const playAgainBar = document.getElementById("chatTtsControlsBar");
+      if (playAgainBar) playAgainBar.style.display = "flex";
       if (typeof speakKisanAlertReply === "function" && chatSpeakEnabled) {
         speakKisanAlertReply(replyText);
       }
@@ -7759,24 +7826,262 @@ function setVoiceAssistantStatus(message, color = "var(--primary)") {
   }
 }
 
-function speakKisanAlertReply(text) {
-  if (!text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const cleaned = String(text)
-      .replace(/[*_`#>|]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 600);
-    if (!cleaned) return;
-    const utterance = new SpeechSynthesisUtterance(cleaned);
-    const hasTelugu = /[\u0C00-\u0C7F]/.test(cleaned);
-    utterance.lang = (hasTelugu || currentLang === "te") ? "te-IN" : "en-IN";
-    utterance.rate = 0.98;
-    window.speechSynthesis.speak(utterance);
-  } catch (err) {
-    console.warn("Speech synthesis unavailable:", err);
+let activeTtsAudio = null;
+let activeTtsRequestId = 0;
+let latestChatSpokenText = "";
+
+function detectClientTtsLanguage(text, preferred = "") {
+  const raw = String(text || "");
+  if (/[\u0C00-\u0C7F]/.test(raw)) return "te";
+  const pref = String(preferred || "").trim().toLowerCase();
+  if (pref === "te" || pref === "en") return pref;
+  return currentLang === "te" ? "te" : "en";
+}
+
+function preprocessClientTtsText(text, targetLang = "en") {
+  let cleaned = String(text || "")
+    .replace(/[\u0C66-\u0C6F]/g, (ch) => String(ch.charCodeAt(0) - 0x0C66))
+    .replace(/\[Source:\s*([^\]]+)\]/gi, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[\*_`#>|•]+/g, " ");
+  if (targetLang === "te") {
+    cleaned = cleaned
+      .replace(/₹/g, " రూపాయలు ")
+      .replace(/(\d+(?:\.\d+)?)\s*%/g, "$1 శాతం")
+      .replace(/(\d+(?:\.\d+)?)\s*°\s*[cC]|℃/g, "$1 డిగ్రీల సెల్సియస్")
+      .replace(/\bpH\b/gi, " పి హెచ్ ")
+      .replace(/(\d+(?:\.\d+)?)\s*mm\b/gi, "$1 మిల్లీమీటర్లు")
+      .replace(/(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/g, "$1 నుండి $2");
+  } else {
+    cleaned = cleaned
+      .replace(/₹/g, " rupees ")
+      .replace(/(\d+(?:\.\d+)?)\s*%/g, "$1 percent")
+      .replace(/(\d+(?:\.\d+)?)\s*°\s*[cC]|℃/g, "$1 degrees Celsius")
+      .replace(/(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/g, "$1 to $2");
   }
+  return cleaned.replace(/\s+/g, " ").trim();
+}
+
+function chunkClientTtsText(text, maxChars = 220) {
+  if (!text) return [];
+  if (text.length <= maxChars) return [text];
+  const sentences = text.split(/(?<=[।.!?;\n])\s+/);
+  const chunks = [];
+  let cur = "";
+  for (const sRaw of sentences) {
+    const s = sRaw.trim();
+    if (!s) continue;
+    if (cur.length + s.length + 1 <= maxChars) {
+      cur = `${cur} ${s}`.trim();
+    } else {
+      if (cur) chunks.push(cur);
+      if (s.length <= maxChars) {
+        cur = s;
+      } else {
+        for (const w of s.split(/\s+/)) {
+          if (cur.length + w.length + 1 <= maxChars) cur = `${cur} ${w}`.trim();
+          else { if (cur) chunks.push(cur); cur = w; }
+        }
+      }
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function findGenuineBrowserVoice(targetLang) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  if (targetLang === "te") {
+    return voices.find(v => /^te(-|_|$)/i.test(String(v.lang || "").trim())) || null;
+  }
+  return (
+    voices.find(v => /^en-in$/i.test(String(v.lang || "").trim())) ||
+    voices.find(v => /^en(-|_|$)/i.test(String(v.lang || "").trim())) ||
+    null
+  );
+}
+
+function stopAllKisanAudio() {
+  activeTtsRequestId++;
+  if (activeTtsAudio) {
+    try {
+      activeTtsAudio.pause();
+      activeTtsAudio.currentTime = 0;
+    } catch (_) {}
+    activeTtsAudio = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+  }
+  const stopBtn = document.getElementById("chatStopTtsBtn");
+  if (stopBtn) stopBtn.style.display = "none";
+}
+
+function setTtsUiState(statusEl, message, color = "var(--text-muted)", showStop = false) {
+  if (statusEl) {
+    statusEl.style.display = message ? "inline" : "none";
+    statusEl.style.color = color;
+    statusEl.textContent = message;
+  }
+  const chatBar = document.getElementById("chatTtsControlsBar");
+  const chatStop = document.getElementById("chatStopTtsBtn");
+  if (chatBar && (!statusEl || statusEl.id === "chatTtsStatusText")) {
+    chatBar.style.display = "flex";
+  }
+  if (chatStop && (!statusEl || statusEl.id === "chatTtsStatusText")) {
+    chatStop.style.display = showStop ? "inline-flex" : "none";
+  }
+}
+
+async function playKisanTTS(text, { lang = "auto", statusEl = null, playAgainBtn = null } = {}) {
+  const reqId = ++activeTtsRequestId;
+  stopAllKisanAudio();
+  activeTtsRequestId = reqId;
+
+  const targetLang = detectClientTtsLanguage(text, lang);
+  const spoken = preprocessClientTtsText(text, targetLang);
+  if (!spoken) return;
+
+  const isTeOut = targetLang === "te";
+  setTtsUiState(
+    statusEl,
+    isTeOut ? "తెలుగు వాయిస్ ఆడియో సిద్ధమవుతోంది..." : "Loading voice audio...",
+    "var(--primary)",
+    true
+  );
+
+  // Use genuine backend gTTS FIRST for Telugu (prevents English-only browser voices from reading only numbers)
+  let backendFailed = false;
+  try {
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), 12000);
+    const resp = await fetch(`${BACKEND_URL}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: spoken, lang: targetLang }),
+      signal: controller.signal,
+    });
+    clearTimeout(tid);
+    if (reqId !== activeTtsRequestId) return;
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.audio_url) {
+        const audio = new Audio(data.audio_url);
+        activeTtsAudio = audio;
+        setTtsUiState(
+          statusEl,
+          isTeOut ? "తెలుగు వాయిస్ వినిపిస్తోంది..." : "Speaking...",
+          "var(--primary)",
+          true
+        );
+        audio.onended = () => {
+          if (reqId !== activeTtsRequestId) return;
+          activeTtsAudio = null;
+          setTtsUiState(
+            statusEl,
+            isTeOut ? "పూర్తయింది — మళ్లీ వినడానికి Play Again నొక్కండి." : "Finished — click Play Again to replay.",
+            "var(--text-muted)",
+            false
+          );
+          if (playAgainBtn) playAgainBtn.disabled = false;
+        };
+        audio.onerror = () => {
+          if (reqId !== activeTtsRequestId) return;
+          activeTtsAudio = null;
+          speakWithVerifiedBrowserVoice(spoken, targetLang, reqId, statusEl);
+        };
+        await audio.play();
+        return;
+      }
+      backendFailed = true;
+    } else {
+      backendFailed = true;
+    }
+  } catch (err) {
+    backendFailed = true;
+    console.warn("Backend /api/tts unavailable, checking genuine browser voice:", err);
+  }
+
+  if (reqId !== activeTtsRequestId) return;
+  if (backendFailed) {
+    speakWithVerifiedBrowserVoice(spoken, targetLang, reqId, statusEl);
+  }
+}
+
+function speakWithVerifiedBrowserVoice(spokenText, targetLang, reqId, statusEl) {
+  const isTeOut = targetLang === "te";
+  const genuineVoice = findGenuineBrowserVoice(targetLang);
+
+  // CRITICAL: NEVER send Telugu script into a non-Telugu English voice (which skips Telugu words & reads only numbers)
+  if (!genuineVoice && isTeOut) {
+    setTtsUiState(
+      statusEl,
+      "తెలుగు వాయిస్ ఆడియో తాత్కాలికంగా అందుబాటులో లేదు — పై తెలుగు సమాధానాన్ని చదవండి (Play Again తో మళ్లీ ప్రయత్నించండి).",
+      "#d97706",
+      false
+    );
+    return;
+  }
+
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    setTtsUiState(
+      statusEl,
+      isTeOut ? "వాయిస్ ప్లేబ్యాక్ సపోర్ట్ లేదు — టెక్స్ట్ సమాధానం అందుబాటులో ఉంది." : "Speech playback unsupported — text response shown.",
+      "#d97706",
+      false
+    );
+    return;
+  }
+
+  const chunks = chunkClientTtsText(spokenText, 200);
+  let idx = 0;
+  setTtsUiState(
+    statusEl,
+    isTeOut ? "తెలుగు బ్రౌజర్ వాయిస్ వినిపిస్తోంది..." : "Speaking...",
+    "var(--primary)",
+    true
+  );
+
+  const speakNext = () => {
+    if (reqId !== activeTtsRequestId) return;
+    if (idx >= chunks.length) {
+      setTtsUiState(
+        statusEl,
+        isTeOut ? "పూర్తయింది — మళ్లీ వినడానికి Play Again నొక్కండి." : "Finished — click Play Again to replay.",
+        "var(--text-muted)",
+        false
+      );
+      return;
+    }
+    const utt = new SpeechSynthesisUtterance(chunks[idx++]);
+    utt.lang = isTeOut ? "te-IN" : "en-IN";
+    if (genuineVoice) utt.voice = genuineVoice;
+    utt.rate = 0.96;
+    utt.onend = speakNext;
+    utt.onerror = () => {
+      if (reqId !== activeTtsRequestId) return;
+      setTtsUiState(
+        statusEl,
+        isTeOut ? "ఆడియో ప్లేబ్యాక్ లోపం — టెక్స్ట్ సమాధానం చదవండి లేదా Play Again నొక్కండి." : "Playback error — text response shown; try Play Again.",
+        "#ef4444",
+        false
+      );
+    };
+    window.speechSynthesis.speak(utt);
+  };
+  speakNext();
+}
+
+function speakKisanAlertReply(text) {
+  if (!text) return;
+  latestChatSpokenText = String(text);
+  const langSelect = document.getElementById("chatVoiceLangSelect");
+  const pref = langSelect ? langSelect.value : "auto";
+  const statusEl = document.getElementById("chatTtsStatusText");
+  const playBtn = document.getElementById("chatPlayAgainBtn");
+  playKisanTTS(latestChatSpokenText, { lang: pref, statusEl, playAgainBtn: playBtn });
 }
 
 function updateChatSpeakButtonUI() {
@@ -8075,10 +8380,23 @@ document.getElementById("chatMicBtn")?.addEventListener("click", () => {
 
 document.getElementById("chatSpeakToggleBtn")?.addEventListener("click", () => {
   chatSpeakEnabled = !chatSpeakEnabled;
-  if (!chatSpeakEnabled && typeof window !== "undefined" && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
+  if (!chatSpeakEnabled) {
+    stopAllKisanAudio();
+  } else if (latestChatSpokenText) {
+    speakKisanAlertReply(latestChatSpokenText);
   }
   updateChatSpeakButtonUI();
+});
+
+document.getElementById("chatPlayAgainBtn")?.addEventListener("click", () => {
+  const txt = latestChatSpokenText || document.getElementById("chat-welcome-msg")?.textContent || "";
+  if (txt) speakKisanAlertReply(txt);
+});
+
+document.getElementById("chatStopTtsBtn")?.addEventListener("click", () => {
+  stopAllKisanAudio();
+  const statusEl = document.getElementById("chatTtsStatusText");
+  setTtsUiState(statusEl, currentLang === "te" ? "ఆడియో నిలిపివేయబడింది." : "Audio stopped.", "var(--text-muted)", false);
 });
 
 document.getElementById("dashGoToMandiBtn")?.addEventListener("click", () => {

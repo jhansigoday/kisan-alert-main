@@ -3273,6 +3273,84 @@ def test_chat_voice_multiturn_no_indexed_zero_and_asr_endpoint(client, monkeypat
     assert "startChatWhisperFallbackRecorder" in js_src
 
 
+def test_telugu_tts_pipeline_preprocessing_api_and_doctor_reasoning(client, tmp_path):
+    """Verify Telugu TTS language detection, numeral/unit preprocessing, /api/tts fallback, and 10-section diagnosis fields."""
+    from pathlib import Path
+    from unittest.mock import patch
+    from PIL import Image, ImageDraw
+    import tts
+    import vit_inference
+
+    sample_te = (
+        "మీ పత్తి పంటలో ఆకులు ముడుచుకుంటే, ముందుగా ఆకుల పైభాగం మరియు కింది భాగాన్ని పరిశీలించండి. "
+        "పురుగుల లక్షణాలు కనిపిస్తే స్పష్టమైన ఫోటో తీసి పరీక్షించండి."
+    )
+    mixed_te = "మీ పంటకు pH 6.5, తేమ 25%, ధర ₹2,400 మరియు ఉష్ణోగ్రత 30°C (౦౧౨)."
+
+    assert tts.detect_tts_language(sample_te, "auto") == "te"
+    assert tts.detect_tts_language(mixed_te, "en") == "te"
+    assert tts.detect_tts_language("Irrigate your crop in Kharif.", "auto") == "en"
+
+    proc_te = tts.preprocess_tts_text(mixed_te, "te")
+    assert "మీ పంటకు" in proc_te
+    assert "25 శాతం" in proc_te
+    assert "రూపాయలు" in proc_te
+    assert "30 డిగ్రీల సెల్సియస్" in proc_te
+    assert "012" in proc_te
+
+    chunks = tts.chunk_tts_text(sample_te, max_chars=80)
+    assert len(chunks) >= 2
+    assert "".join(chunks).replace(" ", "") == sample_te.replace(" ", "")
+
+    # /api/tts validation + mock MP3 payload + graceful offline fallback
+    assert client.post("/api/tts", json={"text": ""}).status_code == 400
+    with patch("tts.gTTS") as mock_gtts:
+        def fake_write(buf):
+            buf.write(b"ID3" + b"\x00" * 120)
+        mock_gtts.return_value.write_to_fp.side_effect = fake_write
+        r_ok = client.post("/api/tts", json={"text": sample_te, "lang": "auto"})
+        assert r_ok.status_code == 200
+        body = r_ok.get_json()
+        assert body["language"] == "te"
+        assert body["audio_url"].startswith("data:audio/mpeg;base64,")
+        assert body["provider"] == "gtts"
+        assert "మీ పత్తి పంటలో" in body["spoken_text"]
+
+    with patch("tts.synthesize_speech_payload", side_effect=RuntimeError("offline")):
+        r_err = client.post("/api/tts", json={"text": sample_te, "lang": "te"})
+        assert r_err.status_code == 200
+        ej = r_err.get_json()
+        assert ej["audio_url"] is None
+        assert ej["language"] == "te"
+        assert ej["fallback"] == "browser_or_text"
+
+    # Frontend strictly guards against sending Telugu text to non-Telugu browser voices & has Play Again / reasoning controls
+    root = Path(tts.__file__).resolve().parent.parent
+    js_src = (root / "script.js").read_text(encoding="utf-8")
+    html_src = (root / "index.html").read_text(encoding="utf-8")
+    assert "findGenuineBrowserVoice" in js_src
+    assert "speakWithVerifiedBrowserVoice" in js_src
+    assert "stopAllKisanAudio" in js_src
+    assert "doctorSpeakReportBtn" in js_src
+    assert "chatVoiceLangSelect" in html_src
+    assert "chatPlayAgainBtn" in html_src
+
+    # ViT status exposes all 6 Cotton classes including Leaf Curl Virus & diagnosis includes reasoning + when_to_seek_help
+    st = client.get("/api/vit-status").get_json()
+    cot = next(c for c in st["supported_crops"] if c["crop"] == "Cotton")
+    assert len(cot["diseases"]) == 6
+    assert any("Leaf Curl Virus" in d for d in cot["diseases"])
+
+    leaf_img = Image.new("RGB", (240, 240), (210, 220, 200))
+    d = ImageDraw.Draw(leaf_img)
+    d.ellipse((40, 40, 200, 200), fill=(55, 130, 50))
+    leaf_path = tmp_path / "leaf.jpg"
+    leaf_img.save(leaf_path)
+    diag_te = vit_inference.diagnose_leaf_vit(str(leaf_path), lang="te")
+    assert diag_te.get("reasoning") and len(diag_te["reasoning"]) > 15
+    assert diag_te.get("when_to_seek_help") and len(diag_te["when_to_seek_help"]) > 15
+
+
 
 
 

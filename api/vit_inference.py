@@ -320,14 +320,79 @@ def get_supported_crops_summary(meta: Optional[dict] = None, catalog: Optional[d
         cotton = _load_cotton_assets()
         if cotton:
             c_cat = cotton["catalog"]
+            ordered_cids = sorted(c_cat.keys(), key=lambda k: int(k) if str(k).isdigit() else 999)
             grouped["Cotton"] = {
                 "crop": "Cotton",
                 "crop_te": "పత్తి",
-                "diseases": [c_cat[str(i)]["disease"]["en"] for i in range(5) if str(i) in c_cat],
+                "diseases": [c_cat[cid]["disease"]["en"] for cid in ordered_cids if "disease" in c_cat[cid]],
                 "has_healthy_class": True,
             }
 
     return sorted(grouped.values(), key=lambda x: x["crop"])
+
+
+def _build_diagnosis_reasoning(
+    entry: Optional[dict],
+    top_predictions: List[dict],
+    confidence: Optional[float],
+    margin: Optional[float],
+    is_te: bool,
+    is_uncertain: bool = False,
+) -> Dict[str, str]:
+    """Generate transparent observed-vs-inferred reasoning and escalation criteria."""
+    if is_uncertain or not entry:
+        alt_txt = ""
+        if top_predictions:
+            alt_parts = [f"{p.get('disease', '')} ({float(p.get('probability', p.get('confidence', 0)))*100:.1f}%)" for p in top_predictions[:2]]
+            alt_txt = ", ".join(alt_parts)
+        if is_te:
+            reasoning_te = (
+                "గమనించిన అంశాలు vs అంచనా: చిత్రంలో కనిపించిన ఆకు/భాగం నమూనా మోడల్ ధృవీకరించిన వ్యాధి తరగతులతో సరిపోలలేదు. "
+                + (f"అగ్ర అంచనాలు ({alt_txt}) మధ్య వ్యత్యాసం తక్కువగా లేదా OOD పరిమితి దాటకపోవడంతో ఏ ఒక్క వ్యాధినీ ఖచ్చితంగా నిర్ధారించలేదు." if alt_txt else "దయచేసి స్పష్టమైన సింగిల్ ఆకు ఫోటోను పగటి వెలుతురులో అప్‌లోడ్ చేయండి.")
+            )
+            help_te = "స్పష్టమైన ఆకు ముందు/వెనుక ఫోటోలతో సమీప రైతు సేవా కేంద్రం (RSK) లేదా వ్యవసాయ అధికారిని సంప్రదించండి; నిర్ధారణ లేకుండా రసాయనాలు పిచికారీ చేయవద్దు."
+            return {"reasoning": reasoning_te, "when_to_seek_help": help_te}
+        reasoning_en = (
+            "Observed vs. inferred gap: Visual features did not cleanly match a single validated disease leaf cluster. "
+            + (f"Top model alternatives ({alt_txt}) remained unconfirmed due to low margin or out-of-distribution feature distance, so no pathogen cause is assumed." if alt_txt else "Please upload a clearer single-leaf daylight close-up.")
+        )
+        help_en = "Inspect upper and lower leaf surfaces directly and consult your nearest Rythu Seva Kendra (RSK) / Agricultural Officer before applying chemicals."
+        return {"reasoning": reasoning_en, "when_to_seek_help": help_en}
+
+    lang_key = "te" if is_te else "en"
+    dis_name = entry["disease"][lang_key]
+    sym_txt = entry.get("symptoms", {}).get(lang_key, "")
+    cause_txt = entry.get("causes", {}).get(lang_key, "")
+    conf_pct = f"{float(confidence or 0.0) * 100:.1f}%"
+    alt_clause = ""
+    if len(top_predictions) >= 2:
+        alt = top_predictions[1]
+        alt_pct = f"{float(alt.get('probability', alt.get('confidence', 0.0))) * 100:.1f}%"
+        alt_name = alt.get("disease", "")
+        alt_clause = (
+            f" ప్రత్యామ్నాయ అంచనా '{alt_name}' ({alt_pct}) కంటే ఈ లక్షణాలు స్పష్టంగా వేరుగా ఉన్నాయి (వ్యత్యాసం {(margin or 0)*100:.1f}%)."
+            if is_te else
+            f" It separated from alternative '{alt_name}' ({alt_pct}) by a margin of {(margin or 0)*100:.1f}% because lesion texture and discoloration matched '{dis_name}' more strongly."
+        )
+
+    if is_te:
+        reasoning_te = (
+            f"గమనించిన లక్షణాలు vs అంచనా ({conf_pct}): {sym_txt} — ఈ దృశ్య నమూనా '{dis_name}' తో సరిపోలింది.{alt_clause} "
+            f"(అంచనా వేసిన కారకం: {cause_txt} — ప్రయోగశాల పరీక్ష లేకుండా కేవలం ఫోటో ద్వారా సూచించబడింది)."
+        )
+        help_te = (
+            "లక్షణాలు వేగంగా ఇతర మొక్కలకు వ్యాపిస్తుంటే, పంట రకం ఈ మోడల్‌లో లేకుంటే, లేదా ఏదైనా రసాయన మందు మోతాదు నిర్ణయించే ముందు సమీప RSK / వ్యవసాయ అధికారిని కలవండి."
+        )
+        return {"reasoning": reasoning_te, "when_to_seek_help": help_te}
+
+    reasoning_en = (
+        f"Observed vs. inferred reasoning ({conf_pct} model score): Observed foliage features align with '{dis_name}' ({sym_txt}).{alt_clause} "
+        f"Inferred likely cause: {cause_txt} (note: visual image inference cannot substitute for lab confirmation)."
+    )
+    help_en = (
+        "Consult a local RSK / Agricultural Officer immediately if symptoms are spreading rapidly across rows, affect bolls/stems/roots rather than leaves alone, or before choosing any chemical pesticide dosage."
+    )
+    return {"reasoning": reasoning_en, "when_to_seek_help": help_en}
 
 
 def get_catalog_payload() -> dict:
@@ -786,6 +851,7 @@ def _run_cotton_branch(
             "consult_officer": True,
             "diagnosis_message": (" ".join(reasons) + consult_suffix).strip(),
             "uncertainty_reasons": reasons,
+            **_build_diagnosis_reasoning(None, top_preds, best_c_prob, c_margin, is_te, is_uncertain=True),
             "symptoms": "—", "causes": "—", "favorable_conditions": "—", "immediate_actions": "—",
             "treatment": "—", "organic_solution": "—", "chemical_solution": "—", "preventive_measures": "—",
             "advisory_text": (
@@ -837,6 +903,7 @@ def _run_cotton_branch(
         "consult_officer": diag_state == "moderate",
         "diagnosis_message": diag_msg,
         "uncertainty_reasons": [diag_msg] if diag_msg else [],
+        **_build_diagnosis_reasoning(entry, top_preds, best_c_prob, c_margin, is_te, is_uncertain=False),
         "symptoms": entry["symptoms"][lang_key],
         "causes": entry["causes"][lang_key],
         "favorable_conditions": (entry.get("favorable_conditions") or {}).get(lang_key, "—"),
@@ -1283,6 +1350,7 @@ def diagnose_leaf_vit(
             "consult_officer": True,
             "diagnosis_message": (" ".join(uncertainty_reasons) + consult_suffix).strip(),
             "uncertainty_reasons": uncertainty_reasons,
+            **_build_diagnosis_reasoning(None, top_predictions, best_prob, margin, is_te, is_uncertain=True),
             "symptoms": "—",
             "causes": "—",
             "favorable_conditions": "—",
@@ -1362,6 +1430,7 @@ def diagnose_leaf_vit(
         "consult_officer": diag_state == "moderate" or len(prediction_set) > 2,
         "diagnosis_message": diag_msg,
         "uncertainty_reasons": [diag_msg] if diag_msg else [],
+        **_build_diagnosis_reasoning(entry, top_predictions, best_prob, margin, is_te, is_uncertain=False),
         "symptoms": entry["symptoms"][lang_key],
         "causes": entry["causes"][lang_key],
         "favorable_conditions": (entry.get("favorable_conditions") or {}).get(lang_key, "—"),

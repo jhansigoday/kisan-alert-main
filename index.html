@@ -1277,6 +1277,11 @@
           <h4><span data-translate-key="chat_title">Crop Decision Support AI Assistant (English &amp; తెలుగు)</span></h4>
           <span data-translate-key="chat_status">Online 24/7</span>
         </div>
+        <select id="chatVoiceLangSelect" aria-label="Speech language" title="Voice output language" style="font-size:11px; padding:3px 6px; border-radius:6px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.16); color:#fff; margin-right:4px; cursor:pointer;">
+          <option value="auto" style="color:#111;">Auto (తెలుగు/EN)</option>
+          <option value="te" style="color:#111;">తెలుగు (TE)</option>
+          <option value="en" style="color:#111;">English (EN)</option>
+        </select>
         <button type="button" id="chatSpeakToggleBtn" class="chat-speak-toggle" title="Toggle voice playback (Telugu/English)" aria-pressed="false"><i class="fa-solid fa-volume-xmark"></i></button>
         <button id="closeChatBtn" class="chat-close"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -1285,6 +1290,13 @@
         <div class="ai-msg" id="chat-welcome-msg" data-translate-key="chat_welcome">Hello! I am the AI Assistant for A Multi-Factor Decision Support Framework for Optimizing Crop Selection and Farm Productivity. Ask me anything about crop selection, soil, water management, weather alerts, or market prices!</div>
       </div>
 
+      <div id="chatTtsControlsBar" style="display:none; padding:6px 12px; background:var(--bg-card); border-top:1px solid var(--border-color); align-items:center; justify-content:space-between; gap:8px; font-size:11.5px;">
+        <span id="chatTtsStatusText" style="color:var(--text-muted); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+          <button type="button" id="chatPlayAgainBtn" style="padding:3px 8px; font-size:11px; border-radius:6px; border:1px solid var(--border-color); background:var(--primary-glow); color:var(--primary); font-weight:600; cursor:pointer;"><i class="fa-solid fa-rotate-right"></i> Play Again</button>
+          <button type="button" id="chatStopTtsBtn" style="padding:3px 8px; font-size:11px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-muted); cursor:pointer; display:none;"><i class="fa-solid fa-stop"></i> Stop</button>
+        </div>
+      </div>
       <div id="chatVoiceStatus" class="chat-voice-status" style="display:none;"></div>
       
       <div class="chat-input-bar">
