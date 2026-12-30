@@ -142,6 +142,20 @@ def crop_doctor_catalog():
     return jsonify(get_catalog_payload())
 
 
+@app.route("/api/models/cnn_baseline/<path:filename>", methods=["GET"])
+@app.route("/models/cnn_baseline/<path:filename>", methods=["GET"])
+def serve_cnn_baseline_files(filename):
+    cnn_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models", "cnn_baseline"))
+    safe_name = os.path.basename(filename)
+    full_path = os.path.join(cnn_dir, safe_name)
+    if not safe_name or not os.path.isfile(full_path):
+        return jsonify({"error": f"CNN baseline asset not found: {safe_name}"}), 404
+    mime = "application/json" if safe_name.endswith(".json") else "application/octet-stream"
+    resp = send_from_directory(cnn_dir, safe_name, mimetype=mime)
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 @app.route("/api/vit-diagnose", methods=["POST"])
 def vit_diagnose():
     if "image" not in request.files:

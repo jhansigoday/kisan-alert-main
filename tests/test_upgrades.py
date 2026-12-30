@@ -2980,7 +2980,7 @@ def test_crop_doctor_upload_validation_exif_alpha_ambiguity_and_report_fields(cl
     assert cat_resp.status_code == 200
     cat_json = cat_resp.get_json()
     assert cat_json["num_classes"] == 38
-    assert len(cat_json["supported_crops"]) == 14
+    assert len(cat_json["supported_crops"]) == 15
 
     # 2. HTTP upload validation rejects bad extension & 0-byte empty file cleanly
     bad_ext = client.post(
@@ -3076,6 +3076,120 @@ def test_crop_doctor_upload_validation_exif_alpha_ambiguity_and_report_fields(cl
     assert len(r_real_onnx["top_predictions"]) == 3
     assert r_real_onnx["image_quality"]["width"] == 320
     assert r_real_onnx["image_quality"]["height"] == 200
+
+
+def test_cotton_disease_diagnosis_domain_router_ood_and_cnn_static_routes(client, tmp_path):
+    """Verify CNN baseline static routes, Cotton 5-class head, OOD rejection, and unsupported crop guard."""
+    import json
+    from pathlib import Path
+    from unittest.mock import patch
+    import numpy as np
+    from PIL import Image, ImageDraw
+    import vit_inference
+
+    # 1. Both /api/models/cnn_baseline/* and /models/cnn_baseline/* serve model.json and all 4 shards
+    for prefix in ("/api/models/cnn_baseline", "/models/cnn_baseline"):
+        resp = client.get(f"{prefix}/model.json")
+        assert resp.status_code == 200, f"Expected 200 for {prefix}/model.json"
+        mj = json.loads(resp.data.decode("utf-8"))
+        assert "weightsManifest" in mj
+        paths = mj["weightsManifest"][0]["paths"]
+        assert len(paths) == 4
+        for shard_name in paths:
+            sresp = client.get(f"{prefix}/{shard_name}")
+            assert sresp.status_code == 200, f"Expected 200 for {prefix}/{shard_name}"
+            assert len(sresp.data) > 100000
+
+    # 2. Status and catalog report 15 supported crops including Cotton
+    st = client.get("/api/vit-status").get_json()
+    assert len(st["supported_crops"]) == 15
+    assert any(c.get("crop") == "Cotton" for c in st["supported_crops"])
+    assert st["cnn_baseline_ready"] is True
+    assert st["cotton_model_ready"] is True
+
+    # 3. Unsupported explicit crop is never forced into PlantVillage or Cotton
+    leaf_img = Image.new("RGB", (240, 240), (210, 220, 200))
+    d = ImageDraw.Draw(leaf_img)
+    d.ellipse((40, 40, 200, 200), fill=(55, 130, 50))
+    d.ellipse((95, 95, 130, 125), fill=(90, 55, 30))
+    synth_leaf = tmp_path / "synth_leaf.jpg"
+    leaf_img.save(synth_leaf)
+
+    r_unsup = vit_inference.diagnose_leaf_vit(str(synth_leaf), lang="en", registered_crop="Rice")
+    assert r_unsup["diagnosis_state"] == "unsupported_crop"
+    assert r_unsup["chemical_solution"] == "—"
+
+    # 4. Cotton branch prediction + Telugu translation + OOD rejection when Cotton embedding fails cosine gate
+    cotton_head = np.load(Path(vit_inference.__file__).resolve().parent.parent / "models" / "cotton_head.npz")
+    centroids = np.asarray(cotton_head["cotton_centroids"], dtype=np.float32)
+    bact_centroid = centroids[1] / np.linalg.norm(centroids[1])
+
+    class FakeCottonSession:
+        def get_inputs(self):
+            return [type("Inp", (), {"name": "pixel_values"})()]
+
+        def run(self, _out, feed):
+            b = feed["pixel_values"].shape[0]
+            logits = np.full((b, 38), -4.0, dtype=np.float32)
+            logits[:, 11] = 2.0  # Grape Black Rot trap if router were missing!
+            feats = np.tile(bact_centroid, (b, 1)).astype(np.float32)
+            return [logits, feats]
+
+    with patch("vit_inference._get_session", return_value=FakeCottonSession()):
+        r_cot_en = vit_inference.diagnose_leaf_vit(str(synth_leaf), lang="en", registered_crop="Cotton")
+        r_cot_te = vit_inference.diagnose_leaf_vit(str(synth_leaf), lang="te", registered_crop="Cotton")
+
+    assert r_cot_en["crop_name"] == "Cotton"
+    assert "Bacterial Blight" in r_cot_en["disease_label"]
+    assert r_cot_en["ood_rejected"] is False
+    assert r_cot_en["chemical_solution"] != "—"
+    assert "RSK" in r_cot_en["chemical_solution"]
+    assert "పత్తి" in r_cot_te["crop_name"]
+    assert "బాక్టీరియల్ ఆకు మచ్చ" in r_cot_te["disease_label"]
+
+    # Out-of-distribution vector orthogonal to Cotton centroids must be rejected even if Cotton is selected
+    ortho = np.zeros_like(bact_centroid)
+    ortho[0] = 1.0
+    ortho = ortho - np.dot(ortho, bact_centroid) * bact_centroid
+    ortho = ortho / np.linalg.norm(ortho)
+
+    class FakeOODSession:
+        def get_inputs(self):
+            return [type("Inp", (), {"name": "pixel_values"})()]
+
+        def run(self, _out, feed):
+            b = feed["pixel_values"].shape[0]
+            logits = np.full((b, 38), -3.0, dtype=np.float32)
+            logits[:, 11] = 1.5
+            feats = np.tile(ortho, (b, 1)).astype(np.float32)
+            return [logits, feats]
+
+    with patch("vit_inference._get_session", return_value=FakeOODSession()):
+        r_ood = vit_inference.diagnose_leaf_vit(str(synth_leaf), lang="en", registered_crop="Cotton")
+    assert r_ood["ood_rejected"] is True
+    assert r_ood["diagnosis_state"] in ("ood_rejected", "uncertain")
+    assert r_ood["chemical_solution"] == "—"
+
+    # 5. If local cached real test images exist, verify real Bacterial Blight & PlantVillage predictions end-to-end
+    cotton_cache = Path(vit_inference.__file__).resolve().parent.parent / "datasets" / "cotton_hf_cache" / "cotton_raw"
+    manifest_path = Path(vit_inference.__file__).resolve().parent.parent / "models" / "cotton_split_manifest.json"
+    if cotton_cache.exists() and manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        test_ids = set(manifest.get("test_ids", []))
+        bact_imgs = sorted(p for p in cotton_cache.rglob("img_*_lbl1.jpg") if int(p.name.split("_")[1]) in test_ids)
+        assert len(bact_imgs) > 0, "Expected held-out Cotton Bacterial Blight image in local cache"
+        with open(bact_imgs[0], "rb") as fh:
+            resp = client.post(
+                "/api/vit-diagnose",
+                data={"image": (fh, bact_imgs[0].name), "lang": "en", "registered_crop": ""},
+                content_type="multipart/form-data",
+            )
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["crop_name"] == "Cotton"
+        assert "Bacterial Blight" in body["disease_label"]
+        assert body["ood_rejected"] is False
+        assert body["attention_map_available"] is True
 
 
 

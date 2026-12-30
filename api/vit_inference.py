@@ -24,6 +24,11 @@ DEFAULT_ONNX_PATH = os.path.join(REPO_ROOT, "models", "vit_plant_disease.onnx")
 DEFAULT_META_PATH = os.path.join(REPO_ROOT, "models", "vit_metadata.json")
 CATALOG_PATH = os.path.join(os.path.dirname(__file__), "disease_catalog.json")
 EXTRA_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "vit_extra_catalog.json")
+COTTON_HEAD_PATH = os.path.join(REPO_ROOT, "models", "cotton_head.npz")
+COTTON_META_PATH = os.path.join(REPO_ROOT, "models", "cotton_metadata.json")
+COTTON_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "cotton_catalog.json")
+
+_cotton_assets_cache = None
 
 # Documented thresholds:
 # - OOD_MSP_THRESHOLD (0.45): rejects out-of-distribution/non-PlantVillage objects (e.g., cotton bolls).
@@ -243,6 +248,37 @@ def _load_metadata(meta_path: str) -> dict:
     }
 
 
+def _load_cotton_assets() -> Optional[dict]:
+    global _cotton_assets_cache
+    if _cotton_assets_cache is not None:
+        return _cotton_assets_cache if _cotton_assets_cache else None
+    if not (os.path.exists(COTTON_HEAD_PATH) and os.path.exists(COTTON_META_PATH) and os.path.exists(COTTON_CATALOG_PATH)):
+        _cotton_assets_cache = {}
+        return None
+    try:
+        npz = np.load(COTTON_HEAD_PATH)
+        with open(COTTON_META_PATH, "r", encoding="utf-8") as mf:
+            c_meta = json.load(mf)
+        with open(COTTON_CATALOG_PATH, "r", encoding="utf-8") as cf:
+            c_cat = json.load(cf)
+        _cotton_assets_cache = {
+            "cotton_W": np.asarray(npz["cotton_W"], dtype=np.float32),
+            "cotton_b": np.asarray(npz["cotton_b"], dtype=np.float32),
+            "cotton_T": float(np.asarray(npz["cotton_T"]).reshape(-1)[0]),
+            "cotton_centroids": np.asarray(npz["cotton_centroids"], dtype=np.float32),
+            "pv_global_centroid": np.asarray(npz["pv_global_centroid"], dtype=np.float32),
+            "domain_w": np.asarray(npz["domain_w"], dtype=np.float32),
+            "domain_b": float(np.asarray(npz["domain_b"]).reshape(-1)[0]),
+            "meta": c_meta,
+            "catalog": c_cat,
+        }
+        return _cotton_assets_cache
+    except Exception as exc:
+        logger.warning("Could not load Cotton head assets: %s", exc)
+        _cotton_assets_cache = {}
+        return None
+
+
 def get_supported_crops_summary(meta: Optional[dict] = None, catalog: Optional[dict] = None) -> List[dict]:
     """Derive exact supported crops and disease counts strictly from active model metadata + catalog."""
     if meta is None:
@@ -275,6 +311,18 @@ def get_supported_crops_summary(meta: Optional[dict] = None, catalog: Optional[d
         item["diseases"].append(dis_en)
         if "healthy" in dis_en.lower():
             item["has_healthy_class"] = True
+
+    onnx_path, _ = _get_model_paths()
+    if os.path.abspath(onnx_path) == os.path.abspath(DEFAULT_ONNX_PATH) and num_classes == 38:
+        cotton = _load_cotton_assets()
+        if cotton:
+            c_cat = cotton["catalog"]
+            grouped["Cotton"] = {
+                "crop": "Cotton",
+                "crop_te": "పత్తి",
+                "diseases": [c_cat[str(i)]["disease"]["en"] for i in range(5) if str(i) in c_cat],
+                "has_healthy_class": True,
+            }
 
     return sorted(grouped.values(), key=lambda x: x["crop"])
 
@@ -317,6 +365,7 @@ def get_vit_status() -> dict:
     meta = _load_metadata(meta_path) if meta_exists else {}
     cnn_json = os.path.join(REPO_ROOT, "models", "cnn_baseline", "model.json")
     cnn_baseline_ready = os.path.exists(cnn_json)
+    cotton_ready = _load_cotton_assets() is not None
     supported_crops = get_supported_crops_summary(meta, _load_catalog())
     return {
         "model_ready": onnx_exists,
@@ -325,6 +374,7 @@ def get_vit_status() -> dict:
         "metadata_path": os.path.relpath(meta_path, REPO_ROOT).replace("\\", "/"),
         "metadata_exists": meta_exists,
         "cnn_baseline_ready": cnn_baseline_ready,
+        "cotton_model_ready": cotton_ready,
         "active_fallback_model": "CNN Baseline (Browser TF.js)",
         "status_label": (
             "ViT (ONNX) loaded"
@@ -500,6 +550,7 @@ def _build_occlusion_overlay(
     target_idx: int,
     base_prob: float,
     grid: int = 6,
+    cotton_assets: Optional[dict] = None,
 ) -> Optional[str]:
     """Compute a batched, spatially aligned 6x6 patch-occlusion sensitivity map on the exact 224x224 input."""
     try:
@@ -518,19 +569,32 @@ def _build_occlusion_overlay(
                 coords.append((gy, gx))
 
         batch_arr = np.stack(patches, axis=0).astype(np.float32)
-        logits_batch = np.asarray(session.run(None, {input_name: batch_arr})[0])
+        run_outs = session.run(None, {input_name: batch_arr})
+        logits_batch = np.asarray(run_outs[0])
         if logits_batch.ndim == 1 or logits_batch.shape[0] != len(patches):
             # Fallback for fixed batch-1 mock sessions in tests
-            rows = []
+            rows_l, rows_f = [], []
             for p in patches:
-                out = np.asarray(session.run(None, {input_name: np.expand_dims(p, axis=0)})[0]).squeeze().reshape(-1)
-                rows.append(out)
-            logits_batch = np.stack(rows, axis=0)
+                o = session.run(None, {input_name: np.expand_dims(p, axis=0)})
+                rows_l.append(np.asarray(o[0]).squeeze().reshape(-1))
+                if len(o) > 1:
+                    rows_f.append(np.asarray(o[1]).squeeze().reshape(-1))
+            logits_batch = np.stack(rows_l, axis=0)
+            feats_batch = np.stack(rows_f, axis=0) if rows_f else None
+        else:
+            feats_batch = np.asarray(run_outs[1]) if len(run_outs) > 1 else None
 
         sens = np.zeros((grid, grid), dtype=np.float32)
-        for idx, (gy, gx) in enumerate(coords):
-            p_occluded = float(_softmax(logits_batch[idx].reshape(-1))[target_idx])
-            sens[gy, gx] = max(0.0, base_prob - p_occluded)
+        if cotton_assets is not None and feats_batch is not None and feats_batch.shape[-1] == 768:
+            fn = feats_batch / (np.linalg.norm(feats_batch, axis=1, keepdims=True) + 1e-12)
+            c_logits_b = (fn @ cotton_assets["cotton_W"] + cotton_assets["cotton_b"]) / max(cotton_assets["cotton_T"], 0.05)
+            for idx, (gy, gx) in enumerate(coords):
+                p_occ = float(_softmax(c_logits_b[idx].reshape(-1))[target_idx])
+                sens[gy, gx] = max(0.0, base_prob - p_occ)
+        else:
+            for idx, (gy, gx) in enumerate(coords):
+                p_occluded = float(_softmax(logits_batch[idx].reshape(-1))[target_idx])
+                sens[gy, gx] = max(0.0, base_prob - p_occluded)
 
         max_s = float(sens.max())
         min_s = float(sens.min())
@@ -577,6 +641,220 @@ def _is_crop_compatible(registered_crop: str, predicted_crop: str) -> bool:
         if reg_key in reg and pred_key in pred:
             return True
     return False
+
+
+def _is_unsupported_explicit_crop(registered_crop: str, supported_crops: List[dict]) -> bool:
+    reg = (registered_crop or "").strip().lower()
+    if not reg or reg in ("other", "auto"):
+        return False
+    supported_names = {c["crop"].lower() for c in supported_crops}
+    if any(name in reg or name.split("_")[0] in reg for name in supported_names):
+        return False
+    if "maize" in reg and "corn" in supported_names:
+        return False
+    if ("bell pepper" in reg or "bell_pepper" in reg or "capsicum" in reg) and "pepper_bell" in supported_names:
+        return False
+    return True
+
+
+def _run_cotton_branch(
+    session,
+    input_name: str,
+    input_tensor: np.ndarray,
+    analyzed_rgb: np.ndarray,
+    analyzed_image_url: str,
+    quality_info: dict,
+    supported_crops: List[dict],
+    cotton_assets: dict,
+    feat_norm: np.ndarray,
+    registered_crop: str,
+    is_te: bool,
+    force_cotton_requested: bool,
+    p_cotton: float,
+    pv_cos: float,
+) -> dict:
+    lang_key = "te" if is_te else "en"
+    c_meta = cotton_assets["meta"]
+    c_cat = cotton_assets["catalog"]
+
+    cotton_cos_vec = feat_norm @ cotton_assets["cotton_centroids"].T
+    max_cotton_cos = float(np.max(cotton_cos_vec))
+    c_logits = (feat_norm @ cotton_assets["cotton_W"] + cotton_assets["cotton_b"]) / max(cotton_assets["cotton_T"], 0.05)
+    c_probs = _softmax(c_logits)
+    c_top = np.argsort(c_probs)[::-1][:3]
+    best_c_idx = int(c_top[0])
+    best_c_prob = float(c_probs[best_c_idx])
+    second_c_prob = float(c_probs[int(c_top[1])]) if len(c_top) > 1 else 0.0
+    c_margin = best_c_prob - second_c_prob
+    c_entropy = float(-np.sum(c_probs * np.log(np.clip(c_probs, 1e-12, 1.0))) / math.log(max(len(c_probs), 2)))
+
+    cotton_min_cos = float(c_meta.get("cotton_min_cos_threshold", 0.8169))
+    low_thr = float(c_meta.get("cotton_low_conf_threshold", 0.55))
+    margin_thr = float(c_meta.get("cotton_margin_threshold", 0.12))
+    high_thr = float(c_meta.get("cotton_high_conf_threshold", 0.80))
+
+    top_preds = []
+    for idx in c_top:
+        item = c_cat.get(str(int(idx)), {})
+        top_preds.append(
+            {
+                "class_idx": int(idx),
+                "catalog_id": f"cotton_{int(idx)}",
+                "crop": item.get("crop", {}).get(lang_key, "Cotton"),
+                "crop_en": "Cotton",
+                "disease": item.get("disease", {}).get(lang_key, str(idx)),
+                "probability": round(float(c_probs[int(idx)]), 4),
+                "confidence": round(float(c_probs[int(idx)]), 4),
+            }
+        )
+
+    confidence_metrics = {
+        "softmax_probability": round(best_c_prob, 4),
+        "margin": round(c_margin, 4),
+        "normalized_entropy": round(c_entropy, 4),
+        "domain_cotton_prob": round(p_cotton, 4),
+        "cotton_cosine_similarity": round(max_cotton_cos, 4),
+        "calibrated": True,
+        "thresholds": {
+            "cotton_min_cosine": cotton_min_cos,
+            "low_confidence": low_thr,
+            "ambiguity_margin": margin_thr,
+            "high_confidence": high_thr,
+        },
+        "note": (
+            "Temperature-scaled score from DINOv2-Small Cotton head; feature cosine similarity checks Cotton leaf OOD."
+            if not is_te else
+            "DINOv2-Small పత్తి మోడల్ ఉష్ణోగ్రత-కాలిబ్రేటెడ్ స్కోరు మరియు OOD కొసైన్ తనిఖీ."
+        ),
+    }
+
+    is_ood_cotton = max_cotton_cos < cotton_min_cos
+    is_low = best_c_prob < low_thr
+    is_ambig = (c_margin < margin_thr) and (best_c_prob < high_thr)
+    # If farmer strictly expected another crop (e.g. Tomato) and auto-router detected Cotton
+    reg_low = (registered_crop or "").strip().lower()
+    crop_mismatch = bool(reg_low and "cotton" not in reg_low and reg_low not in ("auto", "other"))
+
+    if is_ood_cotton or is_low or is_ambig or crop_mismatch:
+        reasons = []
+        if crop_mismatch:
+            reasons.append(
+                f"Detected Cotton leaf pattern (domain score {p_cotton*100:.1f}%), which does not match your selected crop '{registered_crop}'."
+                if not is_te else
+                f"చిత్రం పత్తి ఆకుగా గుర్తించబడింది, కానీ మీరు ఎంచుకున్న పంట '{registered_crop}'."
+            )
+        if is_ood_cotton:
+            reasons.append(
+                f"Image does not match validated Cotton leaf patterns closely enough (feature similarity {max_cotton_cos:.2f} < {cotton_min_cos:.2f}; may be a boll, stem, background, or another plant)."
+                if not is_te else
+                f"చిత్రం పత్తి ఆకు లక్షణాలతో సరిగ్గా సరిపోలలేదు (సారూప్యత {max_cotton_cos:.2f} < {cotton_min_cos:.2f})."
+            )
+        elif is_low:
+            reasons.append(
+                f"Cotton disease probability ({best_c_prob*100:.1f}%) is below threshold ({low_thr*100:.0f}%)."
+                if not is_te else
+                f"పత్తి వ్యాధి సంభావ్యత ({best_c_prob*100:.1f}%) కనీస పరిమితి ({low_thr*100:.0f}%) కంటే తక్కువ."
+            )
+        if is_ambig and len(top_preds) >= 2:
+            reasons.append(
+                f"Top Cotton candidates are too close ({top_preds[0]['disease']} vs {top_preds[1]['disease']})."
+                if not is_te else
+                f"మొదటి రెండు పత్తి వ్యాధి అంచనాలు చాలా దగ్గరగా ఉన్నాయి."
+            )
+        consult_suffix = (
+            " దయచేసి సమీప వ్యవసాయ అధికారిని (RSK) సంప్రదించండి."
+            if is_te else
+            " Please consult an agricultural officer (RSK)."
+        )
+        return {
+            "model_ready": True,
+            "model_used": c_meta.get("architecture", "DINOv2-Small Cotton Head"),
+            "diagnosis_state": "ood_rejected" if is_ood_cotton else "uncertain",
+            "crop_name": None,
+            "disease_label": None,
+            "confidence": best_c_prob,
+            "confidence_metrics": confidence_metrics,
+            "image_quality": quality_info,
+            "supported_crops": supported_crops,
+            "prediction_set": [],
+            "prediction_set_size": 0,
+            "ood_rejected": is_ood_cotton,
+            "crop_mismatch": crop_mismatch,
+            "consult_officer": True,
+            "diagnosis_message": (" ".join(reasons) + consult_suffix).strip(),
+            "uncertainty_reasons": reasons,
+            "symptoms": "—", "causes": "—", "favorable_conditions": "—", "immediate_actions": "—",
+            "treatment": "—", "organic_solution": "—", "chemical_solution": "—", "preventive_measures": "—",
+            "advisory_text": (
+                "No chemical or biological treatment is recommended when identification is uncertain. Please consult your local RSK Agricultural Officer."
+                if not is_te else
+                "నిర్ధారణ ఖచ్చితంగా లేనందున మందుల సిఫార్సు ఇవ్వబడలేదు. దయచేసి సమీప RSK అధికారిని సంప్రదించండి."
+            ),
+            "attention_map_url": None,
+            "analyzed_image_url": analyzed_image_url,
+            "attention_map_available": False,
+            "explanation_method": "suppressed_ood" if is_ood_cotton else "suppressed_uncertain",
+            "explanation_note": (
+                "Sensitivity overlay is hidden when identification is uncertain or out-of-distribution."
+                if not is_te else
+                "అనిశ్చిత లేదా OOD చిత్రానికి హీట్‌మ్యాప్ చూపబడదు."
+            ),
+            "top_predictions": top_preds,
+        }
+
+    entry = c_cat[str(best_c_idx)]
+    sens_url = _build_occlusion_overlay(
+        session, input_name, input_tensor, analyzed_rgb, best_c_idx, best_c_prob, grid=6, cotton_assets=cotton_assets
+    )
+    diag_state = "high" if (best_c_prob >= high_thr and c_margin >= 0.20) else "moderate"
+    diag_msg = (
+        (
+            "మధ్యస్థ నమ్మకం మాత్రమే — రసాయన మందులు వాడే ముందు RSK అధికారి నిర్ధారణ తీసుకోండి."
+            if is_te else
+            "Moderate confidence match only — confirm symptoms closely or verify with your local RSK officer."
+        )
+        if diag_state == "moderate" else ""
+    )
+    return {
+        "model_ready": True,
+        "model_used": c_meta.get("architecture", "DINOv2-Small Cotton Head"),
+        "diagnosis_state": diag_state,
+        "crop_name": entry["crop"][lang_key],
+        "disease_label": entry["disease"][lang_key],
+        "is_healthy": bool(entry.get("is_healthy", False)),
+        "severity": entry.get("severity", {}).get(lang_key, ""),
+        "confidence": best_c_prob,
+        "confidence_metrics": confidence_metrics,
+        "image_quality": quality_info,
+        "supported_crops": supported_crops,
+        "prediction_set": [],
+        "prediction_set_size": 0,
+        "ood_rejected": False,
+        "crop_mismatch": False,
+        "consult_officer": diag_state == "moderate",
+        "diagnosis_message": diag_msg,
+        "uncertainty_reasons": [diag_msg] if diag_msg else [],
+        "symptoms": entry["symptoms"][lang_key],
+        "causes": entry["causes"][lang_key],
+        "favorable_conditions": (entry.get("favorable_conditions") or {}).get(lang_key, "—"),
+        "immediate_actions": (entry.get("immediate_actions") or {}).get(lang_key, "—"),
+        "treatment": entry["treatment"][lang_key],
+        "organic_solution": entry["organic_solution"][lang_key],
+        "chemical_solution": entry["chemical_solution"][lang_key],
+        "preventive_measures": entry["preventive_measures"][lang_key],
+        "advisory_text": entry["advisory_text"][lang_key],
+        "treatment_source": entry.get("treatment_source", "Cotton Leaf Disease (Project-AgML)"),
+        "attention_map_url": sens_url,
+        "analyzed_image_url": analyzed_image_url,
+        "attention_map_available": bool(sens_url),
+        "explanation_method": "patch_occlusion_sensitivity" if sens_url else "none",
+        "explanation_note": (
+            "6x6 patch occlusion sensitivity map over the 224x224 Cotton crop showing regions affecting Cotton disease score (explanatory aid only)."
+            if not is_te else
+            "పత్తి వ్యాధి స్కోరుపై ఎక్కువ ప్రభావం చూపిన 224x224 ఆకు భాగాలను చూపే 6x6 ప్యాచ్ సెన్సిటివిటీ మ్యాప్ (సహాయక దృశ్యం మాత్రమే)."
+        ),
+        "top_predictions": top_preds,
+    }
 
 
 def diagnose_leaf_vit(
@@ -725,6 +1003,46 @@ def diagnose_leaf_vit(
         std,
         resize_shortest_edge=int(shortest_edge) if shortest_edge else None,
     )
+    analyzed_image_url = _encode_rgb_png_data_url(analyzed_rgb)
+
+    if _is_unsupported_explicit_crop(registered_crop, supported_crops):
+        sup_list = ", ".join(c["crop_te"] if is_te else c["crop"] for c in supported_crops)
+        msg_en = (
+            f"Crop '{registered_crop}' is not supported by the current trained models. "
+            f"Supported crops are: {sup_list}. Never forcing an unrelated disease prediction — please consult an agricultural officer (RSK)."
+        )
+        msg_te = (
+            f"'{registered_crop}' పంటకు ప్రస్తుత శిక్షణ పొందిన మోడళ్లలో మద్దతు లేదు. "
+            f"మద్దతు ఉన్న పంటలు: {sup_list}. తప్పు అంచనాలు ఇవ్వకుండా నిలిపివేయబడింది — దయచేసి RSK అధికారిని సంప్రదించండి."
+        )
+        return {
+            "model_ready": True,
+            "model_used": arch_label,
+            "diagnosis_state": "unsupported_crop",
+            "crop_name": None,
+            "disease_label": None,
+            "confidence": None,
+            "confidence_metrics": None,
+            "image_quality": quality_info,
+            "supported_crops": supported_crops,
+            "top_predictions": [],
+            "prediction_set": [],
+            "prediction_set_size": 0,
+            "ood_rejected": True,
+            "crop_mismatch": True,
+            "consult_officer": True,
+            "diagnosis_message": msg_te if is_te else msg_en,
+            "uncertainty_reasons": [msg_te if is_te else msg_en],
+            "symptoms": "—", "causes": "—", "favorable_conditions": "—", "immediate_actions": "—",
+            "treatment": "—", "organic_solution": "—", "chemical_solution": "—", "preventive_measures": "—",
+            "advisory_text": msg_te if is_te else msg_en,
+            "attention_map_url": None,
+            "analyzed_image_url": analyzed_image_url,
+            "attention_map_available": False,
+            "explanation_method": "suppressed_unsupported",
+            "explanation_note": "",
+        }
+
     outputs = session.run(None, {input_name: input_tensor})
 
     logits = np.asarray(outputs[0]).squeeze()
@@ -732,6 +1050,47 @@ def diagnose_leaf_vit(
         logits = logits.reshape(-1)
     probs = _softmax(logits)
     energy_score = _energy_score(logits)
+
+    # Check Cotton + Domain Router if default 38-class DINOv2 ONNX emitted non-zero 768-d features
+    feat_vec = np.asarray(outputs[1]).squeeze() if len(outputs) > 1 else None
+    cotton_assets = _load_cotton_assets() if os.path.abspath(onnx_path) == os.path.abspath(DEFAULT_ONNX_PATH) else None
+    pv_feature_ood = False
+    pv_cos_val = None
+    if (
+        cotton_assets is not None
+        and feat_vec is not None
+        and feat_vec.ndim == 1
+        and feat_vec.shape[0] == 768
+        and float(np.linalg.norm(feat_vec)) > 1e-6
+    ):
+        feat_norm = (feat_vec / float(np.linalg.norm(feat_vec))).astype(np.float32)
+        z_dom = float(feat_norm @ cotton_assets["domain_w"] + cotton_assets["domain_b"])
+        p_cotton = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z_dom))))
+        pv_cos_val = float(feat_norm @ cotton_assets["pv_global_centroid"])
+        c_meta = cotton_assets["meta"]
+        domain_thr = float(c_meta.get("domain_prob_threshold", 0.50))
+        pv_min_cos = float(c_meta.get("pv_min_cos_threshold", 0.6792))
+        force_cotton = "cotton" in (registered_crop or "").strip().lower()
+
+        if force_cotton or p_cotton >= domain_thr:
+            return _run_cotton_branch(
+                session=session,
+                input_name=input_name,
+                input_tensor=input_tensor,
+                analyzed_rgb=analyzed_rgb,
+                analyzed_image_url=analyzed_image_url,
+                quality_info=quality_info,
+                supported_crops=supported_crops,
+                cotton_assets=cotton_assets,
+                feat_norm=feat_norm,
+                registered_crop=registered_crop,
+                is_te=is_te,
+                force_cotton_requested=force_cotton,
+                p_cotton=p_cotton,
+                pv_cos=pv_cos_val,
+            )
+        if pv_cos_val < pv_min_cos:
+            pv_feature_ood = True
 
     num_cls = max(len(probs), 2)
     norm_entropy = float(-np.sum(probs * np.log(np.clip(probs, 1e-12, 1.0))) / math.log(num_cls))
@@ -762,7 +1121,7 @@ def diagnose_leaf_vit(
     high_conf_thr = float(meta.get("high_confidence_threshold", HIGH_CONFIDENCE_THRESHOLD))
     ood_energy_thr = meta.get("ood_energy_threshold")
 
-    ood_rejected = bool(is_invalid_cls)
+    ood_rejected = bool(is_invalid_cls or pv_feature_ood)
     if best_prob < ood_msp_thr:
         ood_rejected = True
     if ood_energy_thr is not None and energy_score > float(ood_energy_thr):
@@ -863,11 +1222,20 @@ def diagnose_leaf_vit(
 
     uncertainty_reasons: List[str] = []
     if ood_rejected:
-        uncertainty_reasons.append(
-            f"Peak probability ({best_prob*100:.1f}%) is below the out-of-distribution cutoff ({ood_msp_thr*100:.0f}%), suggesting an unfamiliar crop/plant part (e.g. Cotton, Rice, or non-leaf object)."
-            if not is_te else
-            f"గరిష్ట సంభావ్యత ({best_prob*100:.1f}%) OOD పరిమితి ({ood_msp_thr*100:.0f}%) కంటే తక్కువగా ఉంది — ఇది శిక్షణ పొందిన పంట లేదా ఆకు నమూనా కాకపోవచ్చు."
-        )
+        if pv_feature_ood and best_prob >= ood_msp_thr:
+            pv_min = float((cotton_assets or {}).get("meta", {}).get("pv_min_cos_threshold", 0.68))
+            pv_sim = float(pv_cos_val or 0.0)
+            uncertainty_reasons.append(
+                f"Image feature similarity ({pv_sim:.2f}) is below validated leaf clusters ({pv_min:.2f}), suggesting an unfamiliar crop, non-leaf part (e.g., cotton boll/stem), or unsupported pattern."
+                if not is_te else
+                f"చిత్రం ఫీచర్ సారూప్యత ({pv_sim:.2f}) శిక్షణ ఆకు సమూహాల పరిమితి ({pv_min:.2f}) కంటే తక్కువగా ఉంది — ఇది తెలియని పంట లేదా ఆకు కాని భాగం కావచ్చు."
+            )
+        else:
+            uncertainty_reasons.append(
+                f"Peak probability ({best_prob*100:.1f}%) is below the out-of-distribution cutoff ({ood_msp_thr*100:.0f}%), suggesting an unfamiliar crop/plant part (e.g. Rice, Chilli, or non-leaf object)."
+                if not is_te else
+                f"గరిష్ట సంభావ్యత ({best_prob*100:.1f}%) OOD పరిమితి ({ood_msp_thr*100:.0f}%) కంటే తక్కువగా ఉంది — ఇది శిక్షణ పొందిన పంట లేదా ఆకు నమూనా కాకపోవచ్చు."
+            )
     elif is_low_conf:
         uncertainty_reasons.append(
             f"Model probability ({best_prob*100:.1f}%) is below the diagnostic threshold ({low_conf_thr*100:.0f}%)."

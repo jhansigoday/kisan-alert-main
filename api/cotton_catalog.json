@@ -1,0 +1,211 @@
+{
+  "0": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Alternaria Leaf Spot", "te": "పత్తి — ఆల్టర్నేరియా ఆకు మచ్చ తెగులు" },
+    "severity": { "en": "Moderate", "te": "మధ్యస్థం" },
+    "is_healthy": false,
+    "treatment_source": "Cotton Leaf Disease (Project-AgML / Mendeley raw dataset; local CIB&RC chemical label verification via RSK required)",
+    "symptoms": {
+      "en": "Small, circular to irregular brown leaf spots with concentric rings and purple margins that dry and drop prematurely.",
+      "te": "పత్తి ఆకులపై వలయాకారపు గోధుమ రంగు మచ్చలు ఏర్పడి అంచులు ఊదా రంగులో ఉండి ఆకులు ఎండి రాలిపోతాయి."
+    },
+    "causes": {
+      "en": "Fungus Alternaria macrospora (or Alternaria alternata), surviving in infected crop debris and favored by warm humid weather.",
+      "te": "ఆల్టర్నేరియా మాక్రోస్పోరా అనే శిలీంధ్రం; పాత పంట వ్యర్థాలలో జీవించి వెచ్చని తేమ వాతావరణంలో వ్యాపిస్తుంది."
+    },
+    "favorable_conditions": {
+      "en": "High humidity, intermittent rain, dew on leaves, and potassium/nutrient stress during boll development.",
+      "te": "అధిక తేమ, అడపాదడపా వర్షాలు, ఆకులపై మంచు మరియు పొటాషియం పోషక లోపం ఉన్నప్పుడు ఎక్కువగా వస్తుంది."
+    },
+    "immediate_actions": {
+      "en": "Remove severely blighted lower leaves where feasible, avoid overhead irrigation, and check soil potassium levels.",
+      "te": "తీవ్రంగా దెబ్బతిన్న దిగువ ఆకులను తొలగించండి, పైనుండి నీటి తడులు ఆపండి మరియు పొటాష్ పోషకాలను పరిశీలించండి."
+    },
+    "treatment": {
+      "en": "Maintain balanced potash/nitrogen nutrition, clear crop residues after harvest, and seek local RSK guidance if leaf drop accelerates.",
+      "te": "సమతుల్య పొటాష్ మరియు నత్రజని ఎరువులు వేయండి, పంట తర్వాత అవశేషాలను శుభ్రం చేసి RSK సలహా తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Neem seed kernel or Pseudomonas fluorescens bio-spray after consulting local extension guidance, plus field sanitation.",
+      "te": "వ్యవసాయ అధికారి సూచనతో సూడోమోనాస్ ఫ్లోరోసెన్స్ లేదా వేప గింజల కషాయం వాడండి మరియు పొలాన్ని శుభ్రంగా ఉంచండి."
+    },
+    "chemical_solution": {
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before spraying any fungicide.",
+      "te": "ఈ తెగులుకు భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు ఖచ్చితమైన మోతాదు డేటా ఇక్కడ ధృవీకరించబడలేదు. పిచికారీ ముందు మీ సమీప RSK / వ్యవసాయ అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Rotate cotton with non-host crops, treat certified seeds cleanly, and ensure proper row spacing for airflow.",
+      "te": "పత్తిని ఇతర పంటలతో మార్పిడి చేయండి, శుభ్రమైన విత్తనాలు వాడండి మరియు గాలి ప్రసరణకు సరైన ఎడం పాటించండి."
+    },
+    "advisory_text": {
+      "en": "Alternaria leaf spot can cause premature defoliation if unchecked; improve crop nutrition and verify any spray with your local RSK officer.",
+      "te": "ఆల్టర్నేరియా ఆకు మచ్చలు ఎక్కువైతే ఆకులు ముందుగానే రాలిపోతాయి; పోషక యాజమాన్యం సరిచేసి RSK సలహా తీసుకోండి."
+    }
+  },
+  "1": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Bacterial Blight (Angular Leaf Spot)", "te": "పత్తి — బాక్టీరియల్ ఆకు మచ్చ తెగులు (కోణీయ మచ్చ)" },
+    "severity": { "en": "High", "te": "అధికం" },
+    "is_healthy": false,
+    "treatment_source": "Cotton Leaf Disease (Project-AgML / Mendeley raw dataset; local CIB&RC chemical label verification via RSK required)",
+    "symptoms": {
+      "en": "Water-soaked angular spots bounded by leaf veins that turn dark brown to black (black-arm on stems/petioles when severe).",
+      "te": "ఆకు ఈనెల మధ్య నీటి తడి లాంటి కోణీయ మచ్చలు ఏర్పడి ముదురు గోధుమ లేదా నలుపు రంగులోకి మారుతాయి."
+    },
+    "causes": {
+      "en": "Bacterium Xanthomonas citri pv. malvacearum, spread by contaminated seed, wind-driven rain splash, and crop debris.",
+      "te": "క్సాంథోమోనాస్ సిట్రై బ్యాక్టీరియా; కలుషిత విత్తనాలు, గాలితో కూడిన వర్షపు చినుకులు మరియు పంట వ్యర్థాల ద్వారా వ్యాపిస్తుంది."
+    },
+    "favorable_conditions": {
+      "en": "Warm temperatures (28–35°C), driving rain/storms, high humidity, and dense foliage canopy.",
+      "te": "వెచ్చని వాతావరణం (28–35°C), గాలివాన చినుకులు, అధిక తేమ మరియు దట్టమైన పత్తి మొక్కల సాంద్రత."
+    },
+    "immediate_actions": {
+      "en": "Do not work inside wet cotton fields (spreads bacteria on clothes/tools), drain standing water, and inspect stems and bolls for black-arm lesions.",
+      "te": "తడి పత్తి పొలంలో పనులు చేయవద్దు (బ్యాక్టీరియా త్వరగా వ్యాపిస్తుంది), నిలిచిన నీటిని తీసివేసి కాండం మరియు కాయలపై మచ్చలు గమనించండి."
+    },
+    "treatment": {
+      "en": "Remove and destroy severely infected plant residues cleanly after harvest, avoid excessive nitrogen, and consult RSK before bactericide/copper applications.",
+      "te": "తీవ్రంగా సోకిన మొక్క భాగాలను జాగ్రత్తగా తొలగించండి, అధిక యూరియా వేయవద్దు మరియు RSK అధికారి సూచనతో చర్యలు తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Acid-delinted certified seed treatment and foliar Pseudomonas fluorescens sprays per local ANGRAU/ICAR-CICR extension advice.",
+      "te": "శుద్ధి చేసిన ధృవీకృత విత్తనాలు మరియు స్థానిక ANGRAU / RSK సూచన మేరకు సూడోమోనాస్ ఫ్లోరోసెన్స్ వాడండి."
+    },
+    "chemical_solution": {
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before applying any copper/bactericide spray.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు మోతాదు ఇక్కడ ధృవీకరించబడలేదు. ఏదైనా మందు వాడే ముందు మీ సమీప RSK / వ్యవసాయ అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Use resistant/tolerant Bt or upland cotton hybrids, acid-delinted certified seed, and at least 2-year rotation away from cotton.",
+      "te": "తెగులు తట్టుకునే పత్తి రకాలు మరియు ఆమ్లంతో శుద్ధి చేసిన విత్తనాలను వాడి కనీసం 2 సంవత్సరాల పంట మార్పిడి చేయండి."
+    },
+    "advisory_text": {
+      "en": "Bacterial blight spreads quickly via rain splash and field contact; avoid entering wet rows and verify approved management with your RSK officer.",
+      "te": "బాక్టీరియల్ మచ్చ తెగులు వర్షపు చినుకులతో వేగంగా వ్యాపిస్తుంది; తడి పొలంలో తిరగకుండా RSK అధికారి సలహా తీసుకోండి."
+    }
+  },
+  "2": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Fusarium Wilt", "te": "పత్తి — ఫ్యూజేరియం వడలు తెగులు" },
+    "severity": { "en": "High", "te": "అధికం" },
+    "is_healthy": false,
+    "treatment_source": "Cotton Leaf Disease (Project-AgML / Mendeley raw dataset; local CIB&RC chemical label verification via RSK required)",
+    "symptoms": {
+      "en": "Yellowing and browning along leaf margins progressing inward with sudden wilting and dark vascular discoloration inside cut stems.",
+      "te": "ఆకుల అంచుల నుండి పసుపు మరియు గోధుమ రంగు మారి మొక్క అకస్మాత్తుగా వడలిపోతుంది; కాండం కోస్తే లోపల నల్లని చారలు కనిపిస్తాయి."
+    },
+    "causes": {
+      "en": "Soil-borne fungus Fusarium oxysporum f. sp. vasinfectum, often interacting with root-knot nematodes.",
+      "te": "నేల ద్వారా వ్యాపించే ఫ్యూజేరియం ఆక్సిస్పోరం శిలీంధ్రం; వేరు పురుగుల (నిమాటోడ్స్) వల్ల మరింత తీవ్రమవుతుంది."
+    },
+    "favorable_conditions": {
+      "en": "Warm soil, acidic/sandy patches, root-knot nematode damage, and continuous cotton monocropping.",
+      "te": "వెచ్చని నేల, వేరు పురుగుల నష్టం మరియు ప్రతి ఏటా అదే పొలంలో పత్తి సాగు చేయడం."
+    },
+    "immediate_actions": {
+      "en": "Uproot and destroy wilted plants safely away from irrigation channels so fungal spores do not wash across the field.",
+      "te": "వడలిన మొక్కలను వేర్లతో తీసి నీటి కాలువలకు దూరంగా నాశనం చేయండి, తద్వారా బీజాంశాలు పొలమంతా వ్యాపించకుండా ఉంటాయి."
+    },
+    "treatment": {
+      "en": "Avoid waterlogging, spot-drench or apply bio-control only on RSK soil diagnosis, and plan non-host rotation next season.",
+      "te": "నీరు నిలవకుండా చూడండి, RSK అధికారి నిర్ధారణ తర్వాత మాత్రమే నేల సంరక్షణ చర్యలు తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Enrich soil with Trichoderma viride-fortified farmyard manure and neem cake per local agricultural extension guidance.",
+      "te": "స్థానిక వ్యవసాయ అధికారి సూచనతో ట్రైకోడెర్మా విరిడి కలిపిన పశువుల ఎరువు మరియు వేప పిండిని నేలలో వేయండి."
+    },
+    "chemical_solution": {
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled. Soil-borne wilt requires RSK officer diagnosis before any soil drench.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు మోతాదు ఇక్కడ ధృవీకరించబడలేదు. నేల ద్వారా వచ్చే వడలు తెగులుకు RSK అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Grow Fusarium-resistant cotton varieties, manage nematodes, and rotate with cereals or pulses.",
+      "te": "వడలు తట్టుకునే పత్తి రకాలను ఎంచుకుని, అపరాలు లేదా తృణధాన్యాలతో పంట మార్పిడి చేయండి."
+    },
+    "advisory_text": {
+      "en": "Fusarium wilt lives in soil for years; isolate affected patches, check stem vascular browning with RSK, and rotate crops.",
+      "te": "ఫ్యూజేరియం వడలు నేలలో చాలా కాలం ఉంటుంది; సోకిన మొక్కలను వేరు చేసి RSK అధికారితో నిర్ధారించుకోండి."
+    }
+  },
+  "3": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Healthy Leaf", "te": "ఆరోగ్యకరమైన పత్తి ఆకు" },
+    "severity": { "en": "Low", "te": "తక్కువ" },
+    "is_healthy": true,
+    "treatment_source": "Cotton Leaf Disease (Project-AgML / Mendeley raw dataset)",
+    "symptoms": {
+      "en": "Uniform green lobed cotton leaf blades with intact veins and no angular water-soaked lesions, concentric rings, or marginal wilt.",
+      "te": "పత్తి ఆకులు ఏ విధమైన మచ్చలు, వడలిపోవడం లేదా ఈనెల రంగు మార్పు లేకుండా ఆరోగ్యంగా ఆకుపచ్చగా ఉన్నాయి."
+    },
+    "causes": {
+      "en": "Balanced fertilization, good drainage, and effective early sucking-pest hygiene.",
+      "te": "సమతుల్య ఎరువులు, సరైన నీటి పారుదల మరియు మంచి పొలం పరిశుభ్రత."
+    },
+    "favorable_conditions": {
+      "en": "Well-drained black or loamy soils, timely irrigation without waterlogging, and moderate humidity.",
+      "te": "నీరు నిలవని నల్ల రేగడి లేదా లోమీ నేలలు మరియు సమయానికి నీటి తడులు."
+    },
+    "immediate_actions": {
+      "en": "No disease spray required. Continue weekly scouting of lower leaves and square/boll stages.",
+      "te": "ప్రస్తుతం ఎలాంటి మందు పిచికారీ అవసరం లేదు. వారానికొకసారి పొలాన్ని పరిశీలిస్తూ ఉండండి."
+    },
+    "treatment": { "en": "No disease treatment required.", "te": "ఎటువంటి వ్యాధి చికిత్స అవసరం లేదు." },
+    "organic_solution": {
+      "en": "Maintain organic compost and install pheromone/sticky traps for early pest monitoring.",
+      "te": "సేంద్రీయ ఎరువులు మరియు పురుగుల పర్యవేక్షణకు జిగురు అట్టలు లేదా లింగాకర్షక బుట్టలు వాడండి."
+    },
+    "chemical_solution": { "en": "None required (leaf appears healthy).", "te": "ఏమీ అవసరం లేదు (ఆకు ఆరోగ్యంగా ఉంది)." },
+    "preventive_measures": {
+      "en": "Maintain weed-free bunds and avoid excessive urea top-dressing.",
+      "te": "గట్లపై కలుపు లేకుండా చూసుకోండి మరియు అధిక యూరియా వాడకాన్ని నివారించండి."
+    },
+    "advisory_text": {
+      "en": "Cotton leaf appears healthy. Keep scouting for sucking pests and rain-splash spots after showers.",
+      "te": "పత్తి ఆకు ఆరోగ్యంగా ఉంది. వర్షాల తర్వాత మచ్చలు లేదా రసం పీల్చే పురుగుల కోసం పొలాన్ని గమనిస్తూ ఉండండి."
+    }
+  },
+  "4": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Verticillium Wilt", "te": "పత్తి — వెర్టిసిలియం వడలు తెగులు" },
+    "severity": { "en": "High", "te": "అధికం" },
+    "is_healthy": false,
+    "treatment_source": "Cotton Leaf Disease (Project-AgML / Mendeley raw dataset; local CIB&RC chemical label verification via RSK required)",
+    "symptoms": {
+      "en": "Yellow mottling between leaf veins ('tiger-stripe' chlorosis) turning necrotic brown, leading to defoliation starting from lower leaves.",
+      "te": "ఆకు ఈనెల మధ్య పసుపు రంగు చారలు ఏర్పడి తరువాత గోధుమ రంగులోకి మారి కింది ఆకుల నుండి రాలిపోతాయి."
+    },
+    "causes": {
+      "en": "Soil-borne fungus Verticillium dahliae, colonizing water-conducting xylem vessels.",
+      "te": "నేలలో ఉండే వెర్టిసిలియం డాలియే అనే శిలీంధ్రం మొక్క నీటి నాళాలను అడ్డుకుంటుంది."
+    },
+    "favorable_conditions": {
+      "en": "Cooler night temperatures, excessive soil moisture/over-irrigation, and dense nitrogen-heavy growth.",
+      "te": "చల్లని రాత్రులు, పొలంలో అధిక తేమ మరియు ఎక్కువ నత్రజని ఎరువులు వాడటం."
+    },
+    "immediate_actions": {
+      "en": "Reduce excessive irrigation, avoid deep cultivation that cuts roots, and collect fallen infected leaves carefully.",
+      "te": "అధిక నీటి తడులు తగ్గించండి, వేర్లకు గాయం చేసే లోతైన అంతరకృషిని ఆపి రాలిన ఆకులను శుభ్రం చేయండి."
+    },
+    "treatment": {
+      "en": "Practice strict crop sanitation, switch to tolerant cultivars next cycle, and consult RSK for soil health management.",
+      "te": "తెగులు తట్టుకునే రకాలకు మారండి, పొలం పరిశుభ్రత పాటించి RSK అధికారి సలహా తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Summer deep ploughing, solarization, and Trichoderma / organic amendment per RSK advice.",
+      "te": "వేసవి లోతు దుక్కి, నేల సౌర శుద్ధి మరియు RSK సలహా మేరకు ట్రైకోడెర్మా వాడండి."
+    },
+    "chemical_solution": {
+      "en": "Verified Indian CIB&RC chemical label registration and local dosage are not bundled. No foliar chemical cures vascular wilt; consult your local RSK officer.",
+      "te": "ఈ వ్యాధికి భారతదేశ CIB&RC అనుమతి పొందిన రసాయన మందు మరియు మోతాదు ఇక్కడ ధృవీకరించబడలేదు. దీని కోసం సమీప RSK / వ్యవసాయ అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Rotate with grass/cereal crops (non-hosts) and manage weed hosts like Parthenium and Solanum.",
+      "te": "వరి, మొక్కజొన్న వంటి తృణధాన్యాలతో పంట మార్పిడి చేయండి మరియు కలుపు మొక్కలను నియంత్రించండి."
+    },
+    "advisory_text": {
+      "en": "Verticillium wilt affects vascular tissue and worsens with over-irrigation; consult RSK to confirm vascular discoloration and rotation plan.",
+      "te": "వెర్టిసిలియం వడలు అధిక తేమతో పెరుగుతుంది; కాండం పరిశీలన మరియు పంట మార్పిడి ప్రణాళిక కోసం RSK అధికారిని కలవండి."
+    }
+  }
+}

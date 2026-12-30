@@ -8,11 +8,19 @@
     {
       "src": "*",
       "use": "@vercel/static"
+    },
+    {
+      "src": "models/cnn_baseline/**",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
     {
       "src": "/api/(.*)",
+      "dest": "api/index.py"
+    },
+    {
+      "src": "/models/(.*)",
       "dest": "api/index.py"
     },
     {

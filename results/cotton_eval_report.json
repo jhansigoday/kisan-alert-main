@@ -1,0 +1,102 @@
+{
+  "dataset": "Project-AgML/cotton_leaf_disease_classification (raw, held-out 15% test split)",
+  "comparison_dataset": "BrandonFors/Plant-Diseases-PlantVillage-Dataset (held-out test subset)",
+  "seed": 42,
+  "cotton_split_sizes": {
+    "train": 805,
+    "val": 172,
+    "test": 172
+  },
+  "cotton_test_metrics": {
+    "total_samples": 172,
+    "accuracy": 0.9651,
+    "macro_precision": 0.9709,
+    "macro_recall": 0.9577,
+    "macro_f1": 0.9635,
+    "per_class": {
+      "Alternaria_Leaf": {
+        "support": 26,
+        "precision": 0.9583,
+        "recall": 0.8846,
+        "f1": 0.92
+      },
+      "Bacterial_Blight": {
+        "support": 27,
+        "precision": 1.0,
+        "recall": 0.9259,
+        "f1": 0.9615
+      },
+      "Fusarium_Wilt": {
+        "support": 48,
+        "precision": 0.9796,
+        "recall": 1.0,
+        "f1": 0.9897
+      },
+      "Healthy_Leaf": {
+        "support": 26,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "Verticillium_Wilt": {
+        "support": 45,
+        "precision": 0.9167,
+        "recall": 0.9778,
+        "f1": 0.9462
+      }
+    },
+    "confusion_matrix": [
+      [
+        23,
+        0,
+        0,
+        0,
+        3
+      ],
+      [
+        0,
+        25,
+        1,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        48,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        26,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        44
+      ]
+    ],
+    "ece_uncalibrated": 0.0807,
+    "ece_calibrated": 0.0807
+  },
+  "domain_routing_metrics": {
+    "cotton_test_detected_as_cotton_rate": 0.9767,
+    "plantvillage_test_false_cotton_rate": 0.0,
+    "cotton_min_cos_threshold": 0.8169,
+    "pv_min_cos_threshold": 0.6792,
+    "plantvillage_38class_sample_accuracy": 0.9889,
+    "plantvillage_sample_size": 90
+  },
+  "thresholds_calibrated_on_val": {
+    "cotton_val_acc": 0.9186,
+    "temperature": 1.0,
+    "cval_2nd_pct_cos": 0.8169,
+    "pvval_98th_pct_cotton_cos": 0.7255
+  }
+}

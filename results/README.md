@@ -7,6 +7,8 @@ Every generated artifact under `results/` is indexed below with its provenance s
 | `adaptive_vs_baseline.csv` | `evaluate_adaptive.py` | `python evaluate_adaptive.py` | 2026-12-16 | simulation | Expected-information-gain (EIG) adaptive keypad interview vs fixed-order baseline on **simulated perturbed farmer answers** at 0%, 10%, and 20% wrong-answer rates across multiple random seeds. |
 | `adaptive_eval_report.json` | `evaluate_adaptive.py` | `python evaluate_adaptive.py` | 2026-12-16 | simulation | Detailed JSON means, standard deviations, average question counts, and officer-referral rates for the simulated adaptive vs fixed-order comparison. |
 | `adaptive_eval_plot.png` | `evaluate_adaptive.py` | `python evaluate_adaptive.py` | 2026-12-16 | simulation | Plot of simulated top-1 accuracy and average questions asked across 0%/10%/20% noise rates. |
+| `cotton_eval_report.json` | `train_cotton.py` | `python train_cotton.py` | 2026-12-30 | real held-out test | Held-out test metrics on SHA-256 deduplicated `Project-AgML/cotton_leaf_disease_classification` (`test=172`, `accuracy=0.9651`, `macro_f1=0.9635`; `Bacterial_Blight` `f1=0.9615`) and Cotton-vs-PlantVillage domain router evaluation (`90` PV test + `172` Cotton test, `cotton_detected=0.9767`, `pv_false_cotton=0.0`). |
+| `cotton_confusion_matrix.png` | `train_cotton.py` | `python train_cotton.py` | 2026-12-30 | real held-out test | Confusion matrix on the 172 held-out deduplicated Cotton leaf test images across all 5 classes. |
 
 ## Pending Result Files (Run Locally When Datasets Are Added)
 

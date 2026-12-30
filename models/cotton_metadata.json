@@ -1,0 +1,22 @@
+{
+  "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Temperature Scaled)",
+  "dataset": "Project-AgML/cotton_leaf_disease_classification (raw)",
+  "license": "cc-by-nc-4.0",
+  "classes": [
+    "Alternaria_Leaf",
+    "Bacterial_Blight",
+    "Fusarium_Wilt",
+    "Healthy_Leaf",
+    "Verticillium_Wilt"
+  ],
+  "num_classes": 5,
+  "l2_reg": 0.0001,
+  "temperature": 1.0,
+  "domain_prob_threshold": 0.5,
+  "cotton_min_cos_threshold": 0.8169,
+  "pv_min_cos_threshold": 0.6792,
+  "cotton_low_conf_threshold": 0.55,
+  "cotton_high_conf_threshold": 0.8,
+  "cotton_margin_threshold": 0.12,
+  "head_file": "models/cotton_head.npz"
+}

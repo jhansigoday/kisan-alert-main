@@ -25,6 +25,7 @@ api/farmer_profiles.json
 *.db-journal
 *.db-wal
 *.db-shm
+datasets/
 
 # OS-specific files
 Thumbs.db

@@ -5105,17 +5105,21 @@ async function runLocalDiseaseDiagnosis(imageFile) {
     throw new Error(isTe ? "TensorFlow.js లోడ్ కాలేదు. ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేయండి." : "TensorFlow.js runtime is not loaded.");
   }
 
-  // Strictly load local offline CNN baseline (no remote unverified GitHub fallback)
-  const cnnWeightSource = "local offline weights";
+  // Strictly load local/API CNN baseline (no remote unverified GitHub fallback)
+  const cnnWeightSource = "local/API offline weights";
   if (!localDiseaseModel) {
     try {
-      localDiseaseModel = await tf.loadLayersModel(`${BACKEND_URL}/models/cnn_baseline/model.json`);
-    } catch (localErr) {
-      throw new Error(
-        isTe
-          ? "లోకల్ CNN మోడల్ ఫైల్స్ (models/cnn_baseline/model.json) లోడ్ కాలేదు."
-          : "Local CNN baseline weights (models/cnn_baseline/model.json) failed to load."
-      );
+      localDiseaseModel = await tf.loadLayersModel(`${BACKEND_URL}/api/models/cnn_baseline/model.json`);
+    } catch (apiErr) {
+      try {
+        localDiseaseModel = await tf.loadLayersModel(`${BACKEND_URL}/models/cnn_baseline/model.json`);
+      } catch (localErr) {
+        throw new Error(
+          isTe
+            ? `లోకల్ CNN మోడల్ ఫైల్స్ లోడ్ కాలేదు (${localErr.message || "404"}). దయచేసి ViT (ONNX) మోడల్‌ను ఉపయోగించండి.`
+            : `Local CNN baseline weights (models/cnn_baseline/model.json) failed to load (${localErr.message || "network error"}). Please switch to ViT (ONNX) or check server static files.`
+        );
+      }
     }
   }
 
@@ -5244,6 +5248,34 @@ async function runLocalDiseaseDiagnosis(imageFile) {
   const predictedCropName = entry.crop.en;
   const targetSel = document.getElementById("doctorTargetCrop");
   const targetMode = targetSel ? targetSel.value : "auto";
+  const requestedCrop = targetMode === "profile" ? registeredCrop : (targetMode === "auto" ? "" : targetMode);
+  if (requestedCrop && requestedCrop.toLowerCase().includes("cotton")) {
+    return {
+      model_ready: true,
+      diagnosis_state: "unsupported_crop",
+      crop_name: null,
+      disease_label: null,
+      confidence: null,
+      image_quality: { width: imgW, height: imgH },
+      supported_crops: supportedCrops.filter(c => c.crop !== "Cotton"),
+      top_predictions: [],
+      ood_rejected: true,
+      consult_officer: true,
+      diagnosis_message: isTe
+        ? "CNN బేస్‌లైన్ (PlantVillage 38-class) పత్తి (Cotton) పంటకు మద్దతు ఇవ్వదు. పత్తి వ్యాధుల నిర్ధారణకు దయచేసి పైన 'ViT (ONNX + Sensitivity Map)' మోడల్‌కు మారండి."
+        : "CNN Baseline (PlantVillage 38-class) does NOT support Cotton. Please switch to 'ViT (ONNX + Sensitivity Map)' above for trained Cotton disease diagnosis (including Bacterial Blight).",
+      uncertainty_reasons: [isTe ? "CNN బేస్‌లైన్‌లో పత్తి తరగతులు లేవు." : "CNN Baseline has no Cotton classes."],
+      symptoms: "—", causes: "—", favorable_conditions: "—", immediate_actions: "—",
+      treatment: "—", organic_solution: "—", chemical_solution: "—", preventive_measures: "—",
+      advisory_text: isTe ? "పత్తి రోగ నిర్ధారణ కోసం ViT (ONNX) మోడల్ ఎంచుకోండి." : "Select ViT (ONNX) for trained Cotton disease diagnosis.",
+      model_used: `CNN Baseline (Browser TF.js MobileNetV2 — PlantVillage 38-class only)`,
+      analyzed_image_url: analyzedDataUrl,
+      attention_map_url: null,
+      attention_map_available: false,
+      explanation_method: "none",
+      explanation_note: ""
+    };
+  }
   const modelSupportedCrops = [
     "apple", "blueberry", "cherry", "corn", "grape", "orange",
     "peach", "pepper", "potato", "raspberry", "soybean", "squash",
@@ -5410,11 +5442,11 @@ async function refreshVitAvailabilityBanner() {
     const status = await res.json();
 
     const onnxPath = status.onnx_path || "models/vit_plant_disease.onnx";
-    const cropsCount = Array.isArray(status.supported_crops) ? status.supported_crops.length : 14;
+    const cropsCount = Array.isArray(status.supported_crops) ? status.supported_crops.length : 15;
     if (statusNoteEl) {
       statusNoteEl.textContent = isTe
-        ? `ప్రస్తుత మోడల్ (${status.architecture || "PlantVillage 38-class"}): ${cropsCount} PlantVillage పంటలకు శిక్షణ పొందింది. పత్తి, వరి, గోధుమ, వేరుశనగ మరియు మిరప ఆకు ముడత ఇందులో లేవు.`
-        : `Active model (${status.architecture || "PlantVillage 38-class"}) covers ${cropsCount} PlantVillage crops (Tomato, Potato, Corn/Maize, Bell Pepper, Apple, Grape, etc.). Cotton, Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in this trained label set.`;
+        ? `ViT మోడల్ (${cropsCount} పంటలు): పత్తి (Cotton — 5 రకాలు) + 14 PlantVillage పంటలకు శిక్షణ పొందింది. వరి, గోధుమ, వేరుశనగ మరియు మిరప ఆకు ముడత ఇందులో లేవు.`
+        : `ViT model covers ${cropsCount} supported crops: Cotton (Alternaria, Bacterial Blight, Fusarium Wilt, Verticillium Wilt, Healthy) + 14 PlantVillage crops. Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in these trained models.`;
     }
 
     if (!status.model_ready) {

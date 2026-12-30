@@ -22,3 +22,4 @@ api/farmer_profiles.json
 *.db
 *.sqlite
 *.sqlite3
+datasets/
