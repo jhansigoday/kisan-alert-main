@@ -3122,7 +3122,9 @@ def test_cotton_disease_diagnosis_domain_router_ood_and_cnn_static_routes(client
     # 4. Cotton branch prediction + Telugu translation + OOD rejection when Cotton embedding fails cosine gate
     cotton_head = np.load(Path(vit_inference.__file__).resolve().parent.parent / "models" / "cotton_head.npz")
     centroids = np.asarray(cotton_head["cotton_centroids"], dtype=np.float32)
-    bact_centroid = centroids[1] / np.linalg.norm(centroids[1])
+    bact_logits = centroids @ np.asarray(cotton_head["cotton_W"], dtype=np.float32) + np.asarray(cotton_head["cotton_b"], dtype=np.float32)
+    best_bact_proto = int(np.argmax(bact_logits[:, 1]))
+    bact_centroid = centroids[best_bact_proto] / np.linalg.norm(centroids[best_bact_proto])
 
     class FakeCottonSession:
         def get_inputs(self):

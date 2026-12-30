@@ -5590,8 +5590,10 @@ function renderDoctorDiagnosisReport(data, imageFile) {
   const iq = data.image_quality || {};
   const iqWarnings = isTe ? (iq.warnings_te || iq.warnings || []) : (iq.warnings || []);
   const iqDims = (iq.width && iq.height) ? `${iq.width}×${iq.height} px${iq.format ? ` (${iq.format})` : ""}` : "";
-  const supportedListText = Array.isArray(data.supported_crops) && data.supported_crops.length
-    ? data.supported_crops.map(c => isTe ? c.crop_te : c.crop).join(", ")
+  const supportedList = Array.isArray(data.supported_crops) ? data.supported_crops : [];
+  const supportedCount = supportedList.length || 14;
+  const supportedListText = supportedList.length
+    ? supportedList.map(c => isTe ? c.crop_te : c.crop).join(", ")
     : "Apple, Blueberry, Cherry, Corn (Maize), Grape, Orange, Peach, Bell Pepper, Potato, Raspberry, Soybean, Squash, Strawberry, Tomato";
 
   const visualTitle = data.explanation_method === "self_attention"
@@ -5679,7 +5681,7 @@ function renderDoctorDiagnosisReport(data, imageFile) {
       <strong style="color: var(--text-main); font-size: 13px;"><i class="fa-solid fa-triangle-exclamation"></i> ${isTe ? "అనిశ్చితి కారణం & మద్దతు ఉన్న పంటలు" : "Why Identification Was Not Confirmed & Model Scope"}</strong>
       <p style="margin: 6px 0 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5;">
         ${isTe ? "రసాయన లేదా చికిత్స సిఫార్సులు ఖచ్చితమైన నిర్ధారణ లేకుండా చూపబడవు." : "Treatment prescriptions are withheld whenever identification is uncertain or out-of-distribution."}
-        <br/><strong>${isTe ? "మద్దతు ఉన్న 14 పంటలు:" : "Supported 14 PlantVillage crops:"}</strong> ${supportedListText}.
+        <br/><strong>${isTe ? `మద్దతు ఉన్న ${supportedCount} పంటలు (ఆకు చిత్రాలు):` : `Supported ${supportedCount} crops (leaf images):`}</strong> ${supportedListText}.
       </p>
       <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" onclick="document.getElementById('leafImageInput').click();" class="inline-action-btn-small" style="margin-top:0;">${isTe ? "మరో ఆకు ఫోటో ఎంచుకోండి" : "Upload Clearer Leaf Photo"}</button>

@@ -261,12 +261,15 @@ def _load_cotton_assets() -> Optional[dict]:
             c_meta = json.load(mf)
         with open(COTTON_CATALOG_PATH, "r", encoding="utf-8") as cf:
             c_cat = json.load(cf)
+        pv_global = np.asarray(npz["pv_global_centroid"], dtype=np.float32)
+        pv_protos = np.asarray(npz["pv_prototypes"], dtype=np.float32) if "pv_prototypes" in npz else pv_global[None, :]
         _cotton_assets_cache = {
             "cotton_W": np.asarray(npz["cotton_W"], dtype=np.float32),
             "cotton_b": np.asarray(npz["cotton_b"], dtype=np.float32),
             "cotton_T": float(np.asarray(npz["cotton_T"]).reshape(-1)[0]),
             "cotton_centroids": np.asarray(npz["cotton_centroids"], dtype=np.float32),
-            "pv_global_centroid": np.asarray(npz["pv_global_centroid"], dtype=np.float32),
+            "pv_global_centroid": pv_global,
+            "pv_prototypes": pv_protos,
             "domain_w": np.asarray(npz["domain_w"], dtype=np.float32),
             "domain_b": float(np.asarray(npz["domain_b"]).reshape(-1)[0]),
             "meta": c_meta,
@@ -1066,7 +1069,7 @@ def diagnose_leaf_vit(
         feat_norm = (feat_vec / float(np.linalg.norm(feat_vec))).astype(np.float32)
         z_dom = float(feat_norm @ cotton_assets["domain_w"] + cotton_assets["domain_b"])
         p_cotton = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z_dom))))
-        pv_cos_val = float(feat_norm @ cotton_assets["pv_global_centroid"])
+        pv_cos_val = float(np.max(feat_norm @ cotton_assets["pv_prototypes"].T))
         c_meta = cotton_assets["meta"]
         domain_thr = float(c_meta.get("domain_prob_threshold", 0.50))
         pv_min_cos = float(c_meta.get("pv_min_cos_threshold", 0.6792))

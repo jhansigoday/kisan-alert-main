@@ -207,5 +207,48 @@
       "en": "Verticillium wilt affects vascular tissue and worsens with over-irrigation; consult RSK to confirm vascular discoloration and rotation plan.",
       "te": "వెర్టిసిలియం వడలు అధిక తేమతో పెరుగుతుంది; కాండం పరిశీలన మరియు పంట మార్పిడి ప్రణాళిక కోసం RSK అధికారిని కలవండి."
     }
+  },
+  "5": {
+    "crop": { "en": "Cotton", "te": "పత్తి" },
+    "disease": { "en": "Cotton — Leaf Curl Virus (CLCuV)", "te": "పత్తి — ఆకు ముడత వైరస్ (లీఫ్ కర్ల్)" },
+    "severity": { "en": "High", "te": "అధికం" },
+    "is_healthy": false,
+    "treatment_source": "Cotton Leaf Disease Bangladesh Field Dataset (Project-AgML raw; local CIB&RC chemical label verification via RSK required)",
+    "symptoms": {
+      "en": "Upward or downward curling of leaves, vein thickening/swelling on the underside, and stunted cup-shaped terminal growth with small leaf-like enations.",
+      "te": "ఆకులు పైకి లేదా కిందికి ముడుచుకుపోవడం, ఆకు కింది ఈనెలు లావుగా ఉబ్బడం మరియు మొక్క పైభాగం గిడసబారిపోవడం."
+    },
+    "causes": {
+      "en": "Begomovirus (Cotton leaf curl virus) transmitted persistently by whitefly (Bemisia tabaci).",
+      "te": "తెల్లదోమ (బెమిసియా టబాసి) ద్వారా వ్యాపించే పత్తి ఆకు ముడత వైరస్ (బెగోమోవైరస్)."
+    },
+    "favorable_conditions": {
+      "en": "Warm, dry spells favoring rapid whitefly multiplication alongside nearby malvaceous weeds and volunteer cotton.",
+      "te": "వెచ్చని, పొడి వాతావరణం తెల్లదోమ వ్యాప్తిని పెంచుతుంది; పొలం చుట్టూ కలుపు మొక్కలు ఉండటం."
+    },
+    "immediate_actions": {
+      "en": "Uproot and destroy severely stunted early-infected plants to reduce inoculum, install yellow sticky traps to monitor whiteflies, and avoid excess nitrogen.",
+      "te": "వ్యాధి తీవ్రంగా ఉన్న ప్రారంభ దశ మొక్కలను పీకి నాశనం చేయండి, తెల్లదోమ పర్యవేక్షణకు పసుపు జిగురు అట్టలు పెట్టండి మరియు అధిక యూరియా వాడకాన్ని ఆపండి."
+    },
+    "treatment": {
+      "en": "There is no direct chemical cure for viral infection; focus strictly on controlling whitefly vectors and resistant hybrids with RSK guidance.",
+      "te": "వైరస్ సోకిన మొక్కలకు నేరుగా మందు లేదు; తెల్లదోమ నియంత్రణ మరియు తట్టుకునే రకాలపై RSK అధికారి సలహా తీసుకోండి."
+    },
+    "organic_solution": {
+      "en": "Neem-oil / azadirachtin foliar spray (per RSK concentration advice) and yellow sticky traps to suppress whitefly nymphs.",
+      "te": "తెల్లదోమ నియంత్రణ కోసం RSK సూచించిన మోతాదులో వేప నూనె పిచికారీ మరియు పసుపు జిగురు అట్టలు వాడండి."
+    },
+    "chemical_solution": {
+      "en": "Verified Indian CIB&RC vector-control insecticide label and local dosage are not bundled. Consult your local Rythu Seva Kendra (RSK) / Agricultural Officer before spraying.",
+      "te": "ఈ తెగులు వ్యాప్తి చేసే తెల్లదోమ నియంత్రణకు CIB&RC అనుమతి పొందిన మందు మరియు మోతాదు ఇక్కడ ధృవీకరించబడలేదు. పిచికారీ చేసే ముందు మీ సమీప RSK / వ్యవసాయ అధికారిని సంప్రదించండి."
+    },
+    "preventive_measures": {
+      "en": "Plant tolerant/resistant Bt cotton hybrids on time, maintain weed-free field bunds, and avoid sowing near okra/brinjal whitefly hosts.",
+      "te": "వ్యాధి తట్టుకునే పత్తి రకాలను సమయానికి విత్తండి, గట్లపై కలుపు లేకుండా చూసుకోండి మరియు బెండ/వంగ పొలాల పక్కన సాగు జాగ్రత్తగా చేయండి."
+    },
+    "advisory_text": {
+      "en": "Cotton leaf curl virus cannot be reversed chemically once established; immediate whitefly vector management and RSK field confirmation help protect remaining plants.",
+      "te": "పత్తి ఆకు ముడత వైరస్ సోకిన తర్వాత రసాయనాలతో నయం కాదు; మిగిలిన మొక్కల రక్షణకు తెల్లదోమ నియంత్రణ మరియు RSK అధికారి సలహా ముఖ్యం."
+    }
   }
 }

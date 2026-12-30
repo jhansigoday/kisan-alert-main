@@ -1,20 +1,25 @@
 {
-  "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Temperature Scaled)",
-  "dataset": "Project-AgML/cotton_leaf_disease_classification (raw)",
-  "license": "cc-by-nc-4.0",
+  "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Multi-Domain Cotton + Multi-Prototype OOD)",
+  "datasets": [
+    "Project-AgML/cotton_leaf_disease_classification (raw)",
+    "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw: Bacterial Blight, Curl Virus, Healthy Leaf)",
+    "AiJared/Cotton-Plant-Disease-Detection (Bacterial Blight, Healthy leaf)"
+  ],
+  "license": "cc-by-nc-4.0 / open educational research datasets",
   "classes": [
     "Alternaria_Leaf",
     "Bacterial_Blight",
     "Fusarium_Wilt",
     "Healthy_Leaf",
-    "Verticillium_Wilt"
+    "Verticillium_Wilt",
+    "Curl_Virus"
   ],
-  "num_classes": 5,
+  "num_classes": 6,
   "l2_reg": 0.0001,
   "temperature": 1.0,
   "domain_prob_threshold": 0.5,
-  "cotton_min_cos_threshold": 0.8169,
-  "pv_min_cos_threshold": 0.6792,
+  "cotton_min_cos_threshold": 0.7577,
+  "pv_min_cos_threshold": 0.7422,
   "cotton_low_conf_threshold": 0.55,
   "cotton_high_conf_threshold": 0.8,
   "cotton_margin_threshold": 0.12,

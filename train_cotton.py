@@ -1,17 +1,22 @@
 """
-train_cotton.py — Train & evaluate a Cotton Leaf Disease Classifier + Crop-Domain/OOD Gate
+train_cotton.py — Multi-Domain Cotton Leaf Disease Classifier & OOD/Router Trainer
 on top of frozen DINOv2-Small embeddings (models/vit_plant_disease.onnx -> 768-d features).
 
-Datasets used (downloaded automatically via HuggingFace Datasets Server HTTP API):
-  1. Project-AgML/cotton_leaf_disease_classification (config='raw', split='train', 1,373 raw images):
-     Classes: Alternaria_Leaf, Bacterial_Blight, Fusarium_Wilt, Healthy_Leaf, Verticillium_Wilt
-     License: cc-by-nc-4.0 (Shamim Ripon et al., Mendeley Data)
-  2. BrandonFors/Plant-Diseases-PlantVillage-Dataset (split='test', sampled across classes):
-     Used to calibrate & evaluate Cotton vs. PlantVillage domain routing and OOD centroid thresholds.
+Combines 3 verified open-access labeled Cotton leaf datasets (studio + outdoor/field + web field):
+  1. Project-AgML/cotton_leaf_disease_classification (config='raw'):
+     Alternaria_Leaf, Bacterial_Blight, Fusarium_Wilt, Healthy_Leaf, Verticillium_Wilt
+  2. Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (config='raw'):
+     Bacterial Blight -> Bacterial_Blight, Healthy Leaf -> Healthy_Leaf, Curl Virus -> Curl_Virus
+  3. AiJared/Cotton-Plant-Disease-Detection (GitHub cotton-plant-disease-data):
+     Bacterial Blight -> Bacterial_Blight, Healthy leaf -> Healthy_Leaf
+  4. BrandonFors/Plant-Diseases-PlantVillage-Dataset (38-class held-out test sample):
+     Used to train and evaluate the Cotton-vs-PlantVillage domain router & OOD cutoffs.
 
 Leakage prevention:
-  - Exact image bytes SHA-256 deduplication BEFORE stratified 70/15/15 train/val/test split (seed=42).
-  - Test split is held out from fitting, class-weighting, temperature scaling, and threshold selection.
+  - Global exact image bytes SHA-256 deduplication across ALL sources BEFORE stratified
+    70/15/15 train/val/test split grouped by (label, source) with fixed seed=42.
+  - Test split is completely held out from fitting, temperature scaling, prototype clustering,
+    and threshold calibration.
 
 Usage:
     python train_cotton.py
@@ -22,12 +27,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import math
 import os
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from io import BytesIO
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -51,12 +53,14 @@ ONNX_PATH = MODELS_DIR / "vit_plant_disease.onnx"
 META_PATH = MODELS_DIR / "vit_metadata.json"
 
 SEED = 42
+# Keep 0..4 indices backward-compatible with cotton_catalog.json and append 5=Curl_Virus
 COTTON_CLASSES = [
     "Alternaria_Leaf",
     "Bacterial_Blight",
     "Fusarium_Wilt",
     "Healthy_Leaf",
     "Verticillium_Wilt",
+    "Curl_Virus",
 ]
 
 HF_ROWS_URL = "https://datasets-server.huggingface.co/rows"
@@ -108,16 +112,18 @@ def _download_image_bytes(item: Tuple[int, str, int, Path]) -> Tuple[int, int, s
     raise RuntimeError(f"Failed downloading {url}")
 
 
-def download_cotton_raw() -> List[dict]:
+def download_agml_studio_cotton() -> List[dict]:
     cotton_dir = DATA_CACHE_DIR / "cotton_raw"
     manifest_cache = cotton_dir / "_raw_index.json"
     if manifest_cache.exists():
         rows = json.loads(manifest_cache.read_text(encoding="utf-8"))
         if len(rows) >= 1000 and all(os.path.exists(r["path"]) for r in rows[:10]):
-            logger.info("Using cached %d raw cotton images from %s", len(rows), cotton_dir)
+            for r in rows:
+                r["source"] = "agml_studio"
+            logger.info("Using cached %d AgML studio cotton images.", len(rows))
             return rows
 
-    logger.info("Downloading raw cotton dataset from HuggingFace (Project-AgML/cotton_leaf_disease_classification)...")
+    logger.info("Downloading AgML studio cotton dataset (Project-AgML/cotton_leaf_disease_classification)...")
     jobs = []
     offset = 0
     while True:
@@ -127,8 +133,7 @@ def download_cotton_raw() -> List[dict]:
             break
         for row_wrap in batch:
             r = row_wrap.get("row") or {}
-            img_info = r.get("image") or {}
-            url = img_info.get("src")
+            url = (r.get("image") or {}).get("src")
             lbl = int(r.get("label"))
             r_idx = int(row_wrap.get("row_idx", offset))
             if url:
@@ -137,46 +142,151 @@ def download_cotton_raw() -> List[dict]:
             break
         offset += 100
 
-    logger.info("Fetching %d cotton image files concurrently...", len(jobs))
     results = []
-    seen_sha = set()
-    dup_count = 0
     with ThreadPoolExecutor(max_workers=12) as pool:
-        futs = [pool.submit(_download_image_bytes, j) for j in jobs]
-        for fut in as_completed(futs):
+        for fut in as_completed([pool.submit(_download_image_bytes, j) for j in jobs]):
             idx, lbl, p, sha = fut.result()
-            if sha in seen_sha:
-                dup_count += 1
-                continue
-            seen_sha.add(sha)
-            results.append({"id": idx, "label": lbl, "label_name": COTTON_CLASSES[lbl], "path": p, "sha256": sha})
+            results.append({"id": idx, "label": lbl, "label_name": COTTON_CLASSES[lbl], "path": p, "sha256": sha, "source": "agml_studio"})
 
     results.sort(key=lambda x: x["id"])
     cotton_dir.mkdir(parents=True, exist_ok=True)
     manifest_cache.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    logger.info("Cotton raw images ready: %d unique (%d exact SHA-256 duplicates removed).", len(results), dup_count)
     return results
 
 
-def download_plantvillage_test_sample(max_samples: int = 450) -> List[dict]:
-    pv_dir = DATA_CACHE_DIR / "pv_test_sample"
+def download_agml_bangladesh_field_cotton() -> List[dict]:
+    """Download field-photographed Bacterial Blight, Curl Virus, and Healthy Leaf from AgML Bangladesh-2."""
+    bd_dir = DATA_CACHE_DIR / "cotton_bangladesh_field"
+    manifest_cache = bd_dir / "_bd_index.json"
+    if manifest_cache.exists():
+        rows = json.loads(manifest_cache.read_text(encoding="utf-8"))
+        if len(rows) >= 850 and all(os.path.exists(r["path"]) for r in rows[:10]):
+            logger.info("Using cached %d AgML Bangladesh field cotton images.", len(rows))
+            return rows
+
+    # Bangladesh-2 label indices: 0=Bacterial Blight, 1=Curl Virus, 2=Healthy Leaf
+    lbl_map = {0: 1, 1: 5, 2: 3}
+    logger.info("Scanning & downloading Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw)...")
+    jobs = []
+    offset = 0
+    while True:
+        page = _fetch_hf_page("Project-AgML/cotton_leaf_disease_classification_bangladesh_2", "raw", "train", offset, 100)
+        batch = page.get("rows") or []
+        if not batch:
+            break
+        for row_wrap in batch:
+            r = row_wrap.get("row") or {}
+            src_lbl = int(r.get("label"))
+            if src_lbl not in lbl_map:
+                continue
+            target_lbl = lbl_map[src_lbl]
+            url = (r.get("image") or {}).get("src")
+            r_idx = int(row_wrap.get("row_idx", offset))
+            if url:
+                jobs.append((r_idx, url, target_lbl, bd_dir / COTTON_CLASSES[target_lbl]))
+        if len(batch) < 100:
+            break
+        offset += 100
+
+    logger.info("Fetching %d Bangladesh field cotton images concurrently...", len(jobs))
+    results = []
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for fut in as_completed([pool.submit(_download_image_bytes, j) for j in jobs]):
+            idx, lbl, p, sha = fut.result()
+            results.append({
+                "id": 100000 + idx,
+                "label": lbl,
+                "label_name": COTTON_CLASSES[lbl],
+                "path": p,
+                "sha256": sha,
+                "source": "agml_bangladesh_field",
+            })
+    results.sort(key=lambda x: x["id"])
+    bd_dir.mkdir(parents=True, exist_ok=True)
+    manifest_cache.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
+def download_aijared_web_field_cotton() -> List[dict]:
+    """Download web/field Cotton Bacterial Blight & Healthy leaf images from AiJared repo."""
+    web_dir = DATA_CACHE_DIR / "cotton_web_field"
+    manifest_cache = web_dir / "_web_index.json"
+    if manifest_cache.exists():
+        rows = json.loads(manifest_cache.read_text(encoding="utf-8"))
+        if len(rows) >= 70 and all(os.path.exists(r["path"]) for r in rows[:10]):
+            logger.info("Using cached %d web/field cotton images.", len(rows))
+            return rows
+
+    logger.info("Downloading web/field Cotton images from AiJared/Cotton-Plant-Disease-Detection...")
+    jobs = []
+    src_folders = [("Bacterial Blight", 1), ("Healthy leaf", 3)]
+    seq = 0
+    for folder, target_lbl in src_folders:
+        resp = requests.get(
+            f"https://api.github.com/repos/AiJared/Cotton-Plant-Disease-Detection/contents/cotton-plant-disease-data/{folder}",
+            timeout=20,
+        )
+        resp.raise_for_status()
+        for item in resp.json():
+            if item.get("download_url"):
+                jobs.append((seq, item["download_url"], target_lbl, web_dir / COTTON_CLASSES[target_lbl]))
+                seq += 1
+
+    results = []
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        for fut in as_completed([pool.submit(_download_image_bytes, j) for j in jobs]):
+            idx, lbl, p, sha = fut.result()
+            results.append({
+                "id": 200000 + idx,
+                "label": lbl,
+                "label_name": COTTON_CLASSES[lbl],
+                "path": p,
+                "sha256": sha,
+                "source": "web_field_aijared",
+            })
+    results.sort(key=lambda x: x["id"])
+    web_dir.mkdir(parents=True, exist_ok=True)
+    manifest_cache.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
+def download_all_cotton_deduplicated() -> Tuple[List[dict], int]:
+    all_raw = (
+        download_agml_studio_cotton()
+        + download_agml_bangladesh_field_cotton()
+        + download_aijared_web_field_cotton()
+    )
+    unique = []
+    seen_sha = set()
+    dup_count = 0
+    for row in all_raw:
+        sha = row["sha256"]
+        if sha in seen_sha:
+            dup_count += 1
+            continue
+        seen_sha.add(sha)
+        unique.append(row)
+    logger.info("Combined Cotton pool: %d unique images across 3 sources (%d global SHA-256 duplicates removed).", len(unique), dup_count)
+    return unique, dup_count
+
+
+def download_plantvillage_test_sample(max_samples: int = 900) -> List[dict]:
+    pv_dir = DATA_CACHE_DIR / "pv_test_sample_900"
     manifest_cache = pv_dir / "_pv_index.json"
     if manifest_cache.exists():
         rows = json.loads(manifest_cache.read_text(encoding="utf-8"))
-        if len(rows) >= 300 and all(os.path.exists(r["path"]) for r in rows[:10]):
+        if len(rows) >= 750 and all(os.path.exists(r["path"]) for r in rows[:10]):
             logger.info("Using cached %d PlantVillage test images from %s", len(rows), pv_dir)
             return rows
 
-    logger.info("Downloading balanced PlantVillage test sample from HuggingFace (BrandonFors/Plant-Diseases-PlantVillage-Dataset)...")
+    logger.info("Downloading 900 balanced PlantVillage images across 38 classes (BrandonFors/Plant-Diseases-PlantVillage-Dataset)...")
     jobs = []
-    # Sample evenly across the 10,849-row test split (sorted or striped)
-    step_offsets = list(range(0, 10800, 1200))
-    for off in step_offsets:
-        page = _fetch_hf_page("BrandonFors/Plant-Diseases-PlantVillage-Dataset", "default", "test", off, 60)
+    # 18 evenly spaced windows across the 10,849-row test split -> ~50 rows per window
+    for off in range(0, 10800, 600):
+        page = _fetch_hf_page("BrandonFors/Plant-Diseases-PlantVillage-Dataset", "default", "test", off, 50)
         for row_wrap in page.get("rows") or []:
             r = row_wrap.get("row") or {}
-            img_info = r.get("image") or {}
-            url = img_info.get("src")
+            url = (r.get("image") or {}).get("src")
             lbl = int(r.get("label"))
             r_idx = int(row_wrap.get("row_idx", off))
             if url:
@@ -189,8 +299,7 @@ def download_plantvillage_test_sample(max_samples: int = 450) -> List[dict]:
     results = []
     seen_sha = set()
     with ThreadPoolExecutor(max_workers=12) as pool:
-        futs = [pool.submit(_download_image_bytes, j) for j in jobs]
-        for fut in as_completed(futs):
+        for fut in as_completed([pool.submit(_download_image_bytes, j) for j in jobs]):
             idx, lbl, p, sha = fut.result()
             if sha in seen_sha:
                 continue
@@ -245,20 +354,20 @@ def extract_dinov2_embeddings_and_logits(paths: List[str], batch_size: int = 32)
         feats_norm = feats / (np.linalg.norm(feats, axis=1, keepdims=True) + 1e-12)
         all_feats.append(feats_norm.astype(np.float32))
         all_logits.append(logits.astype(np.float32))
-        if (i // batch_size) % 10 == 0:
+        if (i // batch_size) % 15 == 0:
             logger.info("Extracted DINOv2 embeddings: %d / %d", min(i + batch_size, len(paths)), len(paths))
     return np.concatenate(all_feats, axis=0), np.concatenate(all_logits, axis=0)
 
 
-def stratified_split(items: List[dict], seed: int = SEED) -> Tuple[List[dict], List[dict], List[dict]]:
+def stratified_split_by_label_and_source(items: List[dict], seed: int = SEED) -> Tuple[List[dict], List[dict], List[dict]]:
     rng = np.random.default_rng(seed)
-    by_lbl: Dict[int, List[dict]] = {}
+    groups: Dict[Tuple[int, str], List[dict]] = {}
     for it in items:
-        by_lbl.setdefault(int(it["label"]), []).append(it)
+        groups.setdefault((int(it["label"]), str(it.get("source", "default"))), []).append(it)
 
     train, val, test = [], [], []
-    for lbl in sorted(by_lbl.keys()):
-        group = list(by_lbl[lbl])
+    for key in sorted(groups.keys()):
+        group = list(groups[key])
         perm = rng.permutation(len(group))
         shuffled = [group[i] for i in perm]
         n = len(shuffled)
@@ -274,6 +383,31 @@ def _softmax(z: np.ndarray) -> np.ndarray:
     s = z - np.max(z, axis=1, keepdims=True)
     e = np.exp(s)
     return e / np.sum(e, axis=1, keepdims=True)
+
+
+def spherical_kmeans(X: np.ndarray, k: int, seed: int = SEED, iters: int = 25) -> np.ndarray:
+    """Cluster L2-normalized vectors into k unit prototypes so multi-domain classes stay tight."""
+    n = X.shape[0]
+    if n <= k:
+        return X.copy()
+    rng = np.random.default_rng(seed)
+    # Deterministic k-means++ style init on cosine distance
+    chosen = [int(rng.integers(n))]
+    while len(chosen) < k:
+        sims = np.max(X @ X[chosen].T, axis=1)
+        dists = np.maximum(1.0 - sims, 1e-6)
+        probs = dists / np.sum(dists)
+        chosen.append(int(rng.choice(n, p=probs)))
+    centers = X[chosen].copy()
+    for _ in range(iters):
+        assign = np.argmax(X @ centers.T, axis=1)
+        new_centers = []
+        for j in range(k):
+            mask = assign == j
+            c = np.mean(X[mask], axis=0) if np.any(mask) else centers[j]
+            new_centers.append(c / (np.linalg.norm(c) + 1e-12))
+        centers = np.stack(new_centers, axis=0)
+    return centers.astype(np.float32)
 
 
 def fit_balanced_multinomial_logreg(X: np.ndarray, y: np.ndarray, num_classes: int, l2_reg: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -382,10 +516,10 @@ def main():
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    cotton_items = download_cotton_raw()
-    c_train, c_val, c_test = stratified_split(cotton_items, seed=SEED)
+    cotton_items, dup_removed = download_all_cotton_deduplicated()
+    c_train, c_val, c_test = stratified_split_by_label_and_source(cotton_items, seed=SEED)
 
-    pv_items = download_plantvillage_test_sample(max_samples=450)
+    pv_items = download_plantvillage_test_sample(max_samples=900)
     rng = np.random.default_rng(SEED)
     pv_perm = rng.permutation(len(pv_items))
     pv_shuffled = [pv_items[i] for i in pv_perm]
@@ -395,12 +529,12 @@ def main():
     pv_val = pv_shuffled[n_pv_tr : n_pv_tr + n_pv_val]
     pv_test = pv_shuffled[n_pv_tr + n_pv_val :]
 
-    logger.info("Extracting DINOv2 embeddings for Cotton train(%d)/val(%d)/test(%d)...", len(c_train), len(c_val), len(c_test))
+    logger.info("Extracting DINOv2 embeddings for multi-domain Cotton train(%d)/val(%d)/test(%d)...", len(c_train), len(c_val), len(c_test))
     X_ctr, _ = extract_dinov2_embeddings_and_logits([x["path"] for x in c_train])
     y_ctr = np.array([x["label"] for x in c_train], dtype=np.int64)
     X_cval, _ = extract_dinov2_embeddings_and_logits([x["path"] for x in c_val])
     y_cval = np.array([x["label"] for x in c_val], dtype=np.int64)
-    X_ctst, pv_logits_on_cotton_test = extract_dinov2_embeddings_and_logits([x["path"] for x in c_test])
+    X_ctst, _ = extract_dinov2_embeddings_and_logits([x["path"] for x in c_test])
     y_ctst = np.array([x["label"] for x in c_test], dtype=np.int64)
 
     logger.info("Extracting DINOv2 embeddings for PlantVillage train(%d)/val(%d)/test(%d)...", len(pv_train), len(pv_val), len(pv_test))
@@ -409,7 +543,7 @@ def main():
     X_pv_tst, pv_logits_on_pv_test = extract_dinov2_embeddings_and_logits([x["path"] for x in pv_test])
     y_pv_tst = np.array([x["label"] for x in pv_test], dtype=np.int64)
 
-    # Tune L2 regularization on validation set (never touching test set!)
+    # Tune L2 regularization strictly on validation split
     best_reg, best_val_acc, best_W, best_b = 1e-3, -1.0, None, None
     for reg in (1e-4, 5e-4, 1e-3, 5e-3, 1e-2):
         W, b = fit_balanced_multinomial_logreg(X_ctr, y_ctr, len(COTTON_CLASSES), reg)
@@ -422,31 +556,29 @@ def main():
     val_logits = X_cval @ best_W + best_b
     temp_T = fit_temperature(val_logits, y_cval)
 
-    # Class centroids in L2-normalized DINOv2 space for OOD detection
-    cotton_centroids = []
+    # Multi-prototype class sub-centroids (k=6 per Cotton class -> covers studio + field domains)
+    cotton_proto_blocks = []
     for k in range(len(COTTON_CLASSES)):
-        c_mean = np.mean(X_ctr[y_ctr == k], axis=0)
-        c_mean = c_mean / (np.linalg.norm(c_mean) + 1e-12)
-        cotton_centroids.append(c_mean)
-    cotton_centroids = np.stack(cotton_centroids, axis=0).astype(np.float32)
+        cls_feats = X_ctr[y_ctr == k]
+        cotton_proto_blocks.append(spherical_kmeans(cls_feats, k=6, seed=SEED + k))
+    cotton_centroids = np.concatenate(cotton_proto_blocks, axis=0).astype(np.float32)
 
+    pv_prototypes = spherical_kmeans(X_pv_tr, k=16, seed=SEED)
     pv_global_centroid = np.mean(X_pv_tr, axis=0)
     pv_global_centroid = (pv_global_centroid / (np.linalg.norm(pv_global_centroid) + 1e-12)).astype(np.float32)
 
-    # Calibrate Cotton OOD cosine threshold at 2nd percentile of Cotton val (keeps ~98% seen Cotton leaves)
+    # Calibrate OOD prototype cosine thresholds on held-out validation splits
     cval_max_cos = np.max(X_cval @ cotton_centroids.T, axis=1)
     pvval_cotton_cos = np.max(X_pv_val @ cotton_centroids.T, axis=1)
     cotton_min_cos_thr = float(np.percentile(cval_max_cos, 2.0))
-    # Calibrate PlantVillage centroid similarity at 1st percentile of PlantVillage val
-    pvval_pv_cos = X_pv_val @ pv_global_centroid
+
+    pvval_pv_cos = np.max(X_pv_val @ pv_prototypes.T, axis=1)
     pv_min_cos_thr = float(np.percentile(pvval_pv_cos, 1.0))
 
-    # Train Binary Crop-Domain Router (Cotton vs PlantVillage)
+    # Train Binary Crop-Domain Router (multi-domain Cotton vs 38-class PlantVillage)
     domain_w, domain_b = fit_binary_domain_router(X_ctr, X_pv_tr, l2_reg=1e-3)
-    domain_val_scores = np.concatenate([X_cval @ domain_w + domain_b, X_pv_val @ domain_w + domain_b])
-    domain_val_y = np.concatenate([np.ones(len(X_cval)), np.zeros(len(X_pv_val))])
 
-    # Evaluate everything strictly on HELD-OUT test splits
+    # Evaluate strictly on HELD-OUT test splits
     test_logits = (X_ctst @ best_W + best_b) / temp_T
     test_probs = _softmax(test_logits)
     test_probs_uncal = _softmax(X_ctst @ best_W + best_b)
@@ -455,7 +587,7 @@ def main():
     cotton_metrics["ece_uncalibrated"] = round(compute_ece(test_probs_uncal, y_ctst), 4)
     cotton_metrics["ece_calibrated"] = round(compute_ece(test_probs, y_ctst), 4)
 
-    # Evaluate Cotton vs PlantVillage routing accuracy on held-out test sets
+    # Held-out per-domain breakdown (studio vs Bangladesh field vs web/AiJared field)
     p_cot_on_cot_test = 1.0 / (1.0 + np.exp(-np.clip(X_ctst @ domain_w + domain_b, -30, 30)))
     p_cot_on_pv_test = 1.0 / (1.0 + np.exp(-np.clip(X_pv_tst @ domain_w + domain_b, -30, 30)))
     cot_max_cos_test = np.max(X_ctst @ cotton_centroids.T, axis=1)
@@ -464,6 +596,17 @@ def main():
     cotton_routed_correctly = float(np.mean((p_cot_on_cot_test >= domain_thr) & (cot_max_cos_test >= cotton_min_cos_thr)))
     pv_false_routed_to_cotton = float(np.mean(p_cot_on_pv_test >= domain_thr))
     pv_baseline_acc = float(np.mean(np.argmax(pv_logits_on_pv_test, axis=1) == y_pv_tst))
+
+    per_source_test = {}
+    for src_name in sorted({x["source"] for x in c_test}):
+        idx_mask = np.array([x["source"] == src_name for x in c_test], dtype=bool)
+        s_acc = float(np.mean(test_preds[idx_mask] == y_ctst[idx_mask]))
+        s_routed = float(np.mean((p_cot_on_cot_test[idx_mask] >= domain_thr) & (cot_max_cos_test[idx_mask] >= cotton_min_cos_thr)))
+        per_source_test[src_name] = {
+            "samples": int(np.sum(idx_mask)),
+            "disease_accuracy": round(s_acc, 4),
+            "routed_and_accepted_rate": round(s_routed, 4),
+        }
 
     # Save weights & manifest
     head_path = MODELS_DIR / "cotton_head.npz"
@@ -474,13 +617,19 @@ def main():
         cotton_T=np.array([temp_T], dtype=np.float32),
         cotton_centroids=cotton_centroids,
         pv_global_centroid=pv_global_centroid,
+        pv_prototypes=pv_prototypes,
         domain_w=domain_w,
         domain_b=np.array([domain_b], dtype=np.float32),
     )
 
     split_manifest = {
         "seed": SEED,
-        "dataset": "Project-AgML/cotton_leaf_disease_classification (config=raw, SHA-256 deduplicated)",
+        "datasets": [
+            "Project-AgML/cotton_leaf_disease_classification (raw)",
+            "Project-AgML/cotton_leaf_disease_classification_bangladesh_2 (raw: Bacterial Blight, Curl Virus, Healthy Leaf)",
+            "AiJared/Cotton-Plant-Disease-Detection (Bacterial Blight, Healthy leaf)",
+        ],
+        "global_sha256_duplicates_removed": dup_removed,
         "train_count": len(c_train),
         "val_count": len(c_val),
         "test_count": len(c_test),
@@ -491,9 +640,9 @@ def main():
     (MODELS_DIR / "cotton_split_manifest.json").write_text(json.dumps(split_manifest, indent=2), encoding="utf-8")
 
     cotton_meta = {
-        "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Temperature Scaled)",
-        "dataset": "Project-AgML/cotton_leaf_disease_classification (raw)",
-        "license": "cc-by-nc-4.0",
+        "architecture": "DINOv2-Small frozen embeddings + L2 Multinomial Logistic Head (Multi-Domain Cotton + Multi-Prototype OOD)",
+        "datasets": split_manifest["datasets"],
+        "license": "cc-by-nc-4.0 / open educational research datasets",
         "classes": COTTON_CLASSES,
         "num_classes": len(COTTON_CLASSES),
         "l2_reg": best_reg,
@@ -509,11 +658,12 @@ def main():
     (MODELS_DIR / "cotton_metadata.json").write_text(json.dumps(cotton_meta, indent=2), encoding="utf-8")
 
     eval_report = {
-        "dataset": "Project-AgML/cotton_leaf_disease_classification (raw, held-out 15% test split)",
+        "dataset": "Combined multi-domain Cotton Leaf datasets (held-out 15% stratified test split after global SHA-256 dedup)",
         "comparison_dataset": "BrandonFors/Plant-Diseases-PlantVillage-Dataset (held-out test subset)",
         "seed": SEED,
         "cotton_split_sizes": {"train": len(c_train), "val": len(c_val), "test": len(c_test)},
         "cotton_test_metrics": cotton_metrics,
+        "per_source_heldout_test": per_source_test,
         "domain_routing_metrics": {
             "cotton_test_detected_as_cotton_rate": round(cotton_routed_correctly, 4),
             "plantvillage_test_false_cotton_rate": round(pv_false_routed_to_cotton, 4),
@@ -525,21 +675,20 @@ def main():
         "thresholds_calibrated_on_val": {
             "cotton_val_acc": round(best_val_acc, 4),
             "temperature": round(temp_T, 4),
-            "cval_2nd_pct_cos": round(cotton_min_cos_thr, 4),
+            "cval_2nd_pct_proto_cos": round(cotton_min_cos_thr, 4),
             "pvval_98th_pct_cotton_cos": round(float(np.percentile(pvval_cotton_cos, 98.0)), 4),
         },
     }
     (RESULTS_DIR / "cotton_eval_report.json").write_text(json.dumps(eval_report, indent=2), encoding="utf-8")
 
-    # Save confusion matrix PNG
     cm = np.asarray(cotton_metrics["confusion_matrix"])
-    fig, ax = plt.subplots(figsize=(7, 6))
+    fig, ax = plt.subplots(figsize=(8, 6.5))
     im = ax.imshow(cm, cmap="Greens")
     ax.set_xticks(range(len(COTTON_CLASSES)))
     ax.set_yticks(range(len(COTTON_CLASSES)))
     ax.set_xticklabels(COTTON_CLASSES, rotation=30, ha="right", fontsize=9)
     ax.set_yticklabels(COTTON_CLASSES, fontsize=9)
-    ax.set_title(f"Held-Out Cotton Test Confusion Matrix (Acc={cotton_metrics['accuracy']:.3f})")
+    ax.set_title(f"Held-Out Multi-Domain Cotton Test Confusion Matrix (Acc={cotton_metrics['accuracy']:.3f})")
     ax.set_xlabel("Predicted")
     ax.set_ylabel("True")
     for r in range(cm.shape[0]):
@@ -550,8 +699,10 @@ def main():
     plt.savefig(RESULTS_DIR / "cotton_confusion_matrix.png", dpi=150)
     plt.close(fig)
 
-    logger.info("DONE! Cotton Test Accuracy=%.4f, Macro-F1=%.4f, Domain Cotton Recall=%.4f, PV False-Cotton=%.4f, PV-38 Acc=%.4f",
-                cotton_metrics["accuracy"], cotton_metrics["macro_f1"], cotton_routed_correctly, pv_false_routed_to_cotton, pv_baseline_acc)
+    logger.info(
+        "DONE! Multi-Domain Cotton Test Acc=%.4f, Macro-F1=%.4f, Cotton Routed=%.4f, PV False-Cotton=%.4f, PV-38 Acc=%.4f",
+        cotton_metrics["accuracy"], cotton_metrics["macro_f1"], cotton_routed_correctly, pv_false_routed_to_cotton, pv_baseline_acc,
+    )
     print(json.dumps(eval_report, indent=2))
 
 

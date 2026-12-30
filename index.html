@@ -797,13 +797,13 @@
                 </button>
               </div>
               <div id="vitAvailabilityBanner" style="display:none; padding:8px 10px; border-radius:6px; font-size:11px; background:rgba(245,158,11,0.12); color:var(--text-main); border:1px solid rgba(245,158,11,0.35);"></div>
-              <div id="doctorStatusNote" style="font-size:11px; color:var(--text-muted); line-height:1.4;">ViT model covers Cotton (5 classes) + 14 PlantVillage crops (38 classes). Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in these trained models yet.</div>
+              <div id="doctorStatusNote" style="font-size:11px; color:var(--text-muted); line-height:1.4;">ViT model covers Cotton leaves (6 classes incl. Bacterial Blight & Leaf Curl Virus) + 14 PlantVillage crops (38 classes). Upload a close-up of a single leaf (not bolls/stems). Rice, Wheat, Groundnut, and Chilli Leaf Curl are not in these trained models yet.</div>
               <div style="display:flex; align-items:center; gap:8px; margin-top:2px; flex-wrap:wrap;">
                 <label for="doctorTargetCrop" style="font-size:11px; font-weight:600; color:var(--text-muted);">Leaf Crop Validation:</label>
                 <select id="doctorTargetCrop" style="flex:1; min-width:180px; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
                   <option value="auto" selected>Auto-detect Supported Leaf (Cotton + 14 PlantVillage Crops)</option>
                   <option value="profile">Match Profile Crop (strict check when supported)</option>
-                  <option value="Cotton">Strict: Cotton (Alternaria / Bacterial Blight / Wilt / Healthy)</option>
+                  <option value="Cotton">Strict: Cotton Leaf (Alternaria / Bacterial Blight / Leaf Curl / Wilt / Healthy)</option>
                   <option value="Tomato">Strict: Tomato</option>
                   <option value="Potato">Strict: Potato</option>
                   <option value="Corn">Strict: Corn / Maize</option>
