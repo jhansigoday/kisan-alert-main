@@ -2811,6 +2811,159 @@ def test_dashboard_redesign_voice_assistant_and_status_sync_dom():
     assert ".span-col-2 { grid-column: span 1 !important; }" in css or ".span-col-2" in css
 
 
+def test_mandi_csv_validation_dedup_snapshot_and_four_history_states(client, monkeypatch, tmp_path):
+    import market_price
+    import mandi_forecast
+
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("FREE_DATA_GOV_API_KEY", raising=False)
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+
+    # Point CSV snapshot to a temp file so we never touch the repo data folder
+    temp_csv = tmp_path / "mandi_history.csv"
+    monkeypatch.setattr(market_price, "_MANDI_SNAPSHOT_CSV", str(temp_csv))
+    monkeypatch.setattr(mandi_forecast, "HISTORY_CSV", str(temp_csv))
+
+    # State 1: No historical data
+    m_none = market_price.get_market_price("Chilli", location="Guntur, Andhra Pradesh")
+    f_none = mandi_forecast.get_mandi_forecast("Chilli", market="Guntur", lang="en")
+    assert m_none["history_status"] == "none"
+    assert m_none["history_count"] == 0
+    assert f_none["forecast_status"] == "no_history"
+
+    # CSV import validates rows strictly: bad date, future date, missing market, negative price are rejected
+    bad_and_good_csv = "\n".join([
+        "State,District,Market,Commodity,Variety,Min Price,Max Price,Modal Price,Arrival Date",
+        "Andhra Pradesh,Guntur,Guntur APMC,Chilli,Teja,14000,15500,15000,2026-12-01",
+        "Andhra Pradesh,Guntur,Guntur APMC,Chilli,Teja,14000,15500,15000,2026-12-01",  # duplicate
+        "Andhra Pradesh,Guntur,,Chilli,Teja,14000,15500,15000,2026-12-02",            # missing market
+        "Andhra Pradesh,Guntur,Guntur APMC,Chilli,Teja,0,0,-50,2026-12-02",            # invalid price
+        "Andhra Pradesh,Guntur,Guntur APMC,Chilli,Teja,14000,15500,15000,not-a-date",   # invalid date
+        "Andhra Pradesh,Guntur,Guntur APMC,Chilli,Teja,14000,15500,15000,2099-01-01",   # future date
+    ])
+    imp = market_price.import_mandi_csv_text(bad_and_good_csv)
+    assert imp["status"] == "ok"
+    assert imp["imported_count"] == 1
+    assert imp["rejected_count"] == 4
+    assert imp["distinct_dates"] == 1
+
+    # State 2: Insufficient historical data (1 day -> not enough for trend chart or forecast)
+    m_one = market_price.get_market_price("Chilli", location="Guntur, Andhra Pradesh")
+    f_one = mandi_forecast.get_mandi_forecast("Chilli", market="Guntur", lang="en")
+    assert m_one["history_status"] == "insufficient"
+    assert m_one["history_count"] == 1
+    assert m_one["history_sufficient"] is False
+    assert f_one["forecast_status"] == "insufficient_history"
+    assert f_one["forecast"] == []
+
+    # State 3: Snapshot CSV provides >=2 observed days (<10 -> chart available, forecast still unavailable)
+    with open(temp_csv, "w", encoding="utf-8") as f:
+        f.write("arrival_date,state,district,market,commodity,min_price,max_price,modal_price,source\n")
+        for d_idx in range(2, 6):
+            f.write(f"2026-12-0{d_idx},Andhra Pradesh,Guntur,Guntur APMC,Chilli,14200,15600,{14800 + d_idx * 50},AGMARKNET CSV\n")
+
+    m_avail = market_price.get_market_price("Chilli", location="Guntur, Andhra Pradesh")
+    f_still_short = mandi_forecast.get_mandi_forecast("Chilli", market="Guntur", lang="en")
+    assert m_avail["history_status"] == "available"
+    assert m_avail["history_sufficient"] is True
+    assert m_avail["history_count"] == 5
+    assert "csv_snapshot" in m_avail["history_source"]
+    assert f_still_short["history_status"] == "available"
+    assert f_still_short["forecast_status"] == "insufficient_history"
+    assert f_still_short["forecast"] == []
+
+    # State 4: >=10 days unlocks forecast_generated while keeping history & forecast separate
+    with open(temp_csv, "a", encoding="utf-8") as f:
+        for d_idx in range(10, 20):
+            f.write(f"2026-12-{d_idx},Andhra Pradesh,Guntur,Guntur APMC,Chilli,14500,16000,{15000 + d_idx * 20},AGMARKNET CSV\n")
+
+    f_gen = mandi_forecast.get_mandi_forecast("Chilli", market="Guntur", horizon=7, lang="en")
+    assert f_gen["forecast_status"] == "forecast_generated"
+    assert len(f_gen["forecast"]) == 7
+    assert f_gen["metrics_available"] is True
+
+
+def test_conversational_ivr_multiturn_telugu_retry_and_twilio(client, monkeypatch, tmp_path):
+    import conversational_ivr
+    import proactive_call
+    import twilio_security
+
+    monkeypatch.setenv("TWILIO_SKIP_SIGNATURE_CHECK", "true")
+    monkeypatch.setattr(conversational_ivr, "_client", None)
+
+    html = open(os.path.join(REPO_ROOT, "index.html"), encoding="utf-8").read()
+    js = open(os.path.join(REPO_ROOT, "script.js"), encoding="utf-8").read()
+    assert 'id="convIvrBar"' in html
+    assert 'id="marketTrendStatusBadge"' in html
+    assert "submitConvIvrTurn" in js
+
+    phone = "+919876543210"
+    start_res = client.post("/api/conv-ivr/web/start", json={"phone": phone, "language": "te"})
+    assert start_res.status_code == 200
+    sid = start_res.get_json()["session_sid"]
+
+    # Turn 1: Unclear/empty speech prompts retry without guessing
+    u1 = client.post("/api/conv-ivr/web/turn", json={"session_sid": sid, "text": ""}).get_json()
+    assert u1["source_mode"] == "unclear_retry"
+    assert u1["unclear_count"] == 1
+
+    u2 = client.post("/api/conv-ivr/web/turn", json={"session_sid": sid, "text": "a"}).get_json()
+    assert u2["source_mode"] == "unclear_retry_exhausted"
+    assert u2["unclear_count"] == 2
+
+    # Turn 2: Natural partial Telugu speech extracts crop + district and asks only missing problem
+    t1 = client.post(
+        "/api/conv-ivr/web/turn",
+        json={"session_sid": sid, "text": "నేను గుంటూరులో మిరప పండిస్తున్నాను"},
+    ).get_json()
+    assert t1["language"] == "te"
+    assert t1["profile"]["crop_type"] == "Chilli"
+    assert t1["profile"]["district"] == "Guntur"
+    assert t1["source_mode"] == "slot_prompt"
+
+    # Turn 3: Symptom follow-up gives grounded advice (leaf curl triage / honest RAG), saves profile & call_log
+    t2 = client.post(
+        "/api/conv-ivr/web/turn",
+        json={"session_sid": sid, "text": "ఆకులు ముడుచుకుంటున్నాయి"},
+    ).get_json()
+    assert t2["language"] == "te"
+    assert t2["source_mode"] in ("rag_grounded", "symptom_rule_triage", "no_reliable_source")
+    assert "9" in t2["text"]
+    saved_farmer = storage.get_farmer(phone)
+    assert saved_farmer is not None
+    assert saved_farmer["crop_type"] == "Chilli"
+
+    # Audio upload turn via web simulator -> invokes asr.transcribe_audio
+    import io
+    with patch("asr.transcribe_audio", return_value={"transcript": "ధన్యవాదాలు", "language": "te"}):
+        aud = client.post(
+            "/api/conv-ivr/web/turn",
+            data={"session_sid": sid, "audio": (io.BytesIO(b"RIFF...."), "test.wav")},
+            content_type="multipart/form-data",
+        ).get_json()
+    assert aud["is_finished"] is True
+    assert aud["source_mode"] == "ended"
+
+    # Twilio voice webhook + recording download -> ASR -> TwiML loop
+    v_res = client.post("/api/conv-ivr/twilio/voice", data={"CallSid": "CA_CONV_1", "From": phone})
+    assert v_res.status_code == 200
+    assert "<Record" in v_res.get_data(as_text=True)
+
+    dummy_wav = tmp_path / "tw.wav"
+    dummy_wav.write_bytes(b"RIFF0000WAVE")
+    with patch.object(proactive_call, "download_twilio_recording", return_value=str(dummy_wav)), \
+         patch("asr.transcribe_audio", return_value={"transcript": "My tomato leaves have curled leaves", "language": "en"}):
+        r_res = client.post(
+            "/api/conv-ivr/twilio/recording?session_sid=CA_CONV_1",
+            data={"CallSid": "CA_CONV_1", "RecordingUrl": "https://api.twilio.com/rec/RE123"},
+        )
+    assert r_res.status_code == 200
+    twiml_txt = r_res.get_data(as_text=True)
+    assert "<Record" in twiml_txt
+    assert ("<Say" in twiml_txt or "<Play" in twiml_txt)
+
+
+
 
 
 

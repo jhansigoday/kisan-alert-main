@@ -721,8 +721,11 @@
               </div>
             </div>
             <div class="chart-card">
-              <h3 id="marketComparisonTitle" data-translate-key="market_trend_title">Stored Mandi Price History</h3>
-              <p id="marketChartNotice" data-translate-key="market_trend_notice" style="margin: 16px 0; color: var(--text-muted); line-height: 1.5;">Not enough history yet — daily official prices populate this chart.</p>
+              <div class="dash-card-header" style="margin-bottom:8px;">
+                <h3 id="marketComparisonTitle" data-translate-key="market_trend_title" style="margin:0;">Stored Mandi Price History</h3>
+                <span id="marketTrendStatusBadge" class="status-pill pill-neutral">Checking…</span>
+              </div>
+              <p id="marketChartNotice" data-translate-key="market_trend_notice" style="margin: 10px 0 16px; color: var(--text-muted); line-height: 1.5;">Checking stored official price history…</p>
               <div class="chart-container-large">
                 <canvas id="marketTrendChart"></canvas>
               </div>
@@ -890,6 +893,7 @@
                 <div style="padding: 6px 10px 0 10px;">
                   <select id="ivrModeSelect" aria-label="IVR Flow Mode" style="width:100%; padding:5px 8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:11px;">
                     <option value="adaptive">Adaptive Symptom Interview (EIG)</option>
+                    <option value="conversational_ai">Conversational AI Voice (Telugu / English)</option>
                     <option value="fixed_baseline">Fixed Survey Baseline</option>
                     <option value="proactive_alert">Proactive Risk Alert Call (1/2/3/9)</option>
                   </select>
@@ -982,6 +986,20 @@
                   <input id="proactiveAudioInput" type="file" accept="audio/*" style="flex:1; font-size:11px;" />
                   <button id="proactiveAudioSubmitBtn" type="button" style="padding:6px 12px; border-radius:6px; border:1px solid var(--primary-green); background:transparent; color:var(--primary-green); cursor:pointer; font-size:12px;">Upload Audio</button>
                 </div>
+              </div>
+              <div id="convIvrBar" style="display:none; margin-top:10px; padding:12px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card);">
+                <div style="font-size:12.5px; font-weight:700; margin-bottom:6px; color:var(--primary);">🎙️ Multi-Turn Conversational Voice Helpline (Telugu / English)</div>
+                <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 8px;">Speak or type naturally about your crop, district, soil, or issue — the AI extracts details, checks grounded advisories, and replies by voice.</p>
+                <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
+                  <button id="convIvrMicBtn" type="button" style="padding:7px 12px; border-radius:6px; border:none; background:#16a34a; color:#fff; cursor:pointer; font-size:12px; font-weight:600;"><i class="fa-solid fa-microphone"></i> Speak (Telugu / EN)</button>
+                  <input id="convIvrTextInput" type="text" placeholder="e.g. నేను గుంటూరులో మిరప పండిస్తున్నాను, ఆకులు ముడుచుకుంటున్నాయి" style="flex:1; min-width:200px; padding:6px 8px; border-radius:6px; border:1px solid var(--border-color); font-size:12px;" />
+                  <button id="convIvrSendBtn" type="button" style="padding:7px 12px; border-radius:6px; border:none; background:var(--primary-green); color:#fff; cursor:pointer; font-size:12px; font-weight:600;">Send</button>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input id="convIvrAudioInput" type="file" accept="audio/*" style="flex:1; font-size:11px;" />
+                  <button id="convIvrAudioUploadBtn" type="button" style="padding:6px 12px; border-radius:6px; border:1px solid var(--primary-green); background:transparent; color:var(--primary-green); cursor:pointer; font-size:12px;">Upload Audio (.wav/.mp3)</button>
+                </div>
+                <div id="convIvrStatusNote" style="font-size:11.5px; color:var(--text-muted); margin-top:6px;"></div>
               </div>
             </div>
           </div>

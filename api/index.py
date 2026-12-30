@@ -52,6 +52,7 @@ import storage
 from admin_auth import authorize_farmer_or_admin, issue_farmer_session_token, require_admin_token
 from admin_routes import admin_bp
 from context_routes import context_bp
+from conversational_ivr_routes import conv_ivr_bp
 from crop_advisor_routes import crop_advisor_bp
 from proactive_routes import proactive_bp
 from twilio_security import require_twilio_signature
@@ -60,6 +61,7 @@ app = Flask(__name__, static_folder="static")
 CORS(app)
 app.register_blueprint(admin_bp)
 app.register_blueprint(context_bp)
+app.register_blueprint(conv_ivr_bp)
 app.register_blueprint(crop_advisor_bp)
 app.register_blueprint(proactive_bp)
 

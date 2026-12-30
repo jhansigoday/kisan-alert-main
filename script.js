@@ -3287,17 +3287,33 @@ function _clearMarketTrendChart(noticeText) {
 
 function _renderRealOrInsufficientTrendChart(cropLabel, historyArray, marketsList) {
   const comparisonTitle = document.getElementById("marketComparisonTitle");
+  const trendBadge = document.getElementById("marketTrendStatusBadge");
   const notice = document.getElementById("marketChartNotice");
   const cleanCrop = translateMandiTerm(cropLabel || "Crop");
   const isTe = currentLang === "te";
+  const count = Array.isArray(historyArray) ? historyArray.length : 0;
 
-  if (Array.isArray(historyArray) && historyArray.length >= 2) {
+  if (count >= 2) {
     if (comparisonTitle) {
       comparisonTitle.textContent = isTe
         ? `${cleanCrop} మండి ధరల చరిత్ర (₹ / క్వింటాల్)`
         : `${cleanCrop} Stored Mandi History (₹ / Quintal)`;
     }
-    if (notice) notice.style.display = "none";
+    if (trendBadge) {
+      setDashStatusPill(
+        trendBadge,
+        "pill-live",
+        isTe
+          ? `వాస్తవ చరిత్ర (${count} రోజులు · అంచనా కాదు)`
+          : `Observed History (${count} days · Not a forecast)`
+      );
+    }
+    if (notice) {
+      notice.style.display = "block";
+      notice.textContent = isTe
+        ? "దిగువ రేఖ వాస్తవ AGMARKNET రికార్డుల ఆధారంగా గీయబడింది (భవిష్యత్ అంచనా కాదు)."
+        : "Chart plots verified observed AGMARKNET records only (not a price forecast).";
+    }
     updateMarketTrendChart(
       cropLabel || "Crop",
       historyArray.map(item => Number(item.price)),
@@ -3311,9 +3327,28 @@ function _renderRealOrInsufficientTrendChart(cropLabel, historyArray, marketsLis
       ? `${cleanCrop} చారిత్రక ధరల ధోరణి`
       : `${cleanCrop} Historical Price Trend`;
   }
-  const msg = isTe
-    ? `తగినంత చారిత్రక డేటా ఇంకా లేదు (${Array.isArray(historyArray) ? historyArray.length : 0} రోజులు నిల్వ చేయబడ్డాయి). రోజువారీ అధికారిక ధరలు నిల్వ చేసిన తర్వాత ట్రెండ్ చార్ట్ కనిపిస్తుంది.`
-    : `Not enough history yet (${Array.isArray(historyArray) ? historyArray.length : 0} real day(s) stored). Daily official fetches build this chart over time.`;
+  if (trendBadge) {
+    if (count === 0) {
+      setDashStatusPill(
+        trendBadge,
+        "pill-error",
+        isTe ? "చారిత్రక డేటా లేదు" : "No Historical Data"
+      );
+    } else {
+      setDashStatusPill(
+        trendBadge,
+        "pill-cached",
+        isTe ? "తగినంత డేటా లేదు (1 రోజు)" : "Insufficient History (1 day)"
+      );
+    }
+  }
+  const msg = count === 0
+    ? (isTe
+        ? `${cleanCrop} కు నిల్వ చేసిన చారిత్రక ధరల డేటా లేదు. రోజువారీ అధికారిక ఫీడ్ లేదా AGMARKNET CSV దిగుమతి ద్వారా ట్రెండ్ చార్ట్ రూపొందుతుంది.`
+        : `No historical data available yet for ${cleanCrop}. Import an official AGMARKNET CSV or run daily fetches to build observed history.`)
+    : (isTe
+        ? `తగినంత చారిత్రక డేటా ఇంకా లేదు (${count} రోజు నిల్వ అయింది; ట్రెండ్ చార్ట్‌కు కనీసం 2 రోజులు, అంచనాకు 10 రోజులు అవసరం).`
+        : `Insufficient historical data (${count} real day stored; minimum 2 real days required for trend chart and 10 days for forecasting).`);
   _clearMarketTrendChart(msg);
 }
 
@@ -3615,19 +3650,23 @@ async function loadMandiForecast(cropOverride = null) {
     const data = await res.json();
 
     if (badgeEl) {
-      badgeEl.textContent = data.source_label || data.model_type || "";
-      if (data.data_mode === "trained_model") {
-        badgeEl.style.background = "#dcfce7";
-        badgeEl.style.color = "#166534";
-      } else if (data.data_mode === "historical_csv_baseline" || data.data_mode === "historical_db_baseline") {
-        badgeEl.style.background = "#dbeafe";
-        badgeEl.style.color = "#1e40af";
+      const fcStatus = data.forecast_status || data.data_mode || "";
+      if (fcStatus === "forecast_generated" || data.data_mode === "trained_model" || data.data_mode === "historical_csv_baseline" || data.data_mode === "historical_db_baseline") {
+        badgeEl.textContent = data.source_label || data.model_type || "Forecast Generated (Estimate)";
+        badgeEl.style.background = data.data_mode === "trained_model" ? "#dcfce7" : "#dbeafe";
+        badgeEl.style.color = data.data_mode === "trained_model" ? "#166534" : "#1e40af";
       } else if (data.data_mode === "demo_fallback" || data.is_demo) {
+        badgeEl.textContent = data.source_label || "DEMO Reference (Not a forecast)";
+        badgeEl.style.background = "#fef3c7";
+        badgeEl.style.color = "#92400e";
+      } else if (fcStatus === "insufficient_history" || data.data_mode === "insufficient_history") {
+        badgeEl.textContent = data.source_label || "Forecast Unavailable — Insufficient History";
         badgeEl.style.background = "#fef3c7";
         badgeEl.style.color = "#92400e";
       } else {
-        badgeEl.style.background = "#f1f5f9";
-        badgeEl.style.color = "#475569";
+        badgeEl.textContent = data.source_label || "Forecast Unavailable — No Historical Data";
+        badgeEl.style.background = "#fee2e2";
+        badgeEl.style.color = "#991b1b";
       }
     }
 
@@ -4090,9 +4129,11 @@ if (uploadMandiCsvBtn && mandiCsvFileInput) {
         mktVal
       );
       loadMandiForecast(cropVal === "All" ? (registeredFarmer?.crop_type || "Rice") : cropVal);
+      const skippedMsg = data.rejected_count ? ` (${data.rejected_count} invalid rows skipped)` : "";
+      const dateSpanMsg = data.distinct_dates ? ` across ${data.distinct_dates} day(s)` : "";
       alert(currentLang === "te"
-        ? `${data.imported_count} అధికారిక మండి రికార్డులు విజయవంతంగా లోడ్ అయ్యాయి!`
-        : `Imported ${data.imported_count} official mandi records cleanly!`);
+        ? `${data.imported_count} అధికారిక మండి రికార్డులు (${data.distinct_dates || 1} రోజులు) లోడ్ అయ్యాయి!`
+        : `Imported ${data.imported_count} official mandi records${dateSpanMsg}${skippedMsg}!`);
     } catch (err) {
       alert("CSV import error: " + err.message);
     } finally {
@@ -5469,6 +5510,7 @@ if (repeatIVRReplyBtn) {
 const ivrModeSelectEl = document.getElementById("ivrModeSelect");
 const proactiveSimOptionsEl = document.getElementById("proactiveSimOptions");
 const proactiveQuestionBarEl = document.getElementById("proactiveQuestionBar");
+const convIvrBarEl = document.getElementById("convIvrBar");
 if (ivrModeSelectEl && proactiveSimOptionsEl) {
   ivrModeSelectEl.addEventListener("change", () => {
     proactiveSimOptionsEl.style.display = ivrModeSelectEl.value === "proactive_alert" ? "flex" : "none";
@@ -5485,6 +5527,7 @@ dialCallBtn.addEventListener("click", async () => {
   document.getElementById("phone-call-status").textContent = "Ringing Helpline...";
   simTranscriptBox.innerHTML = `<div class="ai-msg">Call established. Connected to Crop Decision Support Helpdesk...</div>`;
   if (proactiveQuestionBarEl) proactiveQuestionBarEl.style.display = "none";
+  if (convIvrBarEl) convIvrBarEl.style.display = "none";
   
   resetChecklist();
   
@@ -5499,6 +5542,7 @@ dialCallBtn.addEventListener("click", async () => {
     const ivrModeSel = document.getElementById("ivrModeSelect");
     const selectedMode = ivrModeSel ? ivrModeSel.value : "adaptive";
     const isProactive = simulatorMode !== "sos" && selectedMode === "proactive_alert";
+    const isConversational = simulatorMode !== "sos" && selectedMode === "conversational_ai";
     const simPhoneInput = document.getElementById("proactiveSimPhone");
     const simCropSelect = document.getElementById("proactiveSimCrop");
     const simRiskSelect = document.getElementById("proactiveSimRisk");
@@ -5514,11 +5558,14 @@ dialCallBtn.addEventListener("click", async () => {
           phone: registeredFarmer ? registeredFarmer.phone : "",
           lat: registeredFarmer ? registeredFarmer.latitude : (detectedLat || 14.4426),
           lon: registeredFarmer ? registeredFarmer.longitude : (detectedLon || 79.9865),
+          language: typeof currentLang !== "undefined" ? currentLang : "te",
           mode: selectedMode
         };
     const startUrl = simulatorMode === "sos"
       ? `${BACKEND_URL}/api/sos/web/start`
-      : (isProactive ? `${BACKEND_URL}/api/proactive/web/start` : `${BACKEND_URL}/api/ivr/web/start`);
+      : (isProactive
+          ? `${BACKEND_URL}/api/proactive/web/start`
+          : (isConversational ? `${BACKEND_URL}/api/conv-ivr/web/start` : `${BACKEND_URL}/api/ivr/web/start`));
     const response = await fetch(startUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -5526,6 +5573,12 @@ dialCallBtn.addEventListener("click", async () => {
     });
     const data = await response.json();
     ivrSessionId = data.session_sid;
+    if (convIvrBarEl && isConversational) {
+      convIvrBarEl.style.display = "block";
+    }
+    if (data.profile) {
+      updateChecklist(data.profile);
+    }
     
     appendSimTranscript("ai", data.text);
     speakIVRResponse(data);
@@ -5547,6 +5600,7 @@ function hangUpHelpline() {
   hangCallBtn.style.display = "none";
   dialerKeypad.style.display = "none";
   if (proactiveQuestionBarEl) proactiveQuestionBarEl.style.display = "none";
+  if (convIvrBarEl) convIvrBarEl.style.display = "none";
   simulatorAudioPlayer.pause();
   simulatorAudioPlayer.src = "";
   simulatorAudioPlayer.onended = null;
@@ -5599,9 +5653,12 @@ document.querySelectorAll(".keypad-key").forEach(key => {
       const ivrModeSel = document.getElementById("ivrModeSelect");
       const selectedMode = ivrModeSel ? ivrModeSel.value : "adaptive";
       const isProactive = simulatorMode !== "sos" && selectedMode === "proactive_alert";
+      const isConversational = simulatorMode !== "sos" && selectedMode === "conversational_ai";
       const stepUrl = simulatorMode === "sos"
         ? `${BACKEND_URL}/api/sos/web/step`
-        : (isProactive ? `${BACKEND_URL}/api/proactive/web/step` : `${BACKEND_URL}/api/ivr/web/step`);
+        : (isProactive
+            ? `${BACKEND_URL}/api/proactive/web/step`
+            : (isConversational ? `${BACKEND_URL}/api/conv-ivr/web/turn` : `${BACKEND_URL}/api/ivr/web/step`));
       const response = await fetch(stepUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -5667,6 +5724,100 @@ if (proactiveAudioSubmitBtn) {
     }
   });
 }
+
+async function submitConvIvrTurn({ text = "", audioBlob = null, audioName = "voice.webm", language = "" } = {}) {
+  if (!ivrActive || !ivrSessionId) return;
+  const noteEl = document.getElementById("convIvrStatusNote");
+  try {
+    let resp;
+    if (audioBlob) {
+      appendSimTranscript("farmer", `Voice Clip: ${audioName}`);
+      const fd = new FormData();
+      fd.append("session_sid", ivrSessionId);
+      fd.append("audio", audioBlob, audioName);
+      if (language) fd.append("language", language);
+      resp = await fetch(`${BACKEND_URL}/api/conv-ivr/web/turn`, { method: "POST", body: fd });
+    } else {
+      const clean = String(text || "").trim();
+      if (!clean) return;
+      appendSimTranscript("farmer", clean);
+      resp = await fetch(`${BACKEND_URL}/api/conv-ivr/web/turn`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_sid: ivrSessionId, text: clean, language: language || currentLang })
+      });
+    }
+    const data = await resp.json();
+    if (data.transcript && audioBlob) {
+      appendSimTranscript("system", `Transcript (${data.language || "auto"}): "${data.transcript}"`);
+    }
+    if (noteEl && data.latency_ms) {
+      noteEl.textContent = `Mode: ${data.source_mode || "conv_ivr"} | STT ${data.latency_ms.stt_ms}ms · AI ${data.latency_ms.llm_ms}ms · TTS ${data.latency_ms.tts_ms}ms`;
+    }
+    handleSimStepResult(data);
+  } catch (err) {
+    appendSimTranscript("system", "Error during conversational IVR turn.");
+  }
+}
+
+document.getElementById("convIvrSendBtn")?.addEventListener("click", () => {
+  const inp = document.getElementById("convIvrTextInput");
+  const txt = inp ? inp.value.trim() : "";
+  if (!txt) return;
+  inp.value = "";
+  submitConvIvrTurn({ text: txt });
+});
+
+document.getElementById("convIvrAudioUploadBtn")?.addEventListener("click", () => {
+  const fileInp = document.getElementById("convIvrAudioInput");
+  const f = fileInp?.files?.[0];
+  if (!f) return;
+  submitConvIvrTurn({ audioBlob: f, audioName: f.name });
+});
+
+let convIvrSpeechRec = null;
+document.getElementById("convIvrMicBtn")?.addEventListener("click", () => {
+  const micBtn = document.getElementById("convIvrMicBtn");
+  const noteEl = document.getElementById("convIvrStatusNote");
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    if (noteEl) noteEl.textContent = "Browser speech capture unavailable — type below or upload an audio clip (.wav/.mp3).";
+    return;
+  }
+  if (convIvrSpeechRec) {
+    try { convIvrSpeechRec.stop(); } catch (_) {}
+    convIvrSpeechRec = null;
+    micBtn?.classList.remove("listening");
+    return;
+  }
+  const rec = new SpeechRec();
+  rec.lang = currentLang === "te" ? "te-IN" : "en-IN";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  convIvrSpeechRec = rec;
+  micBtn?.classList.add("listening");
+  if (noteEl) noteEl.textContent = currentLang === "te" ? "వింటున్నాను (తెలుగు / English)..." : "Listening (Telugu / English)...";
+  rec.onresult = (e) => {
+    const t = e?.results?.[0]?.[0]?.transcript?.trim() || "";
+    convIvrSpeechRec = null;
+    micBtn?.classList.remove("listening");
+    if (!t) {
+      submitConvIvrTurn({ text: "" });
+      return;
+    }
+    submitConvIvrTurn({ text: t, language: currentLang });
+  };
+  rec.onerror = () => {
+    convIvrSpeechRec = null;
+    micBtn?.classList.remove("listening");
+    if (noteEl) noteEl.textContent = "Mic error/permission denied — type or upload an audio file instead.";
+  };
+  rec.onend = () => {
+    convIvrSpeechRec = null;
+    micBtn?.classList.remove("listening");
+  };
+  try { rec.start(); } catch (_) {}
+});
 
 function resetChecklist() {
   const keys = ["crop_type", "land_size", "soil_type", "water_availability", "problem"];

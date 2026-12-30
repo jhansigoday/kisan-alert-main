@@ -7,11 +7,13 @@ normalization.
 
 from __future__ import annotations
 
+import csv
 import logging
+import math
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import socket
@@ -150,8 +152,11 @@ def _normalize_date(raw_date: Any) -> str:
     return text[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", text) else ""
 
 
-def normalize_agmarknet_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Normalize varying data.gov.in / AGMARKNET JSON field names into canonical schema."""
+def normalize_agmarknet_record(
+    record: Dict[str, Any],
+    require_valid_date: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """Normalize and validate varying data.gov.in / AGMARKNET JSON or CSV field names."""
     if not isinstance(record, dict):
         return None
     canon_map = {_canon_key(k): v for k, v in record.items()}
@@ -169,7 +174,7 @@ def normalize_agmarknet_record(record: Dict[str, Any]) -> Optional[Dict[str, Any
         try:
             cleaned = str(val).replace(",", "").strip()
             v = float(cleaned)
-            return v if v > 0 else None
+            return v if (math.isfinite(v) and v > 0) else None
         except (TypeError, ValueError):
             return None
 
@@ -178,14 +183,28 @@ def normalize_agmarknet_record(record: Dict[str, Any]) -> Optional[Dict[str, Any
         return None
     min_p = _to_float(_pick("min_price", "min_x0020_price", "min_rs_quintal", "minprice"))
     max_p = _to_float(_pick("max_price", "max_x0020_price", "max_rs_quintal", "maxprice"))
+    if min_p is not None and max_p is not None and min_p > max_p:
+        min_p, max_p = max_p, min_p
 
     state = str(_pick("state", "state_name", default="")).strip()
     district = str(_pick("district", "district_name", default="")).strip()
-    market = str(_pick("market", "market_name", "market_center", "mandi", default="Reported mandi")).strip()
+    market = str(_pick("market", "market_name", "market_center", "mandi", default="")).strip()
     commodity = str(_pick("commodity", "commodity_name", default="")).strip()
     variety = str(_pick("variety", "grade", default="")).strip()
     raw_date = _pick("arrival_date", "price_date", "reported_date", "date", default="")
-    arrival_date = _normalize_date(raw_date) or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    parsed_date = _normalize_date(raw_date)
+    if require_valid_date:
+        if not parsed_date or not commodity or not market:
+            return None
+        try:
+            dt_obj = datetime.strptime(parsed_date, "%Y-%m-%d").date()
+            if dt_obj > (datetime.now(timezone.utc).date() + timedelta(days=1)):
+                return None
+        except ValueError:
+            return None
+
+    arrival_date = parsed_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    market = market or "Reported mandi"
 
     return {
         "market": market,
@@ -448,6 +467,117 @@ def prefetch_state_mandi(
     return False
 
 
+_MANDI_SNAPSHOT_CSV = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "data", "mandi_history.csv")
+)
+
+
+def _history_status_fields(history_series: List[Dict[str, Any]], history_source: str = "") -> Dict[str, Any]:
+    cnt = len(history_series)
+    if cnt == 0:
+        status = "none"
+        msg = "No historical data available yet."
+    elif cnt == 1:
+        status = "insufficient"
+        msg = "Not enough history yet (1 real day stored; at least 2 days needed for trend chart)."
+    else:
+        status = "available"
+        msg = ""
+    return {
+        "history_count": cnt,
+        "history_sufficient": cnt >= 2,
+        "history_status": status,
+        "history_source": history_source,
+        "history_message": msg,
+    }
+
+
+def _load_csv_mandi_rows(
+    commodity: str = "",
+    state: str = "",
+    district: str = "",
+    market: str = "",
+) -> List[Dict[str, Any]]:
+    """Read validated AGMARKNET rows from optional data/mandi_history.csv snapshot."""
+    if not os.path.exists(_MANDI_SNAPSHOT_CSV):
+        return []
+    rows: List[Dict[str, Any]] = []
+    seen = set()
+    try:
+        with open(_MANDI_SNAPSHOT_CSV, "r", encoding="utf-8-sig", newline="") as f:
+            for raw in csv.DictReader(f):
+                norm = normalize_agmarknet_record(raw, require_valid_date=True)
+                if not norm:
+                    continue
+                norm["source"] = str(raw.get("source") or "AGMARKNET CSV Snapshot").strip()
+                dedup_key = (
+                    norm["arrival_date"],
+                    norm["state"].lower(),
+                    norm["district"].lower(),
+                    norm["market"].lower(),
+                    norm["commodity"].lower(),
+                    norm["variety"].lower(),
+                )
+                if dedup_key in seen:
+                    continue
+                seen.add(dedup_key)
+                rows.append(norm)
+    except Exception as exc:
+        logger.warning("Failed to read %s: %s", _MANDI_SNAPSHOT_CSV, exc)
+        return []
+    return storage._filter_mandi_rows(
+        rows,
+        commodity=commodity,
+        state=state,
+        district=district,
+        market=market,
+    )
+
+
+def _merged_mandi_history_series(
+    commodity: str,
+    state: str,
+    district: str = "",
+    market: str = "",
+    days: int = 30,
+) -> Tuple[List[Dict[str, Any]], str]:
+    """Merge SQLite mandi_history and optional data/mandi_history.csv snapshot cleanly."""
+    db_series = storage.get_mandi_history_series(
+        commodity=commodity,
+        state=state,
+        district=district,
+        market=market,
+        days=days,
+    )
+    csv_rows = _load_csv_mandi_rows(
+        commodity=commodity,
+        state=state,
+        district=district,
+        market=market,
+    )
+
+    if not csv_rows:
+        return db_series, ("sqlite" if db_series else "")
+
+    by_date: Dict[str, float] = {r["date"]: float(r["price"]) for r in db_series if r.get("date")}
+    csv_grouped: Dict[str, List[float]] = {}
+    for row in csv_rows:
+        dt = row["arrival_date"]
+        csv_grouped.setdefault(dt, []).append(float(row["modal_price"]))
+    for dt, vals in csv_grouped.items():
+        by_date.setdefault(dt, round(sum(vals) / len(vals), 2))
+
+    ordered_dates = sorted(by_date.keys())[-max(1, int(days or 30)) :]
+    merged = [{"date": d, "price": round(float(by_date[d]), 2)} for d in ordered_dates]
+    if db_series and csv_grouped:
+        src = "sqlite+csv_snapshot"
+    elif db_series:
+        src = "sqlite"
+    else:
+        src = "csv_snapshot"
+    return merged, src
+
+
 def get_market_price(
     crop: str,
     lat: float = 14.4426,
@@ -520,7 +650,7 @@ def get_market_price(
         ranked = _rank_markets(live_records, location_terms, target_district, market, crop=crop_clean)
         selected_markets = ranked[:10]
         prices = [float(m["modal_price"]) for m in selected_markets]
-        history_series = storage.get_mandi_history_series(
+        history_series, history_source = _merged_mandi_history_series(
             commodity=crop_clean,
             state=state,
             district=target_district,
@@ -540,15 +670,13 @@ def get_market_price(
             "unit": "per quintal",
             "nearest_markets": selected_markets,
             "price_trend_30d": history_series,
-            "history_count": len(history_series),
-            "history_sufficient": len(history_series) >= 2,
-            "history_message": "" if len(history_series) >= 2 else "Not enough history yet",
+            **_history_status_fields(history_series, history_source),
             "last_updated": now_iso,
             "source": "AGMARKNET / data.gov.in official daily prices",
             "location_filter": location or target_district or state,
         }
 
-    # 2. Fallback to real cached rows in SQLite mandi_history
+    # 2. Fallback to real cached rows in SQLite mandi_history (or optional repo CSV snapshot)
     cached = storage.get_cached_mandi_latest(
         commodity=crop_clean,
         state=state,
@@ -556,7 +684,22 @@ def get_market_price(
         market=market,
         limit=10,
     )
-    history_series = storage.get_mandi_history_series(
+    if not cached.get("records"):
+        csv_latest_pool = _load_csv_mandi_rows(
+            commodity=crop_clean,
+            state=state,
+            district=target_district,
+            market=market,
+        )
+        if csv_latest_pool:
+            latest_arr = max(r["arrival_date"] for r in csv_latest_pool)
+            cached = {
+                "records": [r for r in csv_latest_pool if r["arrival_date"] == latest_arr][:10],
+                "last_updated": latest_arr,
+                "latest_arrival_date": latest_arr,
+            }
+
+    history_series, history_source = _merged_mandi_history_series(
         commodity=crop_clean,
         state=state,
         district=target_district,
@@ -598,9 +741,7 @@ def get_market_price(
             "unit": "per quintal",
             "nearest_markets": formatted_rows,
             "price_trend_30d": history_series,
-            "history_count": len(history_series),
-            "history_sufficient": len(history_series) >= 2,
-            "history_message": "" if len(history_series) >= 2 else "Not enough history yet",
+            **_history_status_fields(history_series, history_source),
             "last_updated": last_updated,
             "last_updated_label": f"last updated {date_label}",
             "retry_recommended": True,
@@ -644,6 +785,8 @@ def get_market_price(
             "price_trend_30d": [],
             "history_count": 0,
             "history_sufficient": False,
+            "history_status": "none",
+            "history_source": "demo",
             "history_message": f"DEMO MODE ({today_str}): not real market history.",
             "last_updated": None,
             "retry_recommended": True,
@@ -669,9 +812,7 @@ def get_market_price(
         "district": target_district,
         "nearest_markets": [],
         "price_trend_30d": history_series,
-        "history_count": len(history_series),
-        "history_sufficient": len(history_series) >= 2,
-        "history_message": "" if len(history_series) >= 2 else "Not enough history yet",
+        **_history_status_fields(history_series, history_source),
         "last_updated": None,
         "retry_recommended": True,
         "error_detail": live_error,
@@ -762,11 +903,25 @@ def import_mandi_csv_text(csv_text: str) -> Dict[str, Any]:
     records: List[Dict[str, Any]] = []
     commodities = set()
     dates = set()
+    seen_keys = set()
+    rejected_count = 0
 
     for raw_row in reader:
-        norm = normalize_agmarknet_record(raw_row)
+        norm = normalize_agmarknet_record(raw_row, require_valid_date=True)
         if not norm:
+            rejected_count += 1
             continue
+        dedup_key = (
+            norm["arrival_date"],
+            norm["state"].lower(),
+            norm["district"].lower(),
+            norm["market"].lower(),
+            norm["commodity"].lower(),
+            norm["variety"].lower(),
+        )
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
         norm["source"] = "AGMARKNET / Official CSV Import"
         norm["fetched_at"] = now_iso
         records.append(norm)
@@ -780,12 +935,17 @@ def import_mandi_csv_text(csv_text: str) -> Dict[str, Any]:
             "status": "error",
             "error": "No valid price rows found. Expected AGMARKNET columns such as Market, Commodity, Modal Price, and Arrival Date.",
             "imported_count": 0,
+            "rejected_count": rejected_count,
         }
 
     storage.save_mandi_records(records)
+    sorted_dates = sorted(dates)
     return {
         "status": "ok",
         "imported_count": len(records),
+        "rejected_count": rejected_count,
+        "distinct_dates": len(sorted_dates),
+        "date_range": f"{sorted_dates[0]} to {sorted_dates[-1]}" if sorted_dates else "",
         "commodities": sorted(commodities),
-        "latest_date": max(dates) if dates else "",
+        "latest_date": sorted_dates[-1] if sorted_dates else "",
     }
